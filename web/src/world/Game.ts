@@ -26,6 +26,7 @@ import { applyRiversidePaint } from './riversidePaint';
 import { villageFinishes, villageStream } from './villageSurfaces';
 import { CREEK_PAINTED_TEXTURES, carveVisualCreek, updateHomeCreekWater } from './homeCreek';
 import { applyMeadowAntiTileShader, applyHomeCourtyardContinuity } from './meadowAntiTile';
+import { loadUnifiedHomeGrass, applyUnifiedExteriorGrass, applyUnifiedCourtyardGrass } from './unifiedHomeGrass';
 import { createPaintedTerrainPlane, loadPaintedTerrainTextures } from './terrainMaterials';
 import { createInstancedGrass } from './lowPolyGrass';
 import { applyLembahDaylight, applyHomeWarmMorning, HOME_WARM_MORNING, LEMBAH_DAYLIGHT } from './sceneArtDirection';
@@ -634,12 +635,27 @@ export class Game {
     // approved painterly albedo without adding dark overlay planes.
     applyMeadowAntiTileShader(ground.material, isolated);
     applyRiversidePaint(ground.material,'meadow');
-    // Reuse the ACTUAL approved 32x29m courtyard image at the fence/entry.
-    // A world-aligned feather extends its brush strokes into the outer grass,
-    // with no new download, terrain overlay, crop change or hard material seam.
+    // Share ONE new, seamless grass albedo and WORLD X/Z mapping across the
+    // painted courtyard AND the entire local 88x94m meadow. Keep original
+    // house/garden/path/wet-bank artwork: those are not grass materials.
+    // A failed image load retains the prior proven feathered transition.
     if(isolated){
-      this.worldExportAssets.push(home.courtyardAlbedo.then(texture => {
-        if (texture) applyHomeCourtyardContinuity(ground.material, texture);
+      this.worldExportAssets.push(Promise.all([
+        home.courtyardAlbedo,
+        loadUnifiedHomeGrass(),
+        loadPaintedTerrainTextures()
+      ]).then(([courtyard,unified]) => {
+        const painted=home.root.getObjectByName('Painted childhood courtyard');
+        if(unified && painted instanceof THREE.Mesh &&
+          painted.material instanceof THREE.MeshBasicMaterial){
+          // TerrainMaterials finished updating the legacy bindings. The
+          // unified sampler now becomes the authoritative grass-only atlas.
+          ground.material.map=unified;
+          applyUnifiedExteriorGrass(ground.material,unified);
+          applyUnifiedCourtyardGrass(painted.material,unified);
+        } else if(courtyard){
+          applyHomeCourtyardContinuity(ground.material,courtyard);
+        }
       }));
     }
     this.scene.add(ground);
