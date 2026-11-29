@@ -146,10 +146,13 @@ try {
         peak=Math.max(peak,y);
         samples++;
         if(y>startY+.40) lifted=true;
-        // SwiftShader may render only 1-2 fps under GitHub CI. Requiring
-        // three consecutive ground frames incorrectly fails true landings.
+        // GitHub SwiftShader sometimes renders fewer than 5 frames in 11 s.
+        // With a 0.2 s physics-delta cap per frame, the character genuinely
+        // needs at least 7-9 rendered frames to finish the 1.06 s jump arc.
+        // Observe contact, not a wall-clock cutoff, with enough time for a
+        // ~0.4 fps software runner (but still fail a broken jump).
         if(lifted && elapsed>450 && Math.abs(y-startY)<.16) landed=true;
-        if(landed || elapsed>11_000)
+        if(landed || elapsed>35_000)
           resolve({peak,finalY:y,elapsed,samples,landed});
         else requestAnimationFrame(next);
       };
