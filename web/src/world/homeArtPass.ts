@@ -258,19 +258,36 @@ function bananaGeometry(): THREE.BufferGeometry {
     new THREE.Color('#b5a56a').toArray(stemColors, i * 3);
   }
   stem.setAttribute('color', new THREE.BufferAttribute(stemColors, 3));
-  const blades = makeBroadLeafGeometry();
-  const pos = blades.attributes.position;
-  const uv = blades.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    const t = (uv.getY(i) - .025) / .95;
-    const reach = 2.25 + .6 * t;
-    pos.setXYZ(i, pos.getX(i) * reach, 1.34 + pos.getY(i) * 1.8 + .35 * t,
-      pos.getZ(i) * reach);
+  const parts = [stem];
+  for (let leaf = 0; leaf < 9; leaf++) {
+    const blade = new THREE.PlaneGeometry(1, 1, 2, 12).toNonIndexed();
+    const pos = blade.attributes.position;
+    const uv = blade.attributes.uv;
+    const colors = [];
+    const inner = leaf / 8;
+    const angle = leaf * 2.4;
+    for (let i = 0; i < pos.count; i++) {
+      const side = uv.getX(i) * 2 - 1;
+      const t = uv.getY(i);
+      const bladeT = Math.max(0, (t - .19) / .81);
+      const breadth = .014 + (.28 - inner * .09) * Math.pow(Math.sin(Math.PI * bladeT), .72);
+      const strip = Math.floor(i / 12);
+      const split = t > .5 && t < .95 && strip % 4 === leaf % 4 && side !== 0;
+      const reach = (1.78 - inner * 1.22) * t + (split ? .09 : 0);
+      const lateral = side * breadth * (split ? .7 : 1) + .12 * Math.sin(Math.PI*t)*Math.sin(leaf);
+      const y = 1.16 + inner*.29 + (.85 + inner*1.05)*t
+        + (.8-inner*.35)*Math.sin(Math.PI*t) - (1-inner)*.78*t*t - Math.abs(side)*breadth*.38;
+      pos.setXYZ(i, Math.cos(angle)*reach - Math.sin(angle)*lateral, y,
+        Math.sin(angle)*reach + Math.cos(angle)*lateral);
+      const shade = .66 + inner*.15 + t*.12 + (side === 0 ? .10 : side*.035);
+      colors.push(shade,shade,shade*.92);
+    }
+    blade.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    blade.computeVertexNormals();
+    parts.push(blade);
   }
-  blades.computeVertexNormals();
-  const banana = mergeGeometries([stem, blades])!;
-  stem.dispose();
-  blades.dispose();
+  const banana = mergeGeometries(parts)!;
+  parts.forEach(part => part.dispose());
   return banana;
 }
 
@@ -280,7 +297,13 @@ function floweringShrubs(albedo: THREE.DataTexture, foliage: THREE.BufferGeometr
     { x: -39.1, z: -6.1, scale: 1.95, yaw: .7, hue: .45 },
     { x: -26.05, z: -7.1, scale: 1.60, yaw: 2.4, hue: .38 }
   ];
-  group.add(createPlantInstances('Flowering shrubs beside porch', points, foliage, albedo, true));
+  const shoots = points.flatMap(point => Array.from({length: 7}, (_, i) => {
+    const angle = point.yaw + i * 2.4;
+    const radius = i === 0 ? 0 : point.scale * (.16 + .025 * (i % 3));
+    return {...point, x: point.x + radius*Math.cos(angle), z: point.z + radius*Math.sin(angle),
+      scale: point.scale * (i === 0 ? 1 : .58 + .045*(i % 4)), yaw: angle, hue: .22 + .09*(i % 5)};
+  }));
+  group.add(createPlantInstances('Flowering shrubs beside porch', shoots, foliage, albedo, true));
   const petal = new THREE.SphereGeometry(1, 5, 3);
   const flowers = new THREE.InstancedMesh(petal,
     new THREE.MeshLambertMaterial({color: '#d98b85'}), points.length * 5 * 5);
@@ -295,7 +318,7 @@ function floweringShrubs(albedo: THREE.DataTexture, foliage: THREE.BufferGeometr
       const z = point.z + Math.sin(angle) * size * .32;
       for (let i = 0; i < 5; i++) {
         const a = angle + i * Math.PI * 2 / 5;
-        pose.position.set(x + .034 * Math.cos(a), .065 + size * .55, z + .034 * Math.sin(a));
+        pose.position.set(x + .034 * Math.cos(a), .065 + size * (.43 + .045*Math.sin(bloom*2.4)) + .024*Math.sin(a), z + .025 * Math.sin(a));
         pose.scale.set(.042, .022, .033);
         pose.rotation.y = -a;
         pose.updateMatrix();
