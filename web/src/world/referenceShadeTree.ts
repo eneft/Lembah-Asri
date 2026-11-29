@@ -15,9 +15,9 @@ import { makeBroadLeafGeometry, makePaintedLeafAlbedo } from './homeArtPass.ts';
  * garden machinery remain accessible; never move the old orchard tree.
  */
 export const CONCEPT_SHADE_TREE = Object.freeze({
-  x: -21.8,
+  x: -19.5,
   z: 10.8,
-  height: 7.25,
+  height: 6.65,
   yaw: 1.08,
   seed: 110923,
   rootSpread: 1.40,

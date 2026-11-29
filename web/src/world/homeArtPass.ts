@@ -345,8 +345,8 @@ export function createHomeArtPass(): THREE.Group {
 
   group.add(floweringShrubs(foliageAlbedo, foliage));
   group.add(createPlantInstances('Tall banana clump behind garden side of house', [
-    { x: -25.65, z: -13.55, scale: 1.63, yaw: .38, hue: .25 },
-    { x: -24.85, z: -14.1, scale: 1.06, yaw: 1.32, hue: .65 }
+    { x: -24.85, z: -7.45, scale: 1.86, yaw: .38, hue: .25 },
+    { x: -24.00, z: -7.15, scale: 1.10, yaw: 1.32, hue: .65 }
   ], bananaGeometry(), foliageAlbedo, true));
 
   const low = scatterHomeUndergrowth();
