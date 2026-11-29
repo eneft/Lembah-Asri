@@ -64,7 +64,7 @@ export function sampleWorldTerrain(x:number,z:number):TerrainWeights{
 /** RGBA = grass, worn earth, dry meadow, root soil. No alpha transparency.
  * Row 0 is v=0, matching Three.js DataTexture with flipY=false.
  */
-export function makeWorldTerrainMask(size=WORLD_TERRAIN.maskSize):Uint8Array{
+export function makeWorldTerrainMask(size:number=WORLD_TERRAIN.maskSize):Uint8Array{
   if(!Number.isInteger(size)||size<16||size>2048)throw new Error('Invalid world mask size');
   const data=new Uint8Array(size*size*4);
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){

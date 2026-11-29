@@ -30,8 +30,8 @@ export function disposeWorldTerrainPaint(paint:WorldTerrainPaint){
  * Never alter the native alpha/geometry UVs of the creek or garden.
  */
 export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:WorldTerrainPaint,
-  surface:PaintSurface='ground'){
-  if(material.userData.worldTerrainUV==='single-global-atlas')return;
+  surface:PaintSurface='ground'):THREE.MeshBasicMaterial{
+  if(material.userData.worldTerrainUV==='single-global-atlas')return material;
   const previous=material.onBeforeCompile;
   const priorKey=material.customProgramCacheKey();
   material.onBeforeCompile=(shader,renderer)=>{
