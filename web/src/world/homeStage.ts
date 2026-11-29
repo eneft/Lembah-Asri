@@ -471,6 +471,19 @@ export function createHomeStage(loadApprovedModel = true, chapter = false, isola
   }
   wearMask.needsUpdate = true;
   floorPatch(root, 'Path from the house gate to the village', isolated ? 13 : 22, 3.3, isolated ? -13 : -8.5, HOME.gate.z, '#b9a27d', 0.066, 'path', true);
+  if (isolated) {
+    // The authored worn yard ends at x=-21.5; the gate path starts -19.5.
+    // A softly feathered 3.8m bridge overlaps BOTH by 0.9m, so grass and
+    // footpath are truly continuous instead of separated by a bare 2m gap.
+    // Keep it invisible on network failure: the approved ground survives.
+    const link = floorPatch(root,
+      'Worn earth connection from yard to outside gate',
+      3.8, 3.2, -20.5, HOME.gate.z, '#b9a27d',
+      0.070, 'path', true);
+    link.visible = false;
+    link.renderOrder = 4;
+    link.userData.footpathVisualConnector = true;
+  }
   // A wider approach helps the enlarged house read as the protagonist's home.
   // Ends at the actual front wall rather than diving under the house.
   const entrance = floorPatch(root, 'House entrance footpath', 3.8, 12.8,
