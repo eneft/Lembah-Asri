@@ -30,6 +30,10 @@ export default function App() {
     () => window.matchMedia('(max-width: 700px)').matches
   );
   const controlMode = resolveControlMode(controlPreference, coarsePointer, compactScreen);
+  const terrainPreview = (() => {
+    const q = new URLSearchParams(window.location.search);
+    return q.get('terrain') === 'unified' && q.get('scene') !== 'legacy' && q.get('bab') !== 'pulang';
+  })();
 
   // Auto mode follows actual browser capabilities. Explicit Desktop/Tablet
   // always wins, even on hybrid Windows PCs with touch + mouse at once.
@@ -181,11 +185,14 @@ export default function App() {
           <option value="tablet">Tablet</option>
         </select>
       </div>
-      {ready && <button type="button" className="perf-toggle" disabled={exporting}
+      {ready && !terrainPreview && <button type="button" className="perf-toggle" disabled={exporting}
         onClick={() => void exportWorld()} title="Unduh scene visual untuk Three.js Editor">
         {exporting ? 'Exporting...' : 'Export World JSON'}
       </button>}
-      {ready && new URLSearchParams(window.location.search).get('terrain')==='unified' &&
+      {ready && terrainPreview && <small className="perf-reading">
+        Preview terrain: unduh Atlas PNG. Ekspor World JSON tetap tersedia pada mode utama.
+      </small>}
+      {ready && terrainPreview &&
         <button type="button" className="perf-toggle" disabled={exporting}
           onClick={()=>void exportAtlas()}>Export Terrain Atlas PNG</button>}
       {exportNotice && <small role="status" className="perf-reading">{exportNotice}</small>}
