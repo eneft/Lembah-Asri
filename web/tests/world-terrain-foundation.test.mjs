@@ -61,10 +61,12 @@ test('draft is real continuous 3D terrain, original elevation and creek cutout r
   ground.geometry.dispose();ground.material.dispose();tex.dispose();
 });
 
-test('preview is explicit; story chapter and legacy scene cannot opt in',async()=>{
+test('unified terrain is default; explicit legacy terrain and other scenes are excluded',async()=>{
   const {isUnifiedTerrainPreview}=await import('../src/world/unifiedTerrainPreview.ts');
   assert.equal(isUnifiedTerrainPreview('?terrain=unified'),true);
-  assert.equal(isUnifiedTerrainPreview(''),false);
+  assert.equal(isUnifiedTerrainPreview(''),true);
+  assert.equal(isUnifiedTerrainPreview('?view=sungai'),true);
+  assert.equal(isUnifiedTerrainPreview('?terrain=legacy'),false);
   assert.equal(isUnifiedTerrainPreview('?terrain=unified&bab=pulang'),false);
   assert.equal(isUnifiedTerrainPreview('?terrain=unified&scene=legacy'),false);
 });

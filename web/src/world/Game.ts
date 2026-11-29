@@ -121,12 +121,8 @@ export class Game {
           timeout = setTimeout(() => reject(new Error('Scene assets did not finish loading')), 60_000);
         })
       ]);
-      // A Three.js JSON snapshot cannot carry onBeforeCompile paint uniforms.
-      // Keep the established exporter unchanged outside the opt-in preview,
-      // but prevent a misleading white-terrain export until atlas baking.
-      if(this.host.dataset.worldTerrain==='unified-ready'){
-        throw new Error('Ekspor atlas terrain preview belum tersedia; gunakan mode terrain lama untuk Export World JSON.');
-      }
+      // The default terrain now uses a native baked atlas; the serializer embeds
+      // its pixels as an ordinary portable image, not a runtime shader uniform.
       return serializeWorldScene(this.scene, new Set([this.playerMesh, this.characterContactShadow]));
     } finally {
       if (timeout !== undefined) clearTimeout(timeout);
@@ -585,7 +581,7 @@ export class Game {
     // Build only the active playable scene; keep the old village as an
     // explicit development preview while individual scenes are authored.
     const isolated = this.area === 'home';
-    const previewTerrain = isUnifiedTerrainPreview(window.location.search);
+    const previewTerrain = isolated && isUnifiedTerrainPreview(window.location.search);
     this.host.dataset.worldTerrain = previewTerrain ? 'loading' : 'legacy';
     const loader = new THREE.TextureLoader();
     const loadWorldTexture = (url: string) => {

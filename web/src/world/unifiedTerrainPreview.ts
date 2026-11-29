@@ -15,7 +15,7 @@ const SHOULDERS=['West bank sculpted meadow terrain','East bank sculpted meadow 
 const BANKS=['Soft west creek bank','Soft east creek bank'];
 export function isUnifiedTerrainPreview(search:string){
   const q=new URLSearchParams(search);
-  return q.get('terrain')==='unified'&&q.get('scene')!=='legacy'&&q.get('bab')!=='pulang';
+  return q.get('terrain')!=='legacy'&&q.get('scene')!=='legacy'&&q.get('bab')!=='pulang';
 }
 type BasicMesh=THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;
 function basicMesh(root:THREE.Object3D,name:string):BasicMesh|undefined{
@@ -24,7 +24,7 @@ function basicMesh(root:THREE.Object3D,name:string):BasicMesh|undefined{
     ?mesh as BasicMesh:undefined;
 }
 
-/** Atomic opt-in visual migration. All source assets and required nodes must
+/** Atomic default visual migration (legacy terrain is an explicit opt-out). All source assets and required nodes must
  * exist before ANY existing surface is hidden. Collision is never replaced.
  */
 export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStage,

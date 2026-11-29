@@ -20,6 +20,46 @@ export function serializeWorldScene(
   const objects = new Map<THREE.Object3D, THREE.Object3D>();
   const lightTargets: Array<[THREE.DirectionalLight | THREE.SpotLight, THREE.Object3D]> = [];
   const textures = new Map<string, THREE.Texture>();
+  // A 2K/4K RGBA DataTexture would otherwise expand to tens of millions
+  // of JSON numbers. Embed the actual baked atlas as PNG instead. Keep
+  // shared Source identity and each map's UV channel / orientation.
+  const atlasSources = new Map<string, THREE.Source>();
+  const atlasMaps = new Map<string, THREE.Texture>();
+  const atlasMaterials = new Map<THREE.MeshBasicMaterial, THREE.MeshBasicMaterial>();
+  const portableAtlasMaterial = (material: THREE.Material): THREE.Material => {
+    if (typeof document === 'undefined' || !(material instanceof THREE.MeshBasicMaterial) ||
+        !(material.map instanceof THREE.DataTexture) || !material.map.userData.worldAtlasRevision) return material;
+    const cached = atlasMaterials.get(material);
+    if (cached) return cached;
+    const original = material.map;
+    let map = atlasMaps.get(original.uuid);
+    if (!map) {
+      let source = atlasSources.get(original.source.uuid);
+      if (!source) {
+        const {data, width, height} = original.image;
+        if (!(data instanceof Uint8Array) || data.length !== width * height * 4)
+          throw new Error('Invalid world atlas pixels');
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Unable to embed world atlas');
+        const pixels = context.createImageData(width, height);
+        // Preserve the readback's v=0 first row and original flipY=false.
+        pixels.data.set(data);
+        context.putImageData(pixels, 0, 0);
+        source = new THREE.Source(canvas);
+        atlasSources.set(original.source.uuid, source);
+      }
+      map = new THREE.Texture().copy(original);
+      map.source = source;
+      map.needsUpdate = true;
+      atlasMaps.set(original.uuid, map);
+    }
+    const copy = material.clone();
+    copy.map = map;
+    atlasMaterials.set(material, copy);
+    return copy;
+  };
 
   const visit = (source: THREE.Object3D, parent: THREE.Object3D) => {
     if (excluded.has(source) || !source.visible) return;
@@ -35,6 +75,9 @@ export function serializeWorldScene(
         geometries.set(original, baked);
       }
       copy.geometry = baked;
+      copy.material = Array.isArray(copy.material)
+        ? copy.material.map(portableAtlasMaterial)
+        : portableAtlasMaterial(copy.material);
       const materials = Array.isArray(copy.material) ? copy.material : [copy.material];
       for (const material of materials) {
         for (const [slot, value] of Object.entries(material)) {
@@ -83,7 +126,7 @@ export function serializeWorldScene(
     const texture = textures.get(entry.uuid);
     const image = texture?.image;
     if (typeof document !== 'undefined' && image && !image.data &&
-        (image.width > 2048 || image.height > 2048) &&
+        (texture?.userData.worldAtlasRevision || image.width > 2048 || image.height > 2048) &&
         typeof entry.url === 'string' && entry.url.startsWith('data:image/jpeg')) {
       const canvas = document.createElement('canvas');
       canvas.width = image.width;

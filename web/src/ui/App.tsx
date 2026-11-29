@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Game, type PerformanceStats } from '../world/Game';
 import { downloadWorldJSON } from '../world/worldExport';
+import { isUnifiedTerrainPreview } from '../world/unifiedTerrainPreview';
 import type { FarmHUD } from '../world/homeFarm';
 import { farmKeys, farmLabels } from '../world/farmPlots';
 import { CONTROL_MODE_KEY, parseControlPreference, resolveControlMode, type ControlPreference } from './controlMode';
@@ -30,10 +31,7 @@ export default function App() {
     () => window.matchMedia('(max-width: 700px)').matches
   );
   const controlMode = resolveControlMode(controlPreference, coarsePointer, compactScreen);
-  const terrainPreview = (() => {
-    const q = new URLSearchParams(window.location.search);
-    return q.get('terrain') === 'unified' && q.get('scene') !== 'legacy' && q.get('bab') !== 'pulang';
-  })();
+  const terrainPreview = isUnifiedTerrainPreview(window.location.search);
 
   // Auto mode follows actual browser capabilities. Explicit Desktop/Tablet
   // always wins, even on hybrid Windows PCs with touch + mouse at once.
@@ -185,13 +183,10 @@ export default function App() {
           <option value="tablet">Tablet</option>
         </select>
       </div>
-      {ready && !terrainPreview && <button type="button" className="perf-toggle" disabled={exporting}
+      {ready && <button type="button" className="perf-toggle" disabled={exporting}
         onClick={() => void exportWorld()} title="Unduh scene visual untuk Three.js Editor">
         {exporting ? 'Exporting...' : 'Export World JSON'}
       </button>}
-      {ready && terrainPreview && <small className="perf-reading">
-        Preview terrain: unduh Atlas PNG. Ekspor World JSON tetap tersedia pada mode utama.
-      </small>}
       {ready && terrainPreview &&
         <button type="button" className="perf-toggle" disabled={exporting}
           onClick={()=>void exportAtlas()}>Export Terrain Atlas PNG</button>}

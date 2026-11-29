@@ -119,9 +119,11 @@ jobs:
         run: npm run build
       - name: Verify production entry point
         run: test -s dist/index.html
-      - name: Play the farming loop in the production browser build
+      - name: Verify explicit legacy terrain fallback and farming
+        env:
+          UNIFIED_TERRAIN_PREVIEW: '0'
         run: npm run test:farm-browser
-      - name: Render unified terrain preview and verify actual farming and movement
+      - name: Render default unified terrain and verify actual farming and movement
         env:
           UNIFIED_TERRAIN_PREVIEW: '1'
         run: npm run test:farm-browser
