@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { creekCenterX, creekWidth } from './creekCourse.ts';
 
 /**
  * Small tapered, gently bent blades (4 blades, 12 triangles per tuft).
@@ -56,6 +57,10 @@ export function makeLowPolyGrassGeometry(): THREE.BufferGeometry {
  * remains unchanged; grass blades are non-colliding detail. */
 export function isGrassAllowed(x: number, z: number): boolean {
   if (x < -70 || x > 65 || z < -51 || z > 48) return false;
+  // The river meanders away from its old x=-45.5 approximation. Never let
+  // widened outside-the-fence grass scatter into the open 3D creek/water;
+  // bank-specific short sedges are already handled by homeTerrain3D.
+  if (Math.abs(x - creekCenterX(z)) < creekWidth(z) * .5 + 2.75) return false;
   // Primary village/plaza and long central street
   if (x > -12.7 && x < 12.7 && z > -15 && z < 5) return false;
   if (Math.abs(x) < 3.9 && z > -15 && z < 27) return false;
