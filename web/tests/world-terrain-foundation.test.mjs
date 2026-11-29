@@ -49,13 +49,51 @@ test('draft is real continuous 3D terrain, original elevation and creek cutout r
   assert.equal(ground.material.depthWrite,true);
   assert.ok(ground.userData.creekVisualCutout);
   const shader={uniforms:{},vertexShader:'void main(){\n#include <begin_vertex>\n}',
-    fragmentShader:'void main(){\n#include <clipping_planes_fragment>\n#include <map_fragment>\n}'};
+    fragmentShader:'void main(){\n#include <clipping_planes_fragment>\n#include <map_fragment>\n#include <color_fragment>\n#include <alphamap_fragment>\n}'};
   ground.material.onBeforeCompile(shader,{});
-  assert.match(shader.vertexShader,/vWorldTerrainUV=uv/);
+  assert.match(shader.vertexShader,/vTerrainWorld=\(modelMatrix\*vec4\(transformed,1\.0\)\)\.xyz/);
+  assert.match(shader.fragmentShader,/vWorldTerrainUV=\(terrainXZ-uWorldDomain\.xy\)\/uWorldDomain\.zw/);
   assert.match(shader.fragmentShader,/texture2D\(uTerrainWeights,vWorldTerrainUV\)/);
   assert.match(shader.fragmentShader,/grassPaint\*weights.r\+dirtPaint\*weights.g/);
   assert.match(shader.fragmentShader,/discard/);
   assert.equal(shader.uniforms.uTerrainWeights.value.image.width,64);
   assert.equal(ground.material.userData.worldTerrainUV,'single-global-atlas');
   ground.geometry.dispose();ground.material.dispose();tex.dispose();
+});
+
+test('preview is explicit; story chapter and legacy scene cannot opt in',async()=>{
+  const {isUnifiedTerrainPreview}=await import('../src/world/unifiedTerrainPreview.ts');
+  assert.equal(isUnifiedTerrainPreview('?terrain=unified'),true);
+  assert.equal(isUnifiedTerrainPreview(''),false);
+  assert.equal(isUnifiedTerrainPreview('?terrain=unified&bab=pulang'),false);
+  assert.equal(isUnifiedTerrainPreview('?terrain=unified&scene=legacy'),false);
+});
+test('ground, garden, shoulder and bank use one shared sampler and global coordinate frame',async()=>{
+  const {createWorldTerrainPaint,bindWorldTerrainPaint,disposeWorldTerrainPaint}
+    =await import('../src/world/worldTerrainMaterial.ts');
+  const {GardenSurface}=await import('../src/world/gardenSurface.ts');
+  const tex=new THREE.DataTexture(new Uint8Array([144,164,92,255]),1,1);
+  const paint=createWorldTerrainPaint({grass:tex,dirt:tex},64);
+  const farm=new GardenSurface();
+  for(const kind of ['ground','garden','shoulder','bank']){
+    const mat=new THREE.MeshBasicMaterial();
+    if(kind==='garden')farm.bind(mat);
+    bindWorldTerrainPaint(mat,paint,kind);
+    const shader={uniforms:{},vertexShader:'void main(){\n#include <begin_vertex>\n}',
+      fragmentShader:'void main(){\n#include <map_fragment>\n#include <color_fragment>\n#include <alphamap_fragment>\n}'};
+    mat.onBeforeCompile(shader,{});
+    assert.equal(shader.uniforms.uTerrainWeights.value,paint.mask);
+    assert.equal(shader.uniforms.uWorldGrass.value,paint.grass);
+    assert.equal(shader.uniforms.uWorldDirt.value,paint.dirt);
+    assert.match(shader.fragmentShader,/vWorldTerrainUV=\(terrainXZ-uWorldDomain\.xy\)\/uWorldDomain\.zw/);
+    if(kind==='garden'){
+      assert.ok(shader.fragmentShader.indexOf('diffuseColor.rgb=worldPigment')<
+        shader.fragmentShader.indexOf('vec3 earth = texture2D(uGardenPigment'));
+      assert.match(shader.fragmentShader,/if\(vPlotPaint.z<=.00001\)discard/);
+      assert.ok(shader.uniforms.uFarmSoil);
+    }
+    if(kind==='bank')assert.match(shader.fragmentShader,/smoothstep\(-.15,.055,vTerrainWorld.y\)/);
+    mat.dispose();
+  }
+  disposeWorldTerrainPaint(paint);tex.dispose();
 });
