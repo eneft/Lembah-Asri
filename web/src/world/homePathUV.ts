@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * PREPARATION ONLY — dedicated UV coordinates for the user-approved warm
- * hand-painted footpath albedo. Keep the current earth textures in production
- * until the footpath image is corrected for tileable edges and approved.
+ * Dedicated UV coordinates for the user-approved warm hand-painted footpath.
+ * The new dirt WebP now uses this layout; the legacy earth map remains sampled
+ * as a base pigment and safe fallback, never discarded.
  *
  * Home grass is mapped by WORLD X/Z at eight metres per image tile. The dirt
  * path gets its own attribute, but exactly the SAME WORLD coordinate frame:
@@ -12,14 +12,14 @@ import * as THREE from 'three';
  *
  * UV0 = existing organic alpha feather (0..1 per patch), unchanged.
  * UV1 = existing 20 m legacy earth material repeat, unchanged.
- * pathUV = proposed 8 m repeated albedo for the entire connected route.
+ * pathUV = active 8 m repeated dirt albedo for the connected route.
  */
 export const HOME_FOOTPATH_UV = Object.freeze({
   tileMetres: 8,
-  sourceTexture: 'painterly_ochre_dirt_path_texture.png',
+  sourceTexture: 'home_dirt_path_painterly.webp',
   shaderAttribute: 'pathUV',
   revision: 'home-footpath-world-uv8-layout-v1',
-  sourceIsPrevisualization: true,
+  sourceIsPrevisualization: false,
   keepsExistingAlbedo: true
 });
 
@@ -36,7 +36,7 @@ export function homeFootpathUV(worldX: number, worldZ: number): {u: number; v: n
 type FootpathMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 
 /**
- * Stamp the proposal onto the existing four-vertex patch, without moving
+ * Stamp the shared UV onto the existing four-vertex patch, without moving
  * geometry or touching the active legacy UV, collision, alpha map or shader.
  * Plane local +Y becomes world -Z after rotation -PI/2 about X.
  */
