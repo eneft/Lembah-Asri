@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createBananaGeometry } from './bananaGeometry.ts';
 import { isHomeGroundDetailAllowed, makeStoneAlbedoAtlas } from './homeGroundDetails.ts';
 
 /**
@@ -249,31 +249,6 @@ function makeAtlasRockGeometry(variant: number): THREE.BufferGeometry {
   return geometry;
 }
 
-/** Pseudostem and successive arching blades share the courtyard leaf pigment. */
-function bananaGeometry(): THREE.BufferGeometry {
-  const stem = new THREE.CylinderGeometry(.095, .15, 1.48, 8, 1, true).toNonIndexed();
-  stem.translate(0, .74, 0);
-  const stemColors = new Float32Array(stem.attributes.position.count * 3);
-  for (let i = 0; i < stem.attributes.position.count; i++) {
-    new THREE.Color('#b5a56a').toArray(stemColors, i * 3);
-  }
-  stem.setAttribute('color', new THREE.BufferAttribute(stemColors, 3));
-  const blades = makeBroadLeafGeometry();
-  const pos = blades.attributes.position;
-  const uv = blades.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    const t = (uv.getY(i) - .025) / .95;
-    const reach = 2.25 + .6 * t;
-    pos.setXYZ(i, pos.getX(i) * reach, 1.34 + pos.getY(i) * 1.8 + .35 * t,
-      pos.getZ(i) * reach);
-  }
-  blades.computeVertexNormals();
-  const banana = mergeGeometries([stem, blades])!;
-  stem.dispose();
-  blades.dispose();
-  return banana;
-}
-
 function floweringShrubs(albedo: THREE.DataTexture, foliage: THREE.BufferGeometry) {
   const group = new THREE.Group();
   const points = [
@@ -322,9 +297,9 @@ export function createHomeArtPass(): THREE.Group {
 
   group.add(floweringShrubs(foliageAlbedo, foliage));
   group.add(createPlantInstances('Tall banana clump behind garden side of house', [
-    { x: -25.65, z: -13.55, scale: 1.63, yaw: .38, hue: .25 },
-    { x: -24.85, z: -14.1, scale: 1.06, yaw: 1.32, hue: .65 }
-  ], bananaGeometry(), foliageAlbedo, true));
+    { x: -24.85, z: -7.45, scale: 1.86, yaw: .38, hue: .25 },
+    { x: -24.00, z: -7.15, scale: 1.10, yaw: 1.32, hue: .65 }
+  ], createBananaGeometry(makeBroadLeafGeometry), foliageAlbedo, true));
 
   const low = scatterHomeUndergrowth();
   group.add(createPlantInstances('Natural varied understory meadow',
