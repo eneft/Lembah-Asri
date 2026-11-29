@@ -7,7 +7,7 @@ import { mkdir, stat, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
-const unifiedPreview=process.env.UNIFIED_TERRAIN_PREVIEW==='1';
+const unifiedPreview=process.env.UNIFIED_TERRAIN_PREVIEW!=='0';
 const gardenArtifacts=unifiedPreview?'artifacts/unified-terrain':'artifacts/garden';
 const root = path.resolve('dist');
 const prefix = '/Lembah-Asri/';
@@ -47,7 +47,7 @@ try {
   page.on('console', m => { if (/House GLB unavailable/.test(m.text())) console.error(m.text()); if (m.type() === 'error' && /Shader Error|VALIDATE_STATUS|Could not initialise WebGL|World export failed/i.test(m.text()) && !(unifiedPreview && /World export failed.*Ekspor atlas terrain preview belum tersedia/.test(m.text()))) { failures.push(m.text()); console.error(m.text()); } });
   page.on('response', res => { if (res.ok()) art.add(new URL(res.url()).pathname); });
   await page.route('https://fonts.googleapis.com/**',route=>route.abort());
-  const url = 'http://127.0.0.1:' + server.address().port + prefix + (unifiedPreview?'?terrain=unified':'');
+  const url = 'http://127.0.0.1:' + server.address().port + prefix + (unifiedPreview?'':'?terrain=legacy');
   await page.goto(url, {waitUntil:'domcontentloaded'});
   const ready = page.getByText('3D WORLD READY',{exact:true});
   const verifyHouse = async () => {
@@ -300,14 +300,13 @@ try {
   assert.ok(art.has(prefix+'textures/terrain/home_garden_rows.webp'),'the deployed garden painting was fetched');
   if(unifiedPreview){
     await verifyUnifiedTerrain();
-    // Preview exposes only the genuinely portable PNG atlas. The normal
-    // game's World JSON exporter still appears in the legacy/default test.
-    assert.equal(await page.getByRole('button',{name:'Export World JSON',exact:true}).count(),0);
-    await page.getByText(/Preview terrain: unduh Atlas PNG/).waitFor();
+    // Both export buttons must remain available in the default scene.
+    assert.equal(await page.getByRole('button',{name:'Export World JSON',exact:true}).count(),1);
     await page.evaluate(()=>new Promise(resolve=>
       requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await page.screenshot({path:gardenArtifacts+'/03-reload-preview.jpg',type:'jpeg',quality:90});
-  } else {
+  }
+  {
     // Exercise the real download button on a fully loaded production world.
     // Retain the same native Scene JSON so it can be opened in Three.js Editor.
     await mkdir('artifacts/world',{recursive:true});
@@ -337,7 +336,7 @@ try {
       for(const child of o.children??[])walk(child);
     };
     walk(exported.object);
-    for(const name of ['World painted grass UV terrain',
+    for(const name of [unifiedPreview?'Unified home world terrain':'World painted grass UV terrain',
       'Rumah utama - Red Roof Cottage',
       'Home scene - layered local grove',
       'Shallow stream west of childhood home']){
@@ -363,6 +362,14 @@ try {
     }
     assert.ok(exported.geometries.length>10 && exported.materials.length>10);
     assert.ok(exported.images.length>5);
+    if(unifiedPreview){
+      const ground=exported.materials.find(m=>m.userData?.worldTerrainSurface==='ground');
+      assert.ok(ground?.map,'default terrain has a portable baked map');
+      const map=exported.textures.find(t=>t.uuid===ground.map);
+      const image=exported.images.find(i=>i.uuid===map?.image);
+      assert.ok(typeof image?.url==='string' && image.url.startsWith('data:image/png'),
+        'default world JSON embeds the actual atlas as PNG');
+    }
     for(const image of exported.images){
       assert.ok(typeof image.url==='string' ? image.url.startsWith('data:') :
         image.url && (Array.isArray(image.url.data) || Array.isArray(image.url)),
@@ -389,7 +396,7 @@ try {
     // Close the old WebGL context so it cannot compete for CPU/GPU or input.
     await page.close();
     await reviewPage.goto('http://127.0.0.1:'+server.address().port+prefix+
-      '?view=sungai&terrain=unified',{waitUntil:'domcontentloaded'});
+      '?view=sungai',{waitUntil:'domcontentloaded'});
     await reviewPage.getByText('3D WORLD READY',{exact:true}).waitFor({timeout:150_000});
     await reviewPage.locator('.game-canvas[data-world-terrain="unified-ready"]').waitFor({timeout:150_000});
     // Existing first shot and farming screenshots only view the house/bed.
