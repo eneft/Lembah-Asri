@@ -157,6 +157,9 @@ try {
     assert.equal(atlasStats.meadow[3],255);
     assert.ok(atlasStats.road.slice(0,3).reduce((s,n)=>s+n,0)>30);
     assert.notDeepEqual(atlasStats.road,atlasStats.meadow,'road and meadow must be distinctly baked');
+    assert.ok(atlasStats.meadow[2]>=49 &&
+      atlasStats.meadow[0]-atlasStats.meadow[1]<20,
+      'the shared meadow must no longer bake as strongly yellow ochre: '+JSON.stringify(atlasStats));
     const waiting=page.waitForEvent('download',{timeout:150_000});
     await page.getByRole('button',{name:'Export Terrain Atlas PNG',exact:true}).click();
     const dl=await waiting;
@@ -283,12 +286,10 @@ try {
   assert.ok(art.has(prefix+'textures/terrain/home_garden_rows.webp'),'the deployed garden painting was fetched');
   if(unifiedPreview){
     await verifyUnifiedTerrain();
-    // A layered runtime shader is not a portable atlas. Refuse a bad
-    // export explicitly rather than report a successful white terrain.
-    await page.getByRole('button',{name:'Export World JSON',exact:true}).click();
-    await page.getByText(/Ekspor atlas terrain preview belum tersedia/).waitFor({timeout:150_000});
-    // World JSON must fail cleanly in the preview. Let the render loop
-    // resume after its guarded export finally{} before capturing the canvas.
+    // Preview exposes only the genuinely portable PNG atlas. The normal
+    // game's World JSON exporter still appears in the legacy/default test.
+    assert.equal(await page.getByRole('button',{name:'Export World JSON',exact:true}).count(),0);
+    await page.getByText(/Preview terrain: unduh Atlas PNG/).waitFor();
     await page.evaluate(()=>new Promise(resolve=>
       requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await page.screenshot({path:gardenArtifacts+'/03-reload-preview.jpg',type:'jpeg',quality:90});
