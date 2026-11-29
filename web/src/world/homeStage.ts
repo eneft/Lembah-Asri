@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createPaintedTerrainPlane, makeTerrainEdgeMask, type TerrainSurface } from './terrainMaterials.ts';
+import { mapHomeFootpathUV } from './homePathUV.ts';
 import { GARDEN, sculptGardenGround, gardenCollision, gardenProfile, gardenUV, type GardenGround } from './gardenLayout.ts';
 import { GardenSurface } from './gardenSurface.ts';
 import { createHomeGroundDetails } from './homeGroundDetails.ts';
@@ -120,6 +121,12 @@ function floorPatch(
   mesh.name = label;
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, elevation, z);
+  // Prepare one shared world-space UV for all walked earth surfaces, from
+  // house door through the courtyard to the outside gate. This is an extra
+  // attribute, not a material replacement: current albedo and edge mask stay.
+  if (surface === 'path' || label === 'Worn central courtyard') {
+    mapHomeFootpathUV(mesh);
+  }
   // Fixed overlay order prevents dirt/path layers from popping during camera
   // motion while feathered alpha masks handle the meadow-to-earth transition.
   if (feathered) {
