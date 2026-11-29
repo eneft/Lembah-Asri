@@ -146,3 +146,15 @@ test('inside and outside ground cover obey one baked terrain palette and path ma
   }
   atlas.dispose();
 });
+
+test('terrain pigment grades are consistent between live prototype and baked atlas',async()=>{
+  const fs=await import('node:fs');
+  const atlas=fs.readFileSync(new URL('../src/world/worldTerrainAtlas.ts',import.meta.url),'utf8');
+  const material=fs.readFileSync(new URL('../src/world/worldTerrainMaterial.ts',import.meta.url),'utf8');
+  const correction='vec3(.84,1.03,1.62)+vec3(0.,0.,.027)';
+  assert.ok(atlas.includes(correction), 'baked world uses jade-olive linear pigment');
+  assert.ok(material.includes(correction),'unbaked preview exactly shares grass grading');
+  // Continue to derive all pigment from the global UV and same source art.
+  assert.match(atlas,/vec2 xz=uDomain.xy\+vAtlasUV\*uDomain.zw/);
+  assert.match(material,/vec2 terrainXZ=vTerrainWorld.xz/);
+});

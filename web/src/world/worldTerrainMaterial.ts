@@ -56,6 +56,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
       'vec3 gA=texture2D(uWorldGrass,q+wobble).rgb;',
       'vec3 gB=texture2D(uWorldGrass,mat2(.81,-.59,.59,.81)*q*.43+.37).rgb;',
       'vec3 grassPaint=mix(gA,gB,.32);',
+      'grassPaint=grassPaint*vec3(.84,1.03,1.62)+vec3(0.,0.,.027);',
       'vec3 dirtPaint=texture2D(uWorldDirt,terrainXZ*.28+wobble).rgb;',
       'dirtPaint=mix(dirtPaint,vec3(dot(dirtPaint,vec3(.30,.59,.11))),.28)*vec3(.88,.94,.90);',
       'vec3 dryPaint=grassPaint*vec3(1.03,.98,.85);',

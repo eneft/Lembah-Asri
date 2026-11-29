@@ -42,3 +42,6 @@ Full World JSON export for this preview is intentionally guarded: the creek disc
 
 ## Stage 4 — Ground cover continuity
 Courtyard and exterior instanced blades now conform to the exact same baked albedo value field and global path/root mask. The original seeded positions, blades, stones, and protected crop/building areas are retained. Walking routes do not collect stray tufts from the previous local courtyard scatter. No additional draw calls or collision geometry. The default scene remains untouched.
+
+## Review after first rendered atlas (29 November)
+The actual CI PNG (2048x2048 on its emulated mobile pointer) was inspected at full resolution. Grass was approximately sRGB 156/149/38 across the world: too saturated toward yellow ochre, matching the reported hill/yard mismatch. The next iteration adjusts ONLY the grass pigment in **linear space** before the one atlas is baked. Warm brown paths, field beds, painted house texture, bridge and water remain unchanged. This is not a second color overlay or a new local UV. Final visual evaluation is based on screenshots from the big shade tree, gate and backyard after the revised bake.
