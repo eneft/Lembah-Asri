@@ -86,8 +86,10 @@ test('grass clumps reach beyond fence toward hills but never alter gameplay boun
   assert.deepEqual(scatterLowPolyGrass(),pts,'same seed means identical layout');
   assert.ok(pts.length>200&&pts.length<1800,'mobile budget unchanged');
   assert.ok(pts.every(p=>isGrassAllowed(p.x,p.z)),'river, path, crops protected');
-  const nearFence=pts.filter(p=>p.x>-15.8&&p.x<-11.8&&p.z>12.5&&p.z<17);
-  assert.ok(nearFence.length>0,'grass extends along the fence-facing verge');
+  // The east fence gate is intentionally free of tufts; inspect the broad
+  // north-yard margin instead of insisting grass occupy a path exclusion.
+  const nearFence=pts.filter(p=>p.x>-41&&p.x<-25&&p.z>13&&p.z<19);
+  assert.ok(nearFence.length>0,'grass extends along the protected north fence verge');
   const old=createInstancedGrass(73137,(x,z)=>inHomeArea(x,z,HOME_AREA.grassPadding),homeLandscapeHeight);
   const now=createInstancedGrass(73137,(x,z)=>inHomeArea(x,z,HOME_AREA.scenicGrassPadding),homeLandscapeHeight);
   const count=group=>group.children.reduce((sum,mesh)=>sum+mesh.count,0);
