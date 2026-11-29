@@ -715,7 +715,7 @@ export class Game {
     if (isolated && previewTerrain) {
       // Do not let delayed legacy material loads revive the old patches.
       const unifiedReady=Promise.all([oldDirtReady,oldGrassReady,home.ready,home.courtyardAlbedo])
-        .then(()=>activateUnifiedHomeTerrain(this.scene,home,ground,worldGrass))
+        .then(()=>activateUnifiedHomeTerrain(this.scene,home,ground,worldGrass,this.renderer,window.matchMedia('(pointer: coarse)').matches))
         .then(ok=>{this.host.dataset.worldTerrain=ok?'unified-ready':'fallback';})
         .catch(error=>{
           this.host.dataset.worldTerrain='fallback';

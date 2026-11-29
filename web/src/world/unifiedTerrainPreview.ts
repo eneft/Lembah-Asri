@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createUnifiedWorldTerrain,worldTerrainGrassAllowed } from './worldTerrain.ts';
-import { bindWorldTerrainPaint,createWorldTerrainPaint,disposeWorldTerrainPaint } from './worldTerrainMaterial.ts';
+import { bakeWorldAlbedo,worldAtlasSize,stampWorldAtlasUV,worldAtlasMap,markWorldAtlas } from './worldTerrainAtlas.ts';
 import { loadUnifiedHomeGrass } from './unifiedHomeGrass.ts';
 import { loadHomeFootpathPaint } from './homeFootpathPaint.ts';
 import { carveVisualCreek } from './homeCreek.ts';
@@ -31,7 +31,7 @@ function basicMesh(root:THREE.Object3D,name:string):BasicMesh|undefined{
  * exist before ANY existing surface is hidden. Collision is never replaced.
  */
 export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStage,
-  oldGround:THREE.Mesh,oldGrass:THREE.Group){
+  oldGround:THREE.Mesh,oldGrass:THREE.Group,renderer:THREE.WebGLRenderer,lowMemory:boolean){
   const [grass,dirt]=await Promise.all([loadUnifiedHomeGrass(),loadHomeFootpathPaint()]);
   if(!grass||!dirt)return false;
   const clearing=basicMesh(home.root,'Childhood courtyard - earth clearing');
@@ -43,34 +43,66 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
   if(!garden?.geometry.getAttribute('gardenPaint')||!clearing||
     shoulders.some(x=>!x)||banks.some(x=>!x)||retired.some(x=>!x))return false;
 
-  const paint=createWorldTerrainPaint({grass,dirt});
-  const ground=createUnifiedWorldTerrain({grass,dirt},512,paint);
-  ground.material.addEventListener('dispose',()=>disposeWorldTerrainPaint(paint));
+  const size=worldAtlasSize(renderer.capabilities.maxTextureSize,lowMemory);
+  const atlas=bakeWorldAlbedo(renderer,{grass,dirt},size);
+  // Create ONLY a native texture-backed terrain material in the game.
+  const ground=createUnifiedWorldTerrain({grass,dirt},512,undefined,atlas);
+  const secondary=worldAtlasMap(atlas,1);
+  ground.material.addEventListener('dispose',()=>{secondary.dispose();atlas.dispose();});
   // Preserve geometry and garden state; the new base is drawn before garden
   // pigment. Keep the garden's own local UVs for planting and watering.
-  const gardenMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:false,
+  const gardenMat=new THREE.MeshBasicMaterial({color:0xffffff,map:secondary,transparent:false,
     depthWrite:true,toneMapped:false,side:garden.material.side});
   home.garden.bind(gardenMat);
-  bindWorldTerrainPaint(gardenMat,paint,'garden');
+  const farmShader=gardenMat.onBeforeCompile;
+  gardenMat.onBeforeCompile=(shader,render)=>{
+    farmShader.call(gardenMat,shader,render);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <alphamap_fragment>',
+      '#include <alphamap_fragment>\nif(vPlotPaint.z<=.00001)discard;');
+  };
+  markWorldAtlas(gardenMat,atlas,'garden');
   const shoulderMats=shoulders.map(mesh=>{
     const old=mesh!.material;
-    return bindWorldTerrainPaint(new THREE.MeshBasicMaterial({
-      color:0xffffff,toneMapped:false,alphaMap:old.alphaMap,
+    const mat=new THREE.MeshBasicMaterial({
+      color:0xffffff,map:secondary,toneMapped:false,alphaMap:old.alphaMap,
       transparent:old.transparent,depthWrite:old.depthWrite,side:old.side,
       polygonOffset:old.polygonOffset,polygonOffsetFactor:old.polygonOffsetFactor,
       polygonOffsetUnits:old.polygonOffsetUnits
-    }),paint,'shoulder');
+    });
+    markWorldAtlas(mat,atlas,'shoulder');
+    return mat;
   });
   const cover=createInstancedGrass(73137,(x,z)=>
     inHomeArea(x,z,HOME_AREA.scenicGrassPadding)&&worldTerrainGrassAllowed(x,z),
     homeLandscapeHeight);
   // Commit prepared visual objects together; no frame has missing terrain.
+  stampWorldAtlasUV(garden);
   garden.material=gardenMat;
   garden.visible=true;
   carveVisualCreek(garden);
   if(clearing!==garden)clearing.visible=false;
-  shoulders.forEach((mesh,i)=>{mesh!.material=shoulderMats[i];});
-  banks.forEach(mesh=>bindWorldTerrainPaint(mesh!.material,paint,'bank'));
+  shoulders.forEach((mesh,i)=>{stampWorldAtlasUV(mesh!);mesh!.material=shoulderMats[i];});
+  // Keep original wet bank/stone textures below the waterline; blend the
+  // very same baked atlas onto the upper lip without replacing its UVs.
+  banks.forEach(mesh=>{
+    const mat=mesh!.material;
+    const previous=mat.onBeforeCompile;
+    const oldKey=mat.customProgramCacheKey();
+    mat.onBeforeCompile=(shader,render)=>{
+      previous.call(mat,shader,render);
+      shader.uniforms.uBakedWorldAlbedo={value:atlas};
+      shader.vertexShader='varying vec3 vBakedBankWorld;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nvBakedBankWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+      shader.fragmentShader='varying vec3 vBakedBankWorld;\nuniform sampler2D uBakedWorldAlbedo;\n'+
+        shader.fragmentShader.replace('#include <color_fragment>',[
+          '#include <color_fragment>',
+          'vec2 bankAtlasUV=(vBakedBankWorld.xz-vec2(-79.,-48.))/vec2(88.,94.);',
+          'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uBakedWorldAlbedo,bankAtlasUV).rgb,smoothstep(-.15,.055,vBakedBankWorld.y));'
+        ].join('\n'));
+    };
+    mat.customProgramCacheKey=()=>oldKey+'|baked-world-bank-v1';
+    markWorldAtlas(mat,atlas,'bank');
+  });
   retired.forEach(mesh=>{mesh!.visible=false;});
   oldGround.visible=false;
   oldGrass.visible=false;
