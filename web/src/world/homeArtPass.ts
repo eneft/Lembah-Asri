@@ -251,14 +251,29 @@ function makeAtlasRockGeometry(variant: number): THREE.BufferGeometry {
 
 /** Pseudostem and successive arching blades share the courtyard leaf pigment. */
 function bananaGeometry(): THREE.BufferGeometry {
-  const stem = new THREE.CylinderGeometry(.095, .15, 1.48, 8, 1, true).toNonIndexed();
-  stem.translate(0, .74, 0);
-  const stemColors = new Float32Array(stem.attributes.position.count * 3);
-  for (let i = 0; i < stem.attributes.position.count; i++) {
-    new THREE.Color('#b5a56a').toArray(stemColors, i * 3);
+  const parts: THREE.BufferGeometry[] = [];
+  // Overlapping sheaths wrap the pseudostem. Their free upper lips curl outwards.
+  for (let sheath = 0; sheath < 6; sheath++) {
+    const sheet = new THREE.PlaneGeometry(1, 1, 6, 7).toNonIndexed();
+    const pos = sheet.attributes.position;
+    const uv = sheet.attributes.uv;
+    const colors: number[] = [];
+    const base = new THREE.Color('#b58c5d');
+    const tip = new THREE.Color(sheath % 2 ? '#b5bd76' : '#9fa861');
+    for (let i = 0; i < pos.count; i++) {
+      const u = uv.getX(i), t = uv.getY(i);
+      const lip = Math.sin(u * Math.PI);
+      const y = t * (1.03 + .34 * lip + .07 * Math.sin(sheath));
+      const angle = sheath * Math.PI / 3 + (u - .5) * 1.38 + .32 * t;
+      const radius = .19 - .096 * t + .033 * (1-u) + .052 * lip * t ** 5;
+      pos.setXYZ(i, .16 * y*y + radius*Math.cos(angle), y, radius*Math.sin(angle));
+      const pigment = base.clone().lerp(tip,t).multiplyScalar(.78 + .22 * lip);
+      colors.push(pigment.r,pigment.g,pigment.b);
+    }
+    sheet.setAttribute('color', new THREE.Float32BufferAttribute(colors,3));
+    sheet.computeVertexNormals();
+    parts.push(sheet);
   }
-  stem.setAttribute('color', new THREE.BufferAttribute(stemColors, 3));
-  const parts = [stem];
   for (let leaf = 0; leaf < 9; leaf++) {
     const blade = new THREE.PlaneGeometry(1, 1, 2, 12).toNonIndexed();
     const pos = blade.attributes.position;
@@ -277,10 +292,10 @@ function bananaGeometry(): THREE.BufferGeometry {
       const lateral = side * breadth * (split ? .7 : 1) + .12 * Math.sin(Math.PI*t)*Math.sin(leaf);
       const y = 1.16 + inner*.29 + (.85 + inner*1.05)*t
         + (.8-inner*.35)*Math.sin(Math.PI*t) - (1-inner)*.78*t*t - Math.abs(side)*breadth*.38;
-      pos.setXYZ(i, Math.cos(angle)*reach - Math.sin(angle)*lateral, y,
+      pos.setXYZ(i, .24 + Math.cos(angle)*reach - Math.sin(angle)*lateral, y,
         Math.sin(angle)*reach + Math.cos(angle)*lateral);
       const shade = .66 + inner*.15 + t*.12 + (side === 0 ? .10 : side*.035);
-      colors.push(shade,shade,shade*.92);
+      colors.push(shade * .31, shade * .49, shade * .14);
     }
     blade.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     blade.computeVertexNormals();
@@ -344,10 +359,14 @@ export function createHomeArtPass(): THREE.Group {
     shrubs, foliage, foliageAlbedo, true));
 
   group.add(floweringShrubs(foliageAlbedo, foliage));
-  group.add(createPlantInstances('Tall banana clump behind garden side of house', [
+  const bananas = createPlantInstances('Tall banana clump behind garden side of house', [
     { x: -24.85, z: -7.45, scale: 1.86, yaw: .38, hue: .25 },
-    { x: -24.00, z: -7.15, scale: 1.10, yaw: 1.32, hue: .65 }
-  ], bananaGeometry(), foliageAlbedo, true));
+    { x: -24.31, z: -7.24, scale: 1.10, yaw: 1.32, hue: .65 }
+  ], bananaGeometry(), foliageAlbedo, true);
+  // The stem and blade pigments are authored separately in this mesh.
+  bananas.setColorAt(0, new THREE.Color('#fff9e9'));
+  bananas.setColorAt(1, new THREE.Color('#f1f5de'));
+  group.add(bananas);
 
   const low = scatterHomeUndergrowth();
   group.add(createPlantInstances('Natural varied understory meadow',
