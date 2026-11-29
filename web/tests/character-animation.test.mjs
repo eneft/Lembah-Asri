@@ -4,6 +4,11 @@ import {
   removeBakedHipTravel,
   isPlayerGrounded,
   jumpMayFinish,
+  jumpPoseTime,
+  JUMP_LANDING_SECONDS,
+  JUMP_FLIGHT_SECONDS,
+  steerAirVelocity,
+  followJumpCameraHeight,
   resolveLocomotion
 } from '../src/world/characterAnimation.ts';
 
@@ -55,7 +60,16 @@ test('jump uses physical vertical arc, never double-adds the FBX hip jump', () =
   removeBakedHipTravel(clip, 'jump');
   const v = clip.tracks[0].values;
   assert.ok(Math.abs(v[14] - v[2]) < 0.0001);
-  for (let i = 1; i < v.length; i += 3) assert.ok(Math.abs(v[i] - v[1]) < 0.0001);
+  const hipOffsets = [];
+  for (let i = 1; i < v.length; i += 3) {
+    hipOffsets.push(v[i] - v[1]);
+    assert.ok(Math.abs(v[i] - v[1]) <= 6.01, 'large baked jump removed but small squat remains');
+  }
+  assert.ok(hipOffsets.some(offset => Math.abs(offset) > 0.1),
+    'jump keeps the original subtle vertical compression instead of a rigid hip');
+  const first = [...v];
+  removeBakedHipTravel(clip, 'jump');
+  assert.deepEqual([...v], first, 'jump root correction must be idempotent');
   assert.deepEqual([...unrelated.values], [1, 2, 3, 4, 5, 6]);
 });
 
@@ -79,12 +93,65 @@ test('grounded detection matches Rapier capsule and rejects rising/falling', () 
   assert.equal(isPlayerGrounded(1.42, 0), false);
 });
 
-test('jump cannot transition to walk/idle midair or before landing animation ends', () => {
-  assert.equal(jumpMayFinish(false, true, 1, 1), false);
-  assert.equal(jumpMayFinish(true, false, 1, 1), false);
-  assert.equal(jumpMayFinish(true, true, 0.65, 1), false);
-  assert.equal(jumpMayFinish(true, true, 0.995, 1), true);
-  assert.equal(jumpMayFinish(true, true), true);
+test('jump only releases after physical contact and a short landing recovery', () => {
+  assert.equal(jumpMayFinish(false, true, .15), false);
+  assert.equal(jumpMayFinish(true, false, .15), false);
+  assert.equal(jumpMayFinish(true, true, .07), false);
+  assert.equal(jumpMayFinish(true, true, JUMP_LANDING_SECONDS), true);
+  assert.equal(jumpMayFinish(true, true), false, 'missing contact timer cannot end jump');
+});
+
+test('Jump FBX phase follows the physical arc and reserves landing keys', () => {
+  const duration = 1.933; // original Jump Over duration, but accepts any clip
+  assert.equal(jumpPoseTime(duration, 0, -1), 0);
+  const midair=jumpPoseTime(duration, JUMP_FLIGHT_SECONDS / 2, -1);
+  assert.ok(Math.abs(midair - duration * .39) < 1e-5);
+  assert.ok(Math.abs(jumpPoseTime(duration, JUMP_FLIGHT_SECONDS * 3, -1) - duration * .78) < 1e-5,
+    'even a long fall must not advance to landing poses');
+  assert.ok(Math.abs(jumpPoseTime(duration, .65, JUMP_LANDING_SECONDS / 2) - duration * .89) < 1e-5,
+    'early stair landing reaches recovery phase only at real contact');
+  assert.equal(jumpPoseTime(duration, .65, JUMP_LANDING_SECONDS), duration);
+  assert.equal(jumpPoseTime(0, 2, -1), 0);
+});
+
+test('in-air steering preserves takeoff momentum and is nearly frame-rate independent', () => {
+  const first=steerAirVelocity(6,0,-6,0,1/60);
+  assert.ok(first.x>5.7 && first.x<6 && first.z===0);
+  const hold=steerAirVelocity(0,0,0,0,1/60);
+  assert.deepEqual(hold,{x:0,z:0});
+  const simulate=dt=>{
+    let x=6,z=0;
+    for(let elapsed=0;elapsed<.5-1e-7;elapsed+=dt) {
+      ({x,z}=steerAirVelocity(x,z,-6,0,dt));
+    }
+    return {x,z};
+  };
+  const a=simulate(1/60),b=simulate(1/120);
+  assert.ok(Math.abs(a.x-b.x)<.05);
+  assert.ok(a.x>-6, 'movement does not reverse instantly on key press');
+  assert.deepEqual(steerAirVelocity(0,0,3.5,0,0),{x:0,z:0});
+});
+
+test('camera follows walking heights but dampens jump bob above takeoff', () => {
+  let y=0;
+  for(let i=0;i<60;i++) y=followJumpCameraHeight(y,1.38,0,true,1/60);
+  assert.ok(y>0.15 && y<.21, 'camera height caps at 20 cm despite a tall jump');
+  for(let i=0;i<60;i++) y=followJumpCameraHeight(y,0,0,false,1/60);
+  assert.ok(y<.002, 'camera returns smoothly to ground level');
+  assert.ok(followJumpCameraHeight(0,2,0,true,0)===0);
+});
+
+test('physical jump arc takes about 1 second before touchdown', () => {
+  assert.ok(JUMP_FLIGHT_SECONDS>1.05 && JUMP_FLIGHT_SECONDS<1.07);
+  const dt=1/60, g=9.81;
+  let y=0,v=5.2,frame=0;
+  for(;frame<120;frame++){
+    y+=v*dt;
+    v-=g*dt;
+    if(y<=0)break;
+  }
+  assert.ok(frame*dt>0.99 && frame*dt<1.12);
+  assert.ok(jumpPoseTime(1.4,frame*dt,-1)<=1.4*.78+1e-5);
 });
 
 test('joystick motion uses walk by default and RUN toggle increases the same movement', () => {
@@ -105,9 +172,9 @@ test('switching to jump does not change selected horizontal speed or next landin
   assert.equal(running.motion, 'run');
   assert.equal(running.speed, 6);
   // While Jump is playing, physics continues using the same locomotion input.
-  assert.equal(jumpMayFinish(true, false, 0.7, 1), false);
+  assert.equal(jumpMayFinish(true, false, 0.7), false);
   assert.equal(resolveLocomotion(1, 0.5, true).speed, running.speed);
-  // At touchdown, the next locomotion animation is still Running.
-  assert.equal(jumpMayFinish(true, true, 1, 1), true);
+  // At touchdown and after brief recovery, next locomotion is still Running.
+  assert.equal(jumpMayFinish(true, true, JUMP_LANDING_SECONDS), true);
   assert.equal(resolveLocomotion(1, 0.5, true).motion, 'run');
 });
