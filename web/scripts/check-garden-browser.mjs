@@ -386,29 +386,23 @@ try {
       return 'game-ref-unavailable';
     });
     assert.equal(inspector,'game-found','cannot capture actual preview landmarks');
-    const landmark=async(x,z,yaw,name)=>{
-      await page.evaluate(({x,z,yaw})=>{
-        const game=window.__terrainArtReview,p={x,y:1.05,z};
-        game.player.setTranslation(p,true);
-        game.player.setLinvel({x:0,y:0,z:0},true);
-        game.currentPhysicsPosition.set(x,p.y,z);
-        game.previousPhysicsPosition.copy(game.currentPhysicsPosition);
-        game.playerMesh.position.set(x,p.y-.84,z);
-        game.yaw=yaw;game.cameraDistance=10.2;
-        game.camera.position.set(x+Math.sin(yaw)*10.2,p.y+5.6,z+Math.cos(yaw)*10.2);
-        game.cameraFocus.set(x,1.45,z);
-        game.camera.lookAt(game.cameraFocus);
-      },{x,z,yaw});
-      await page.evaluate(()=>new Promise(resolve=>{
-        let frames=0;const tick=()=>++frames>=4?resolve():requestAnimationFrame(tick);
-        requestAnimationFrame(tick);
-      }));
-      // The default WebGL canvas has preserveDrawingBuffer=false. A browser
-      // screenshot sometimes catches a discarded white backbuffer AFTER the
-      // first camera teleport, despite successful WebGL rendering. Render
-      // directly and read its actual pixels synchronously while attached.
-      const result=await page.evaluate(()=>{
+    // The farming test above has already validated real Rapier locomotion,
+    // Jump and saved crops. Never teleport its player just to take art shots:
+    // physics interpolation and the camera height smoother can temporarily
+    // point a following camera at an empty backdrop. Freeze only the QA
+    // animation loop at the end of the test and place the spectator camera.
+    const cameraShot=async(position,focus,name)=>{
+      const result=await page.evaluate(({position,focus})=>{
         const game=window.__terrainArtReview;
+        if(game.running){
+          game.running=false;
+          cancelAnimationFrame(game.frame);
+        }
+        game.camera.position.set(...position);
+        game.cameraFocus.set(...focus);
+        game.camera.lookAt(game.cameraFocus);
+        // render+readback in ONE synchronous browser turn; default WebGL
+        // framebuffer has preserveDrawingBuffer=false after frame swap.
         game.renderer.render(game.scene,game.camera);
         const gl=game.renderer.getContext();
         const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight;
@@ -419,28 +413,32 @@ try {
         const ctx=canvas.getContext('2d');
         if(!ctx)throw new Error('Canvas unavailable for WebGL screenshot');
         const image=ctx.createImageData(width,height),stride=width*4;
-        for(let y=0;y<height;y++){
+        for(let y=0;y<height;y++)
           image.data.set(pixels.subarray(y*stride,(y+1)*stride),(height-1-y)*stride);
-        }
         ctx.putImageData(image,0,0);
         const png=canvas.toDataURL('image/png').split(',')[1];
         let min=255,max=0,sum=0,samples=0;
+        const first=Array.from(pixels.subarray(0,4));
         for(let i=0;i<pixels.length;i+=68){
-          const r=pixels[i],g=pixels[i+1],b=pixels[i+2],value=(r+g+b)/3;
+          const value=(pixels[i]+pixels[i+1]+pixels[i+2])/3;
           min=Math.min(min,value);max=Math.max(max,value);sum+=value;samples++;
         }
         canvas.width=canvas.height=0;
-        return {png,width,height,min,max,average:sum/samples};
-      });
-      assert.ok(result.width>=500&&result.height>=300,'landmark WebGL render dimensions');
-      assert.ok(result.max-result.min>=30 && result.average<245,
-        'landmark must render a real landscape, not a blank framebuffer: '+
-          JSON.stringify({name,min:result.min,max:result.max,mean:result.average}));
+        return {png,width,height,min,max,average:sum/samples,first,
+          calls:game.renderer.info.render.calls,
+          camera:game.camera.position.toArray(),focus:game.cameraFocus.toArray()};
+      },{position,focus});
+      const summary={name,min:result.min,max:result.max,mean:result.average,
+        first:result.first,calls:result.calls,camera:result.camera,focus:result.focus};
+      console.log('Unified world GPU camera QA',JSON.stringify(summary));
+      assert.ok(result.width>=500&&result.height>=300,'landmark render dimensions');
+      assert.ok(result.calls>0 && result.max-result.min>=30 && result.average<245,
+        'camera shot must contain actual 3D terrain, not blank sky: '+JSON.stringify(summary));
       await writeFile(gardenArtifacts+'/'+name+'.png',Buffer.from(result.png,'base64'));
     };
-    await landmark(-20.5,10.2,-.8,'04-big-tree-roots-yard');
-    await landmark(-18.6,9.1,-1.25,'05-gate-continuous-path');
-    await landmark(-15.1,15.6,-1.32,'06-hillside-olive-world');
+    await cameraShot([-24.5,7.0,16.5],[-19.5,2.0,10.8],'04-big-tree-roots-yard');
+    await cameraShot([-27,7.0,12.5],[-15.0,1.8,9.0],'05-gate-continuous-path');
+    await cameraShot([-24,8.0,20.0],[-10.0,3.0,15.0],'06-hillside-olive-world');
     assert.deepEqual(failures,[],'visual landmarks must not trigger WebGL errors');
   }
   assert.deepEqual(failures,[]);
