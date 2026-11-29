@@ -21,7 +21,15 @@ export function homeLandscapeHeight(x: number, z: number): number {
     (1-smooth(x,-5,5));
   const hill=smooth(outside,1.5,15)*
     (2.5+1.1*Math.sin(x*.16+z*.11)+.75*Math.cos(z*.24-x*.08));
-  return Math.max(0,hill)*riverClearance*(x>maxX?gateClearance:1);
+  // Short organic relief gently grows out of the flat playable yard. The
+  // amplitude starts at zero exactly at the physics boundary, keeping the
+  // ground/grass/pigment transition continuous instead of a raised rim.
+  // Large hill profiles are retained for the established local scene.
+  const meadowRelief=smooth(outside,.4,6.5)*(
+    .075*Math.sin(x*.67+z*.38)*Math.cos(z*.51-x*.12)
+    +.035*Math.sin(x*1.28-z*.74)
+  );
+  return Math.max(0,hill+meadowRelief)*riverClearance*(x>maxX?gateClearance:1);
 }
 
 export function createHomeLandscapeGround() {
