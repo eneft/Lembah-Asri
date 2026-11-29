@@ -174,11 +174,13 @@ test('verge colonies populate both sides of the gate and use the existing grass 
   const {createHomeArtPass, scatterHomeUndergrowth} = await import('../src/world/homeArtPass.ts');
   const {isWorkedGarden} = await import('../src/world/gardenLayout.ts');
   const {creekCenterX, creekWidth} = await import('../src/world/creekCourse.ts');
+  const {createHomeCreekVegetation} = await import('../src/world/homeCreek.ts');
   const verge = scatterVillageVerge();
   assert.deepEqual(verge, scatterVillageVerge());
   assert.ok(verge.grass.length >= 300 && verge.grass.length < 1200);
   assert.ok(verge.leaves.length >= 60 && verge.leaves.length < 170);
-  for (const plants of [verge.grass, verge.leaves]) {
+  assert.ok(verge.flowers.length >= 60 && verge.flowers.length < 300);
+  for (const plants of [verge.grass, verge.leaves, verge.flowers]) {
     assert.ok(plants.some(p => p.x < -16.8 && p.z > 11 && p.z < 15), 'tree and inner fence');
     assert.ok(plants.some(p => p.x > -16.8 && p.x < -12 && p.z > 11), 'outside the gate');
     assert.ok(plants.some(p => p.x > 0 && p.z < 18), 'scenic road');
@@ -197,6 +199,18 @@ test('verge colonies populate both sides of the gate and use the existing grass 
   const originalCount = scatterHomeUndergrowth().length;
   assert.equal(understory.count, originalCount + verge.leaves.length);
   const matrix = new THREE.Matrix4();
+  const creek = createHomeCreekVegetation(verge.flowers);
+  const flowers = creek.getObjectByName('White wildflowers along the grassy creek');
+  assert.equal(creek.children.length, createHomeCreekVegetation().children.length);
+  assert.equal(flowers.count, creek.userData.flowerInstances + verge.flowers.length);
+  const color = new THREE.Color();
+  verge.flowers.forEach((p, i) => {
+    const index = creek.userData.flowerInstances + i;
+    flowers.getMatrixAt(index, matrix);
+    flowers.getColorAt(index, color);
+    assert.ok(Math.abs(matrix.elements[13] - homeLandscapeHeight(p.x, p.z)) < 1e-5);
+    assert.equal(color.getHex(), p.golden ? 0xffdc69 : 0xffffff);
+  });
   verge.leaves.forEach((p, i) => {
     understory.getMatrixAt(originalCount + i, matrix);
     assert.ok(Math.abs(matrix.elements[13] - (homeLandscapeHeight(p.x, p.z) - .025)) < 1e-5);

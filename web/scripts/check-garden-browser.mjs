@@ -159,10 +159,14 @@ try {
         if(x>-16.8 && x<-12 && z>11 && z<15)vergeLeaves.outsideGate++;
         if(x>0 && z>4 && z<19)vergeLeaves.scenicRoad++;
       }
-      return {width,height,road:at(-16.5,9),meadow:at(-12,15),vergeLeaves,
+      const plants=window.testScenes.map(s=>s.getObjectByName('Curated creek bank reeds and leafy clumps')).find(Boolean);
+      const flowers=plants.getObjectByName('White wildflowers along the grassy creek');
+      const vergeFlowerPatches=flowers.count-plants.userData.flowerInstances;
+      return {width,height,road:at(-16.5,9),meadow:at(-12,15),vergeLeaves,vergeFlowerPatches,
         groundCover:ground.userData.worldGroundCover};
     });
     assert.ok(Object.values(atlasStats.vergeLeaves).every(n=>n>=3), 'visible leaf colonies inside and beyond gate');
+    assert.ok(atlasStats.vergeFlowerPatches >= 60, 'wildflowers share the existing flower batch');
     assert.equal(atlasStats.road[3],255);
     assert.equal(atlasStats.meadow[3],255);
     assert.ok(atlasStats.road.slice(0,3).reduce((s,n)=>s+n,0)>30);
@@ -543,6 +547,7 @@ try {
     await cameraShot([-39.5,6.5,13.5],[-45.4,.1,8.6],'07-unified-creek-bridge');
     await cameraShot([-50.5,7,3],[-45.5,.2,9],'08-unified-creek-opposite-bank');
     await cameraShot([-35.7,6.5,12.1],[-35,1.0,6.5],'09-unified-house-ground');
+    await cameraShot([-21.2,2.9,13.6],[-12,1,7.5],'10-gate-from-shade-tree');
     assert.deepEqual(failures,[],'visual landmarks must not trigger WebGL errors');
     await reviewPage.close();
   }

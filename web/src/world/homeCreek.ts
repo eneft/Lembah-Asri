@@ -7,6 +7,7 @@ import { selectedHomeRocks } from './homeRocks.ts';
 import { buildContactFoam } from './rockContactFoam.ts';
 import { applyRiversidePaint, loadRiversidePaint } from './riversidePaint.ts';
 import { makeSedgeGeometry, makeBankFlowerGeometry } from './riversidePlants.ts';
+import type { VergeFlower } from './villageVerge.ts';
 export { CREEK, creekCenterX, creekWidth, creekOuterMeander } from './creekCourse.ts';
 
 /** Approved image-generated hand-painted creek albedo, with UV edges
@@ -632,7 +633,7 @@ type BankClump={x:number;z:number;scale:number;yaw:number;tint:number;tall?:bool
  * Reuse existing three InstancedMesh draws (sedges, leaves, flower patches);
  * there are no new materials, billboards, colliders or creek geometry.
  */
-export function createHomeCreekVegetation(): THREE.Group {
+export function createHomeCreekVegetation(vergeFlowers: readonly VergeFlower[] = []): THREE.Group {
   const root=new THREE.Group();
   root.name='Curated creek bank reeds and leafy clumps';
   const bankGroups: ReadonlyArray<readonly [number,-1|1,number]>=[
@@ -731,7 +732,7 @@ export function createHomeCreekVegetation(): THREE.Group {
   ));
   const flowers=new THREE.InstancedMesh(makeBankFlowerGeometry(),
     new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),
-    floweringGroups.length*2);
+    floweringGroups.length*2 + vergeFlowers.length);
   flowers.name='White wildflowers along the grassy creek';
   let flowerIndex=0;
   for(const [z,side] of floweringGroups) {
@@ -746,6 +747,21 @@ export function createHomeCreekVegetation(): THREE.Group {
       flowers.setMatrixAt(flowerIndex++,instance.matrix);
     }
   }
+  const bankFlowerCount = flowerIndex;
+  if (vergeFlowers.length) {
+    const white = new THREE.Color(0xffffff), gold = new THREE.Color(0xffdc69);
+    for (let i = 0; i < bankFlowerCount; i++) flowers.setColorAt(i, white);
+    for (const flower of vergeFlowers) {
+      instance.position.set(flower.x, flower.groundY, flower.z);
+      instance.rotation.set(0, flower.yaw, 0);
+      instance.scale.setScalar(flower.scale);
+      instance.updateMatrix();
+      flowers.setColorAt(flowerIndex, flower.golden ? gold : white);
+      flowers.setMatrixAt(flowerIndex++, instance.matrix);
+    }
+    flowers.instanceColor!.needsUpdate = true;
+  }
+  flowers.instanceMatrix.needsUpdate = true;
   flowers.computeBoundingSphere();
   root.add(flowers);
   root.userData.clusters=bankGroups.length;
@@ -753,7 +769,8 @@ export function createHomeCreekVegetation(): THREE.Group {
   root.userData.shrubInstances=shrubs.length;
   root.userData.lowGrassInstances=reeds.length-tallAccents;
   root.userData.tallAccentInstances=tallAccents;
-  root.userData.flowerInstances=flowerIndex;
+  root.userData.flowerInstances=bankFlowerCount;
+  root.userData.vergeFlowerInstances=vergeFlowers.length;
   root.userData.shoreStyle='localized-boulder-sedge-stage4-v1';
   return root;
 }

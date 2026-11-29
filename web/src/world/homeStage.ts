@@ -6,7 +6,8 @@ import { GARDEN, sculptGardenGround, gardenCollision, gardenProfile, gardenUV, t
 import { GardenSurface } from './gardenSurface.ts';
 import { createHomeGroundDetails } from './homeGroundDetails.ts';
 import { createHouseGroundTransition, featherMergedHouseGround, createHouseContactShadow } from './houseTerrainSeam.ts';
-import { createHomeArtPass, type LeafPoint } from './homeArtPass.ts';
+import { createHomeArtPass } from './homeArtPass.ts';
+import type { VillageVerge, VergeFlower } from './villageVerge.ts';
 import { createPaintedStoryTree } from './paintedTrees.ts';
 import { CONCEPT_SHADE_TREE } from './referenceShadeTree.ts';
 import { loadPaintedTreeSource, instantiatePaintedTree } from './treeAsset.ts';
@@ -416,7 +417,7 @@ function addWoodenFence(
   });
 }
 
-function addStreamAndBridge(root: THREE.Object3D, isolated = false) {
+function addStreamAndBridge(root: THREE.Object3D, isolated = false, flowers?: readonly VergeFlower[]) {
   // Organic, genuinely sculpted 3D grassy shoulders merge into the entire
   // world meadow. Exact crest vertices meet the recessed creek geometry.
   // This replaces a straight brown ribbon without altering world physics.
@@ -425,7 +426,7 @@ function addStreamAndBridge(root: THREE.Object3D, isolated = false) {
   // The flat world grass/shadow planes are already cut only inside this channel.
   root.add(isolated ? createHomeCreek(HOME_LANDSCAPE.creekStart,HOME_LANDSCAPE.creekEnd) : createHomeCreek());
   // Dense growth only around the major stone clusters, never on the bridge.
-  root.add(createHomeCreekVegetation());
+  root.add(createHomeCreekVegetation(flowers));
   root.add(isolated ? createFineCreekBankGrass(HOME_LANDSCAPE.creekStart+1,HOME_LANDSCAPE.creekEnd-1) : createFineCreekBankGrass());
   // No fallback row of 52 plain stones. Only the two selected UV GLB rock
   // types are displayed, with natural scale variation.
@@ -441,7 +442,7 @@ function addStreamAndBridge(root: THREE.Object3D, isolated = false) {
  * On the existing continuous 160 m world ground, all props are 3D geometry.
  */
 export function createHomeStage(loadApprovedModel = true, chapter = false, isolated = false,
-  vergeLeaves: readonly LeafPoint[] = []): HomeStage {
+  verge?: VillageVerge): HomeStage {
   const root = new THREE.Group();
   root.name = 'Rumah Masa Kecil / Playable House Garden';
   const solids: SolidCollider[] = [];
@@ -587,7 +588,7 @@ export function createHomeStage(loadApprovedModel = true, chapter = false, isola
         return false;
       })
     : Promise.resolve(false);
-  addStreamAndBridge(root, isolated);
+  addStreamAndBridge(root, isolated, verge?.flowers);
   const creekArtReady: Promise<boolean> = loadApprovedModel
     ? loadPaintedCreekTextures(root) : Promise.resolve(false);
   const bridgeArtReady: Promise<boolean> = loadApprovedModel
@@ -623,7 +624,7 @@ export function createHomeStage(loadApprovedModel = true, chapter = false, isola
     if (child instanceof THREE.Mesh) child.geometry.dispose();
   }
   root.add(groundDetails);
-  const vegetation = createHomeArtPass(vergeLeaves);
+  const vegetation = createHomeArtPass(verge?.leaves);
   for (const child of [...vegetation.children]) {
     if (!child.name.startsWith('Naturally shaped textured stepping stones ')) continue;
     vegetation.remove(child);

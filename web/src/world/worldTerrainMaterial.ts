@@ -40,12 +40,16 @@ vec3 worldTerrainPigment(vec2 xz, vec4 weights) {
   grass = grass * vec3(.98, 1.04, 1.02) + vec3(.008, .008, .014);
   vec3 earthA = texture2D(uWorldDirt, xz * .36 - warp).rgb;
   vec3 earthB = texture2D(uWorldDirt, turn * xz * .28 + vec2(.51, .23)).rgb;
-  vec3 earth = mix(earthA, earthB, smoothstep(.32, .76, swath));
+  vec3 earth = mix(earthA, earthB, smoothstep(.40, .67, swath));
   float clayValue = dot(earth, vec3(.27, .62, .11));
-  earth = mix(earth, vec3(clayValue), .14) * vec3(.95, .98, 1.00);
+  earth = mix(earth, vec3(clayValue), .10) * vec3(.99, .99, .98);
   vec3 dry = grass * vec3(1.18, 1.04, .81);
   vec3 roots = earth * vec3(.75, .81, .73);
-  return grass * weights.r + earth * weights.g + dry * weights.b + roots * weights.a;
+  vec3 verge = (grass * weights.r + dry * weights.b + roots * weights.a) / max(1.0 - weights.g, .0001);
+  // Individual painted blades and fragments of exposed clay break up the trail margin.
+  float marks = dot(earthA - earthB - 1.9 * (meadowA - meadowB), vec3(.27, .62, .11));
+  float tread = weights.g + 4.0 * weights.g * (1.0 - weights.g) * clamp(marks, -.25, .25);
+  return mix(verge, earth, clamp(tread, 0.0, 1.0));
 }`;
 
 /** The entire scene shares these THREE texture instances, not one per mesh. */

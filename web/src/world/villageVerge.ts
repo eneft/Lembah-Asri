@@ -9,6 +9,11 @@ import { WORLD_TERRAIN, sampleWorldTerrain } from './worldTerrainMasks.ts';
 
 // Hand-placed pockets in metres. Leave stretches of open lawn between colonies.
 type Pocket = readonly [x: number, z: number, radiusX: number, radiusZ: number, colonies: number];
+export type VergeFlower = {
+  x: number; z: number; groundY: number; scale: number; yaw: number; golden: boolean;
+};
+export type VillageVerge = {grass: GrassPoint[]; leaves: LeafPoint[]; flowers: VergeFlower[]};
+const leafTints = [0x88954d, 0x9aaa56, 0xacad64, 0x829752];
 const pockets: readonly Pocket[] = [
   // The house corners, orchard edge and south bamboo fence.
   [-40.8, -7.0, 1.25, 3.0, 10], [-25.0, -5.5, 1.45, 1.5, 9],
@@ -40,10 +45,12 @@ function canPlant(x: number, z: number) {
   return paint.dirt < .20 && paint.roots < .40;
 }
 
-export function scatterVillageVerge(seed = 175029) {
+export function scatterVillageVerge(seed = 175029): VillageVerge {
   const random = makeFoliageRandom(seed);
+  const flowerRandom = makeFoliageRandom(seed ^ 0x369c);
   const grass: GrassPoint[] = [];
   const leaves: LeafPoint[] = [];
+  const flowers: VergeFlower[] = [];
   for (const [x, z, radiusX, radiusZ, colonies] of pockets) {
     for (let i = 0; i < colonies; i++) {
       const a = random() * Math.PI * 2;
@@ -52,9 +59,21 @@ export function scatterVillageVerge(seed = 175029) {
       const cz = z + Math.sin(a) * radiusZ * r;
       if (!canPlant(cx, cz)) continue;
       if (random() < .62) {
-        leaves.push({x: cx, z: cz, yaw: random() * Math.PI * 2,
-          scale: .56 + random() * .86, hue: random(),
+        const yaw = random() * Math.PI * 2, scale = .56 + random() * .86, hue = random();
+        leaves.push({x: cx, z: cz, yaw, scale, hue,
+          heightScale: .65 + hue * .32, tint: leafTints[Math.floor(hue * leafTints.length)],
           groundY: homeLandscapeHeight(cx, cz) - .025});
+      }
+      if (flowerRandom() < .32) {
+        const patches = 2 + Math.floor(flowerRandom() * 3);
+        const golden = flowerRandom() < .60;
+        for (let j = 0; j < patches; j++) {
+          const angle = flowerRandom() * Math.PI * 2, spread = .22 + flowerRandom() * .75;
+          const px = cx + Math.cos(angle) * spread, pz = cz + Math.sin(angle) * spread;
+          if (!canPlant(px, pz)) continue;
+          flowers.push({x: px, z: pz, groundY: homeLandscapeHeight(px, pz),
+            scale: .90 + flowerRandom() * .68, yaw: flowerRandom() * Math.PI * 2, golden});
+        }
       }
       const count = 3 + Math.floor(random() * 4);
       for (let j = 0; j < count; j++) {
@@ -68,5 +87,5 @@ export function scatterVillageVerge(seed = 175029) {
       }
     }
   }
-  return {grass, leaves};
+  return {grass, leaves, flowers};
 }

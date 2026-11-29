@@ -620,7 +620,7 @@ export class Game {
     };
     const finish = villageFinishes(loadWorldTexture);
     const verge = previewTerrain ? scatterVillageVerge() : undefined;
-    const home = createHomeStage(true, chapterMode(), isolated, verge?.leaves);
+    const home = createHomeStage(true, chapterMode(), isolated, verge);
     this.host.dataset.fenceRevision = 'loading';
     this.host.dataset.houseLoadState = 'loading';
     void home.houseReady.then(ok => {

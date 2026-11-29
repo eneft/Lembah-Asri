@@ -13,6 +13,7 @@ import { isHomeGroundDetailAllowed, makeStoneAlbedoAtlas } from './homeGroundDet
  */
 export type LeafPoint = {
   x: number; z: number; scale: number; yaw: number; hue: number; groundY?: number;
+  heightScale?: number; tint?: number;
 };
 
 const shrubAnchors: ReadonlyArray<readonly [number, number, number]> = [
@@ -217,10 +218,10 @@ function createPlantInstances(
     transform.position.set(p.x, p.groundY ?? 0.065, p.z);
     transform.rotation.set(0, p.yaw, 0);
     const size = p.scale * (name.startsWith('Tall') ? 0.90 : 0.72);
-    transform.scale.set(size, size * (0.92 + p.hue * 0.22), size);
+    transform.scale.set(size, size * (p.heightScale ?? (0.92 + p.hue * 0.22)), size);
     transform.updateMatrix();
     mesh.setMatrixAt(i, transform.matrix);
-    mesh.setColorAt(i, new THREE.Color(colors[Math.min(4, Math.floor(p.hue * 5))]));
+    mesh.setColorAt(i, new THREE.Color(p.tint ?? colors[Math.min(4, Math.floor(p.hue * 5))]));
   }
   mesh.name = name;
   mesh.instanceMatrix.needsUpdate = true;
