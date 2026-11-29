@@ -76,14 +76,14 @@ export function createWorldTerrainPaint(albedo:WorldTerrainAlbedos,size:number=W
   mask.minFilter=mask.magFilter=THREE.LinearFilter;
   mask.wrapS=mask.wrapT=THREE.ClampToEdgeWrapping;
   mask.generateMipmaps=false;mask.needsUpdate=true;
-  const tile=(source:THREE.Texture)=>{
+  const tile=(source:THREE.Texture,wrap:THREE.Wrapping)=>{
     const t=source.clone();
-    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.wrapS=t.wrapT=wrap;
     t.colorSpace=THREE.SRGBColorSpace;
     t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
     t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;return t;
   };
-  return {mask,grass:tile(albedo.grass),dirt:tile(albedo.dirt)};
+  return {mask,grass:tile(albedo.grass,THREE.MirroredRepeatWrapping),dirt:tile(albedo.dirt,THREE.RepeatWrapping)};
 }
 export function disposeWorldTerrainPaint(paint:WorldTerrainPaint){
   paint.mask.dispose();paint.grass.dispose();paint.dirt.dispose();
