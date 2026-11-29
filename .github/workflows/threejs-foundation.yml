@@ -107,6 +107,8 @@ jobs:
         run: node --experimental-strip-types --test tests/home-footpath-paint.test.mjs
       - name: Verify approved softened road, olive hills, and natural fence vegetation
         run: node --experimental-strip-types --test tests/home-terrain-art-continuity.test.mjs
+      - name: Verify draft unified world terrain UV, mask and geometry
+        run: node --experimental-strip-types --test tests/world-terrain-foundation.test.mjs
       - name: Verify terrain UV1 warping and low-poly instanced grass
         run: npm run test:terrain-v2
       - name: Verify screenshot-based dirt albedo and natural grass correction
@@ -119,6 +121,20 @@ jobs:
         run: test -s dist/index.html
       - name: Play the farming loop in the production browser build
         run: npm run test:farm-browser
+      - name: Render unified terrain preview and verify actual farming and movement
+        env:
+          UNIFIED_TERRAIN_PREVIEW: '1'
+        run: npm run test:farm-browser
+      - name: Save unified terrain preview screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-terrain-preview
+          path: |
+            web/artifacts/unified-terrain/*.jpg
+            web/artifacts/unified-terrain/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Render and capture the 3D creek, immersed mossy GLBs and timber bridge
         continue-on-error: true
         run: node scripts/check-creek-visual.mjs

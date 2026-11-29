@@ -28,6 +28,8 @@ import { CREEK_PAINTED_TEXTURES, carveVisualCreek, updateHomeCreekWater } from '
 import { applyMeadowAntiTileShader, applyHomeCourtyardContinuity } from './meadowAntiTile';
 import { loadUnifiedHomeGrass, applyUnifiedExteriorGrass, applyUnifiedCourtyardGrass } from './unifiedHomeGrass';
 import { loadHomeFootpathPaint, paintHomeWalkingEarth } from './homeFootpathPaint';
+import { activateUnifiedHomeTerrain, isUnifiedTerrainPreview } from './unifiedTerrainPreview';
+import { worldAtlasPNG } from './worldTerrainAtlas';
 import { createPaintedTerrainPlane, loadPaintedTerrainTextures } from './terrainMaterials';
 import { createInstancedGrass } from './lowPolyGrass';
 import { applyLembahDaylight, applyHomeWarmMorning, HOME_WARM_MORNING, LEMBAH_DAYLIGHT } from './sceneArtDirection';
@@ -94,6 +96,15 @@ export class Game {
   private farm!: HomeFarm | ChapterFarm;
   private gardenGround!: GardenGround;
 
+  async exportTerrainAtlasPNG():Promise<Blob>{
+    await Promise.all(this.worldExportAssets);
+    const mesh=this.scene.getObjectByName('Unified home world terrain');
+    if(!(mesh instanceof THREE.Mesh)||!(mesh.material instanceof THREE.MeshBasicMaterial)||
+      !(mesh.material.map instanceof THREE.DataTexture)||this.host.dataset.worldTerrain!=='unified-ready')
+      throw new Error('Atlas terrain belum siap; buka mode unified.');
+    return worldAtlasPNG(mesh.material.map);
+  }
+
   private exportingScene = false;
   async exportWorldJSON(): Promise<string> {
     if (this.exportingScene) throw new Error('Scene export already running');
@@ -109,6 +120,12 @@ export class Game {
           timeout = setTimeout(() => reject(new Error('Scene assets did not finish loading')), 60_000);
         })
       ]);
+      // A Three.js JSON snapshot cannot carry onBeforeCompile paint uniforms.
+      // Keep the established exporter unchanged outside the opt-in preview,
+      // but prevent a misleading white-terrain export until atlas baking.
+      if(this.host.dataset.worldTerrain==='unified-ready'){
+        throw new Error('Ekspor atlas terrain preview belum tersedia; gunakan mode terrain lama untuk Export World JSON.');
+      }
       return serializeWorldScene(this.scene, new Set([this.playerMesh, this.characterContactShadow]));
     } finally {
       if (timeout !== undefined) clearTimeout(timeout);
@@ -567,6 +584,8 @@ export class Game {
     // Build only the active playable scene; keep the old village as an
     // explicit development preview while individual scenes are authored.
     const isolated = this.area === 'home';
+    const previewTerrain = isUnifiedTerrainPreview(window.location.search);
+    this.host.dataset.worldTerrain = previewTerrain ? 'loading' : 'legacy';
     const loader = new THREE.TextureLoader();
     const loadWorldTexture = (url: string) => {
       // TextureLoader returns an empty Texture immediately. Keep a valid
@@ -606,12 +625,14 @@ export class Game {
       this.host.dataset.houseLoadState = ok ? 'loaded' : 'fallback';
       this.host.dataset.houseLoadError = home.root.userData.houseLoadError ?? '';
     });
+    let oldDirtReady: Promise<unknown> = Promise.resolve();
+    let oldGrassReady: Promise<unknown> = Promise.resolve();
     // Dirt albedo is sampled through the staged 8m world X/Z pathUV on
     // the existing feathered walking strips. Wait until the accepted painted
     // courtyard and base earth texture have finished binding their maps;
     // no shader is applied if the small WebP cannot be loaded.
     if (isolated) {
-      this.worldExportAssets.push(Promise.all([
+      oldDirtReady = Promise.all([
         home.courtyardAlbedo,
         loadPaintedTerrainTextures(),
         loadHomeFootpathPaint()
@@ -619,7 +640,8 @@ export class Game {
         const count = dirt ? paintHomeWalkingEarth(home.root,dirt) : 0;
         this.host.dataset.homeFootpathPaint = count >= 4 ? 'ready' : 'fallback';
         this.host.dataset.homeFootpathCount = String(count);
-      }));
+      });
+      this.worldExportAssets.push(oldDirtReady);
     }
     this.worldExportAssets.push(home.ready.then(result => {
       const fence=home.root.getObjectByName('Home fence — uploaded GLB');
@@ -656,7 +678,7 @@ export class Game {
     // house/garden/path/wet-bank artwork: those are not grass materials.
     // A failed image load retains the prior proven feathered transition.
     if(isolated){
-      this.worldExportAssets.push(Promise.all([
+      oldGrassReady = Promise.all([
         home.courtyardAlbedo,
         loadUnifiedHomeGrass(),
         loadPaintedTerrainTextures()
@@ -672,7 +694,8 @@ export class Game {
         } else if(courtyard){
           applyHomeCourtyardContinuity(ground.material,courtyard);
         }
-      }));
+      });
+      this.worldExportAssets.push(oldGrassReady);
     }
     this.scene.add(ground);
     // Preserve the painted albedo: a transparent ShadowMaterial layer catches
@@ -695,9 +718,21 @@ export class Game {
     // Root small grass in the sculpted outer terrain on BOTH sides of the
     // playable line. Eight metres beyond the yard prevents a bald exterior
     // strip; the creek channel, gate path and crops remain grass-free.
-    this.scene.add(createInstancedGrass(73137, isolated
+    const worldGrass = createInstancedGrass(73137, isolated
       ? (x,z) => inHomeArea(x,z,HOME_AREA.scenicGrassPadding) : undefined,
-      isolated ? homeLandscapeHeight : undefined));
+      isolated ? homeLandscapeHeight : undefined);
+    this.scene.add(worldGrass);
+    if (isolated && previewTerrain) {
+      // Do not let delayed legacy material loads revive the old patches.
+      const unifiedReady=Promise.all([oldDirtReady,oldGrassReady,home.ready,home.courtyardAlbedo])
+        .then(()=>activateUnifiedHomeTerrain(this.scene,home,ground,worldGrass,this.renderer,window.matchMedia('(pointer: coarse)').matches))
+        .then(ok=>{this.host.dataset.worldTerrain=ok?'unified-ready':'fallback';})
+        .catch(error=>{
+          this.host.dataset.worldTerrain='fallback';
+          console.warn('[LembahAsri] Unified terrain preview kept fallback',error);
+        });
+      this.worldExportAssets.push(unifiedReady);
+    }
     if (!isolated) {
       const plaza = new THREE.Mesh(new THREE.BoxGeometry(24,0.18,18), this.mat('#c8b991'));
       plaza.position.set(0,0.02,-5); plaza.receiveShadow = true; this.scene.add(plaza);

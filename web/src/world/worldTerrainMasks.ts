@@ -1,0 +1,79 @@
+/** Scene-wide terrain authoring coordinates, in metres. One UV atlas domain.
+ * These bounds are the current HOME_LANDSCAPE (88 x 94m), not a new map.
+ * All weights, texture detail and vegetation read this SAME coordinate frame.
+ */
+export const WORLD_TERRAIN = Object.freeze({
+  minX: -79, maxX: 9, minZ: -48, maxZ: 46,
+  width: 88, depth: 94, maskSize: 512, revision: 'world-terrain-foundation-v1'
+});
+export type TerrainWeights = { grass:number; dirt:number; dry:number; roots:number };
+type Waypoint = readonly [x:number,z:number,halfWidth:number];
+const clamp=(x:number)=>Math.max(0,Math.min(1,x));
+const smooth=(lo:number,hi:number,x:number)=>{
+  const t=clamp((x-lo)/(hi-lo)); return t*t*(3-2*t);
+};
+/** Absolute atlas UV; never normalize to an individual fence, patch or chunk. */
+export function worldTerrainUV(x:number,z:number){
+  return {u:(x-WORLD_TERRAIN.minX)/WORLD_TERRAIN.width,
+    v:(z-WORLD_TERRAIN.minZ)/WORLD_TERRAIN.depth};
+}
+export function worldTerrainXZ(u:number,v:number){
+  return {x:WORLD_TERRAIN.minX+u*WORLD_TERRAIN.width,
+    z:WORLD_TERRAIN.minZ+v*WORLD_TERRAIN.depth};
+}
+// Authoring proposal based on existing house, gate and road coordinates.
+// Keep the existing actual gate at (-16.5,9). No road crosses the garden.
+export const HOME_TO_VILLAGE:readonly Waypoint[]= [
+  [-32.5,-2.4,.8],[-32.3,1.5,.9],[-31.6,4.9,1.0],
+  [-28.8,7.6,1.1],[-24.1,8.7,1.05],[-20.5,9.0,1.1],
+  [-16.5,9,1.15],[-12,9,1.25],[-7,9.2,1.4],
+  [-3,9.7,1.45],[1,10.5,1.55],[9,12.1,1.55]
+];
+const BRIDGE_TO_YARD:readonly Waypoint[]=[
+  [-43.4,8.6,.65],[-40.4,9.5,.7],[-36.5,9.4,.8],[-32.5,7.8,.9],[-28.8,7.6,.9]
+];
+const WELL_TO_YARD:readonly Waypoint[]=[
+  [-39,4,.65],[-37.2,5.8,.65],[-34.2,7.4,.7],[-32.5,7.8,.8]
+];
+function trail(x:number,z:number,points:readonly Waypoint[]):number {
+  let cover=0;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1];
+    const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz));
+    const d=Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);
+    const w=a[2]+(b[2]-a[2])*t;
+    // Low-amplitude frayed path margins, never parallel yellow stripes.
+    const fray=.10*Math.sin(x*3.1+z*4.7)*Math.sin(z*2.3-x*1.6);
+    cover=Math.max(cover,1-smooth(w*.55,w+.48,d+fray));
+  }
+  return cover;
+}
+/** All channels are mutually exclusive and add to one. No hard fence mask. */
+export function sampleWorldTerrain(x:number,z:number):TerrainWeights{
+  const route=Math.max(trail(x,z,HOME_TO_VILLAGE),
+    trail(x,z,BRIDGE_TO_YARD)*.88,trail(x,z,WELL_TO_YARD)*.66);
+  const yardWear=(1-smooth(.24,1,Math.hypot((x+29)/10.7,(z-6.1)/6.7)))*.32;
+  const dirt=clamp(Math.max(route,yardWear));
+  const rootWear=(1-smooth(.55,2.5,Math.hypot(x+19.5,z-10.8)))*.65;
+  const roots=(1-dirt)*rootWear;
+  const dryPatch=.5+.23*Math.sin(x*.19+z*.13)*Math.cos(z*.23-x*.08)
+    +.19*Math.sin(x*.37-z*.31)*Math.sin(z*.34+x*.11);
+  const dry=(1-dirt-roots)*smooth(.48,.9,dryPatch)*.28;
+  return {grass:1-dirt-roots-dry,dirt,dry,roots};
+}
+/** RGBA = grass, worn earth, dry meadow, root soil. No alpha transparency.
+ * Row 0 is v=0, matching Three.js DataTexture with flipY=false.
+ */
+export function makeWorldTerrainMask(size:number=WORLD_TERRAIN.maskSize):Uint8Array{
+  if(!Number.isInteger(size)||size<16||size>2048)throw new Error('Invalid world mask size');
+  const data=new Uint8Array(size*size*4);
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const {x,z}=worldTerrainXZ((i+.5)/size,(j+.5)/size);
+    const w=sampleWorldTerrain(x,z);
+    // Quantize with exact 255 total, preserving blend normalization.
+    const r=Math.floor(w.grass*255),g=Math.floor(w.dirt*255),b=Math.floor(w.dry*255);
+    const p=(j*size+i)*4;
+    data[p]=r;data[p+1]=g;data[p+2]=b;data[p+3]=255-r-g-b;
+  }
+  return data;
+}
