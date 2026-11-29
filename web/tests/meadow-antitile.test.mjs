@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
-import {MEADOW_ANTI_TILE,applyMeadowAntiTileShader} from '../src/world/meadowAntiTile.ts';
+import { MEADOW_ANTI_TILE, applyMeadowAntiTileShader,
+  HOME_GRASS_CONTINUITY, applyHomeCourtyardContinuity
+} from '../src/world/meadowAntiTile.ts';
 import {createPaintedTerrainPlane} from '../src/world/terrainMaterials.ts';
 import {carveVisualCreek} from '../src/world/homeCreek.ts';
 import {createSculptedCreekMeadow} from '../src/world/homeTerrain3D.ts';
@@ -97,4 +99,61 @@ test('home exterior matches courtyard brush scale, without changing geometry or 
   applyMeadowAntiTileShader(legacy.material);
   assert.equal(legacy.material.userData.homeCourtyardUVMetres,undefined);
   assert.notEqual(home.material.customProgramCacheKey(),legacy.material.customProgramCacheKey());
+});
+
+
+test('HOME grass inherits exact courtyard albedo with a world-space 8m soft seam',()=>{
+  const material=createPaintedTerrainPlane('grass',88,94,-35,-1,0).material;
+  applyMeadowAntiTileShader(material,true);
+  const sharedTexture=new THREE.DataTexture(new Uint8Array([146,176,101,255]),1,1);
+  sharedTexture.colorSpace=THREE.SRGBColorSpace;
+  const earlierUV=material.userData.homeCourtyardUVMetres;
+  applyHomeCourtyardContinuity(material,sharedTexture);
+  const key=material.customProgramCacheKey();
+  const shader=shaderFor(material);
+  assert.equal(shader.uniforms.uHomeCourtyardAlbedo.value,sharedTexture,
+    'must share the already-loaded courtyard map, no new asset or generated texture');
+  assert.equal(shader.uniforms.uHomeCourtyardRect.value.x,-29);
+  assert.equal(shader.uniforms.uHomeCourtyardRect.value.y,.4);
+  assert.equal(shader.uniforms.uHomeCourtyardRect.value.z,32);
+  assert.equal(shader.uniforms.uHomeCourtyardRect.value.w,29);
+  assert.equal(HOME_GRASS_CONTINUITY.featherMetres,8);
+  assert.match(shader.fragmentShader,/homeOutsideMetres=length\(homeWorldDelta\)/);
+  assert.match(shader.fragmentShader,/smoothstep\(0\.,8\.,homeOutsideMetres\)/);
+  assert.match(shader.fragmentShader,/homeContinuity\*grassOnly\*\.92/);
+  assert.match(shader.fragmentShader,/uHomeCourtyardAlbedo/);
+  assert.match(shader.fragmentShader,/homeGreen=lembahWarmGrass\(homePigment\)/);
+  assert.match(shader.fragmentShader,/diffuseColor\.rgb\*=unifiedMeadow/);
+  assert.equal(material.userData.homeGrassTextureShared,true);
+  assert.equal(material.userData.homeCourtyardUVMetres,earlierUV);
+  assert.equal(material.toneMapped,false);
+  assert.equal(material.transparent,false);
+  assert.equal(material.depthWrite,true);
+  assert.equal((shader.fragmentShader.match(/vec3 lembahWarmGrass\(/g)||[]).length,1,
+    'green grade must be defined only once across shader hooks');
+  assert.equal(applyHomeCourtyardContinuity(material,sharedTexture),material);
+  assert.equal(material.customProgramCacheKey(),key,'idempotent compilation');
+  assert.throws(()=>applyHomeCourtyardContinuity(
+    createPaintedTerrainPlane('grass',88,94,-35,-1,0).material,sharedTexture
+  ),/isolated home/,'never overwrite legacy meadow');
+});
+
+test('courtyard boundary sampling aligns in world metres, and protected gate path continues outside',async()=>{
+  const { createHomeStage,HOME }=await import('../src/world/homeStage.ts');
+  const stage=createHomeStage(false,false,true);
+  assert.equal(await stage.courtyardAlbedo,undefined,'no network load during unit tests');
+  const path=stage.root.getObjectByName('Path from the house gate to the village');
+  assert.ok(path);
+  assert.ok(path.geometry.parameters.width>=13,'no sudden cutoff at the world border');
+  assert.ok(path.material.alphaMap,'soil fades into meadow, not a hard rectangle');
+  assert.equal(path.material.userData.terrainSurface,'path','protect painted earth color');
+  assert.ok(path.position.x+path.geometry.parameters.width*.5 > -8,
+    'visible continuation past the local gameplay x=-12 edge');
+  const {centerX,centerZ,width,depth}=HOME_GRASS_CONTINUITY;
+  // The exact world-to-courtyard UV projection in the shader must match
+  // the authored 32x29m garden patch, not guess repeating/independent UVs.
+  const uv=(x,z)=>[.5+(x-centerX)/width,.5-(z-centerZ)/depth];
+  assert.deepEqual(uv(-29,.4),[.5,.5]);
+  assert.ok(Math.abs(uv(HOME.gate.x,HOME.gate.z)[0]-.890625)<1e-8);
+  assert.ok(uv(-16.5,HOME.gate.z)[1]>.20);
 });
