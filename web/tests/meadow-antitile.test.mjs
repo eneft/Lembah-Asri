@@ -199,9 +199,10 @@ test('the SAME painted grass texture and world-UV shader powers inside and outsi
     assert.equal((shader.fragmentShader.match(/uniform sampler2D uUnifiedHomeGrass;/g)||[]).length,1);
     assert.equal((shader.fragmentShader.match(/vec3 lembahWarmGrass\(/g)||[]).length,1);
   }
+  const commonLast='vec3 homeGrassPaint=lembahWarmGrass(mix(homeGrassFine,homeGrassBroad,.19));';
   const common=(shader)=>shader.fragmentShader.slice(
     shader.fragmentShader.indexOf('vec2 homeGrassWorld='),
-    shader.fragmentShader.indexOf('vec3 homeGrassPaint=')+100
+    shader.fragmentShader.indexOf(commonLast)+commonLast.length
   );
   assert.equal(common(outerShader),common(innerShader),'no fence seam: identical world UV and samples');
   assert.match(innerShader.fragmentShader,/homeGrassMask=/);
