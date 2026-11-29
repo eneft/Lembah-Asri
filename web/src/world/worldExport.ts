@@ -126,7 +126,7 @@ export function serializeWorldScene(
     const texture = textures.get(entry.uuid);
     const image = texture?.image;
     if (typeof document !== 'undefined' && image && !image.data &&
-        (texture.userData.worldAtlasRevision || image.width > 2048 || image.height > 2048) &&
+        (texture?.userData.worldAtlasRevision || image.width > 2048 || image.height > 2048) &&
         typeof entry.url === 'string' && entry.url.startsWith('data:image/jpeg')) {
       const canvas = document.createElement('canvas');
       canvas.width = image.width;
