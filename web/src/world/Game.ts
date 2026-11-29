@@ -7,7 +7,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { createPaintedStoryTree } from './paintedTrees';
 import { loadPaintedTreeSource, instantiatePaintedTree } from './treeAsset';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { PLAYER_BODY_GROUND_Y, isPlayerGrounded, jumpMayFinish, removeBakedHipTravel, resolveLocomotion } from './characterAnimation';
+import { PLAYER_BODY_GROUND_Y, JUMP_UPWARD_SPEED, isPlayerGrounded, jumpMayFinish, jumpPoseTime, steerAirVelocity, followJumpCameraHeight, removeBakedHipTravel, resolveLocomotion } from './characterAnimation';
 import { applyHandPaintedMaterials } from './handPaintedMaterials';
 import { keepCameraOutsideGeometry } from './cameraOcclusion';
 import { activateCharacterMotion } from './animationState';
@@ -74,6 +74,9 @@ export class Game {
   private actions: Partial<Record<Motion, THREE.AnimationAction>> = {};
   private jumpInProgress = false;
   private jumpLeftGround = false;
+  private jumpLandingElapsed = -1;
+  private jumpTakeoffY = 0;
+  private cameraHeightY = 0;
   private activeMotion?: Motion;
   private keys = new Set<string>();
   private touchMove = { x: 0, y: 0 };
@@ -389,6 +392,8 @@ export class Game {
       game.previousPhysicsPosition.set(spawn.x, spawn.y, spawn.z);
       game.currentPhysicsPosition.copy(game.previousPhysicsPosition);
       game.playerMesh.position.set(spawn.x, spawn.y - PLAYER_BODY_GROUND_Y, spawn.z);
+      game.cameraHeightY = game.playerMesh.position.y;
+      game.jumpTakeoffY = game.cameraHeightY;
       game.scene.add(game.playerMesh);
       game.playerMesh.updateMatrixWorld(true);
       // Snap the camera to the actual spawn position on first load.
@@ -832,12 +837,19 @@ export class Game {
       const dir=moving ? new THREE.Vector3(side,0,-forward) : new THREE.Vector3();
       if(moving) dir.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),this.yaw);
       const vel=this.player.linvel();
-      this.player.setLinvel({x:dir.x*speed,y:vel.y,z:dir.z*speed},true);
+      // Deliberate steering in the air avoids instant mid-flight reversals.
+      // Ground locomotion retains its original response and walk/run speeds.
+      const air = this.jumpInProgress && this.jumpLandingElapsed < 0
+        ? steerAirVelocity(vel.x, vel.z, dir.x * speed, dir.z * speed, dt)
+        : { x:dir.x * speed, z:dir.z * speed };
+      this.player.setLinvel({x:air.x,y:vel.y,z:air.z},true);
       // Jump only from a resting capsule; never restart or cut it midair.
       if(this.jumpRequested && !this.hoe?.active && !this.jumpInProgress && this.onWalkingGround()){
-        this.player.setLinvel({x:dir.x*speed,y:5.2,z:dir.z*speed},true);
+        this.player.setLinvel({x:dir.x*speed,y:JUMP_UPWARD_SPEED,z:dir.z*speed},true);
         this.jumpInProgress=true;
         this.jumpLeftGround=false;
+        this.jumpLandingElapsed=-1;
+        this.jumpTakeoffY=this.player.translation().y-PLAYER_BODY_GROUND_Y;
         this.jumpElapsed=0;
         this.playMotion('jump',0.08);
       }
@@ -895,15 +907,28 @@ export class Game {
         this.jumpElapsed+=dt;
         const onGround=this.onWalkingGround();
         if(!onGround) this.jumpLeftGround=true;
-        // Leave Jump active throughout takeoff, flight and the landing pose.
+        // Reserve the final 22% of Jump for actual touchdown, never mid-air.
+        if(this.jumpLeftGround && onGround){
+          this.jumpLandingElapsed=Math.max(0,this.jumpLandingElapsed)+dt;
+        } else {
+          this.jumpLandingElapsed=-1;
+        }
         this.playMotion('jump',0.08);
         const jumpAction=this.actions.jump;
-        if(jumpMayFinish(this.jumpLeftGround,onGround,jumpAction?.time,jumpAction?.getClip().duration)
-          || (this.jumpLeftGround && onGround && this.jumpElapsed > 2.1)){
+        if(jumpAction && this.activeMotion==='jump'){
+          // Three.js still samples the original bone tracks and blend at
+          // zero time-scale; physics supplies the authoritative playback time.
+          jumpAction.setEffectiveTimeScale(0);
+          jumpAction.time=jumpPoseTime(
+            jumpAction.getClip().duration,this.jumpElapsed,this.jumpLandingElapsed
+          );
+        }
+        if(jumpMayFinish(this.jumpLeftGround,onGround,this.jumpLandingElapsed)){
           this.jumpInProgress=false;
           this.jumpLeftGround=false;
+          this.jumpLandingElapsed=-1;
           this.jumpElapsed=0;
-          this.playMotion(desired,0.16);
+          this.playMotion(desired,0.12);
         }
       } else {
         this.playMotion(desired,0.16);
@@ -931,10 +956,17 @@ export class Game {
       focusSunShadows(this.sunLight, target.x, target.z, this.sunOffset);
       updateCharacterContactShadow(this.characterContactShadow, target);
     }
+    if(this.playerMesh){
+      this.cameraHeightY=followJumpCameraHeight(
+        this.cameraHeightY,target.y,this.jumpTakeoffY,this.jumpInProgress,dt
+      );
+    }
     const desiredFocus=target.clone().add(new THREE.Vector3(0,HOME_CAMERA_FOCUS_HEIGHT,0));
+    if(this.playerMesh) desiredFocus.y=this.cameraHeightY+HOME_CAMERA_FOCUS_HEIGHT;
     this.cameraFocus.lerp(desiredFocus,1-Math.exp(-12*dt));
     const offset=new THREE.Vector3(Math.sin(this.yaw)*this.cameraDistance,this.cameraDistance*CAMERA_HEIGHT_RATIO,Math.cos(this.yaw)*this.cameraDistance);
     const requested=target.clone().add(offset);
+    if(this.playerMesh) requested.y=this.cameraHeightY+offset.y;
     const safeRequested=keepCameraOutsideGeometry(this.cameraFocus,requested,this.cameraObstacles);
     // Snap towards the near-side wall when obstructed, ease back out when clear.
     const easing=safeRequested.distanceTo(requested)>0.01 ? 1 : 1-Math.exp(-8*dt);

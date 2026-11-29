@@ -90,6 +90,40 @@ try {
     return {feet:player?.position.toArray(), focus:document.activeElement?.tagName};
   });
   assert.equal((await position()).focus,'CANVAS');
+  // Verify a REAL jump arc in the shipped WebGL/Rapier game, not just unit
+  // logic or an available JUMP button. A cold-loading FBX may arrive later,
+  // but the physics capsule must lift off and settle in the same spot.
+  const jumpStart=(await position()).feet[1];
+  await page.keyboard.down('Space');
+  let jumpArc;
+  try {
+    jumpArc=await page.evaluate(startY=>new Promise(resolve=>{
+      const start=performance.now();
+      let peak=startY, samples=0, lifted=false, landed=false;
+      const next=()=>{
+        const root=window.testScenes?.map(scene=>
+          scene.getObjectByName('LembahAsri_PlayerRoot')).find(Boolean);
+        const y=root?.position.y??startY;
+        const elapsed=performance.now()-start;
+        peak=Math.max(peak,y);
+        samples++;
+        if(y>startY+.40) lifted=true;
+        // SwiftShader may render only 1-2 fps under GitHub CI. Requiring
+        // three consecutive ground frames incorrectly fails true landings.
+        if(lifted && elapsed>450 && Math.abs(y-startY)<.16) landed=true;
+        if(landed || elapsed>11_000)
+          resolve({peak,finalY:y,elapsed,samples,landed});
+        else requestAnimationFrame(next);
+      };
+      requestAnimationFrame(next);
+    }),jumpStart);
+  } finally {
+    await page.keyboard.up('Space');
+  }
+  assert.ok(jumpArc.samples>=5 && jumpArc.peak>jumpStart+.40,
+    'real Jump impulse must lift the player in the WebGL scene: '+JSON.stringify(jumpArc));
+  assert.ok(jumpArc.landed && Math.abs(jumpArc.finalY-jumpStart)<.16,
+    'Jump must physically land again: '+JSON.stringify(jumpArc));
   await page.keyboard.down('d');
   await page.keyboard.down('w');
   try {
