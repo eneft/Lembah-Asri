@@ -16,7 +16,7 @@ import { applyRiversidePaint } from '../src/world/riversidePaint.ts';
 function shaderFor(material){
   const shader={
     vertexShader:'void main(){\n#include <begin_vertex>\n}',
-    fragmentShader:'void main(){\n#include <clipping_planes_fragment>\n#include <map_fragment>\n}',
+    fragmentShader:'void main(){\n#include <clipping_planes_fragment>\n#include <map_fragment>\n#include <color_fragment>\n}',
     uniforms:{}
   };
   material.onBeforeCompile(shader,{});
