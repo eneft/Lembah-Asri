@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { mkdir, stat, readFile } from 'node:fs/promises';
+import { mkdir, stat, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
@@ -403,7 +403,40 @@ try {
         let frames=0;const tick=()=>++frames>=4?resolve():requestAnimationFrame(tick);
         requestAnimationFrame(tick);
       }));
-      await page.screenshot({path:gardenArtifacts+'/'+name+'.jpg',type:'jpeg',quality:91});
+      // The default WebGL canvas has preserveDrawingBuffer=false. A browser
+      // screenshot sometimes catches a discarded white backbuffer AFTER the
+      // first camera teleport, despite successful WebGL rendering. Render
+      // directly and read its actual pixels synchronously while attached.
+      const result=await page.evaluate(()=>{
+        const game=window.__terrainArtReview;
+        game.renderer.render(game.scene,game.camera);
+        const gl=game.renderer.getContext();
+        const width=gl.drawingBufferWidth,height=gl.drawingBufferHeight;
+        const pixels=new Uint8Array(width*height*4);
+        gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        const canvas=document.createElement('canvas');
+        canvas.width=width;canvas.height=height;
+        const ctx=canvas.getContext('2d');
+        if(!ctx)throw new Error('Canvas unavailable for WebGL screenshot');
+        const image=ctx.createImageData(width,height),stride=width*4;
+        for(let y=0;y<height;y++){
+          image.data.set(pixels.subarray(y*stride,(y+1)*stride),(height-1-y)*stride);
+        }
+        ctx.putImageData(image,0,0);
+        const png=canvas.toDataURL('image/png').split(',')[1];
+        let min=255,max=0,sum=0,samples=0;
+        for(let i=0;i<pixels.length;i+=68){
+          const r=pixels[i],g=pixels[i+1],b=pixels[i+2],value=(r+g+b)/3;
+          min=Math.min(min,value);max=Math.max(max,value);sum+=value;samples++;
+        }
+        canvas.width=canvas.height=0;
+        return {png,width,height,min,max,average:sum/samples};
+      });
+      assert.ok(result.width>=500&&result.height>=300,'landmark WebGL render dimensions');
+      assert.ok(result.max-result.min>=30 && result.average<245,
+        'landmark must render a real landscape, not a blank framebuffer: '+
+          JSON.stringify({name,min:result.min,max:result.max,mean:result.average}));
+      await writeFile(gardenArtifacts+'/'+name+'.png',Buffer.from(result.png,'base64'));
     };
     await landmark(-20.5,10.2,-.8,'04-big-tree-roots-yard');
     await landmark(-18.6,9.1,-1.25,'05-gate-continuous-path');
