@@ -7,6 +7,8 @@ import { mkdir, stat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+const unifiedPreview=process.env.UNIFIED_TERRAIN_PREVIEW==='1';
+const gardenArtifacts=unifiedPreview?'artifacts/unified-terrain':'artifacts/garden';
 const root = path.resolve('dist');
 const prefix = '/Lembah-Asri/';
 const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png','.glb':'model/gltf-binary'};
@@ -45,7 +47,7 @@ try {
   page.on('console', m => { if (/House GLB unavailable/.test(m.text())) console.error(m.text()); if (m.type() === 'error' && /Shader Error|VALIDATE_STATUS|Could not initialise WebGL|World export failed/i.test(m.text())) { failures.push(m.text()); console.error(m.text()); } });
   page.on('response', res => { if (res.ok()) art.add(new URL(res.url()).pathname); });
   await page.route('https://fonts.googleapis.com/**',route=>route.abort());
-  const url = 'http://127.0.0.1:' + server.address().port + prefix;
+  const url = 'http://127.0.0.1:' + server.address().port + prefix + (unifiedPreview?'?terrain=unified':'');
   await page.goto(url, {waitUntil:'domcontentloaded'});
   const ready = page.getByText('3D WORLD READY',{exact:true});
   const verifyHouse = async () => {
@@ -56,51 +58,82 @@ try {
   };
   await ready.waitFor({timeout:150_000});
   await verifyHouse();
-  // Validate that the actual production game loaded the approved single WebP
-  // and applied its one WORLD X/Z grass mapping to BOTH sides of the fence.
-  // This is stronger than a TS/unit stub: shader compilation errors are also
-  // captured in the pageerror and console event listeners above.
-  await page.waitForFunction(() => {
-    const scenes=window.testScenes??[];
-    const get=name=>scenes.map(scene=>scene.getObjectByName(name)).find(Boolean);
-    const exterior=get('World painted grass UV terrain');
-    const yard=get('Painted childhood courtyard');
-    return exterior?.material?.userData?.unifiedHomeGrass===true &&
-      yard?.material?.userData?.unifiedHomeGrass===true &&
-      exterior.material.userData.unifiedHomeGrassWorldUV===8 &&
-      yard.material.userData.unifiedHomeGrassWorldUV===8 &&
-      exterior.material.map?.name?.includes('unified in/out grass');
-  },null,{timeout:120_000});
-  assert.ok(art.has(prefix+'textures/terrain/home_unified_meadow.webp'),
-    'shared inside/outside home grass WebP must load in production browser');
-  // The new path isn't just a staged UV attribute: the actual production
-  // shader must have loaded its seamless WebP, bound it to all four walked
-  // earth patches and revealed the feathered connector in the old 2m gap.
-  await page.waitForFunction(() => {
-    const canvas=document.querySelector('.game-canvas');
-    const scenes=window.testScenes??[];
-    const get=name=>scenes.map(scene=>scene.getObjectByName(name)).find(Boolean);
-    const road=get('Path from the house gate to the village');
-    const joint=get('Worn earth connection from yard to outside gate');
-    const apron=get('House entrance footpath');
-    const worn=get('Worn central courtyard');
-    const paths=[road,joint,apron,worn];
-    return canvas?.dataset.homeFootpathPaint==='ready' &&
-      canvas?.dataset.homeFootpathCount==='4' &&
-      paths.every(mesh=>mesh?.material?.userData?.homeFootpathPaint==='worn-dirt-olive-transition-v2' &&
-        mesh.geometry?.getAttribute('pathUV')?.count===4 &&
-        mesh.material?.alphaMap) &&
-      joint?.visible===true && apron?.visible===true && worn?.visible===true &&
-      road.material.opacity===.78 &&
-      road.material.userData.homeFootpathTreadAxis==='y' &&
-      apron.material.userData.homeFootpathTreadAxis==='x';
-  },null,{timeout:120_000});
-  assert.ok(art.has(prefix+'textures/terrain/home_dirt_path_painterly.webp'),
-    'real seamless footpath WebP must load from the production Pages path');
+  const verifyUnifiedTerrain=async()=>{
+    await page.waitForFunction(() => {
+      const scenes=window.testScenes??[];
+      const get=name=>scenes.map(scene=>scene.getObjectByName(name)).find(Boolean);
+      const canvas=document.querySelector('.game-canvas');
+      const ground=get('Unified home world terrain');
+      const garden=get('Painted childhood courtyard');
+      const retired=[
+        'World painted grass UV terrain','Childhood courtyard - earth clearing',
+        'Worn central courtyard','House entrance footpath',
+        'Path from the house gate to the village','Worn earth connection from yard to outside gate',
+        'Seamless house footing soil-to-terrain transition'];
+      const surfaces=[ground,garden,get('West bank sculpted meadow terrain'),
+        get('East bank sculpted meadow terrain'),get('Soft west creek bank'),get('Soft east creek bank')];
+      return canvas?.dataset.worldTerrain==='unified-ready' &&
+        surfaces.every(m=>m?.visible&&m.material?.userData?.worldTerrainUV==='single-global-atlas') &&
+        ground.geometry.getAttribute('uv').count===89*95 &&
+        !!garden.geometry.getAttribute('gardenPaint') &&
+        retired.every(name=>get(name)?.visible===false) &&
+        !!get('Shallow stream west of childhood home');
+    },null,{timeout:150_000});
+    assert.ok(art.has(prefix+'textures/terrain/home_unified_meadow.webp'));
+    assert.ok(art.has(prefix+'textures/terrain/home_dirt_path_painterly.webp'));
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.deepEqual(failures,[],'unified scene must compile and render without WebGL shader errors');
+  };
+  if(unifiedPreview){
+    await verifyUnifiedTerrain();
+  } else {
+    // Validate that the actual production game loaded the approved single WebP
+    // and applied its one WORLD X/Z grass mapping to BOTH sides of the fence.
+    // This is stronger than a TS/unit stub: shader compilation errors are also
+    // captured in the pageerror and console event listeners above.
+    await page.waitForFunction(() => {
+      const scenes=window.testScenes??[];
+      const get=name=>scenes.map(scene=>scene.getObjectByName(name)).find(Boolean);
+      const exterior=get('World painted grass UV terrain');
+      const yard=get('Painted childhood courtyard');
+      return exterior?.material?.userData?.unifiedHomeGrass===true &&
+        yard?.material?.userData?.unifiedHomeGrass===true &&
+        exterior.material.userData.unifiedHomeGrassWorldUV===8 &&
+        yard.material.userData.unifiedHomeGrassWorldUV===8 &&
+        exterior.material.map?.name?.includes('unified in/out grass');
+    },null,{timeout:120_000});
+    assert.ok(art.has(prefix+'textures/terrain/home_unified_meadow.webp'),
+      'shared inside/outside home grass WebP must load in production browser');
+    // The new path isn't just a staged UV attribute: the actual production
+    // shader must have loaded its seamless WebP, bound it to all four walked
+    // earth patches and revealed the feathered connector in the old 2m gap.
+    await page.waitForFunction(() => {
+      const canvas=document.querySelector('.game-canvas');
+      const scenes=window.testScenes??[];
+      const get=name=>scenes.map(scene=>scene.getObjectByName(name)).find(Boolean);
+      const road=get('Path from the house gate to the village');
+      const joint=get('Worn earth connection from yard to outside gate');
+      const apron=get('House entrance footpath');
+      const worn=get('Worn central courtyard');
+      const paths=[road,joint,apron,worn];
+      return canvas?.dataset.homeFootpathPaint==='ready' &&
+        canvas?.dataset.homeFootpathCount==='4' &&
+        paths.every(mesh=>mesh?.material?.userData?.homeFootpathPaint==='worn-dirt-olive-transition-v2' &&
+          mesh.geometry?.getAttribute('pathUV')?.count===4 &&
+          mesh.material?.alphaMap) &&
+        joint?.visible===true && apron?.visible===true && worn?.visible===true &&
+        road.material.opacity===.78 &&
+        road.material.userData.homeFootpathTreadAxis==='y' &&
+        apron.material.userData.homeFootpathTreadAxis==='x';
+    },null,{timeout:120_000});
+    assert.ok(art.has(prefix+'textures/terrain/home_dirt_path_painterly.webp'),
+      'real seamless footpath WebP must load from the production Pages path');
+
+  }
   // Check installed geometry, not merely the code or synthetic test output.
   await page.locator('.game-canvas[data-fence-revision="authored-shared-posts-v1"][data-fence-texture-revision="original-authored-glb"]').waitFor({timeout:120_000});
-  await mkdir('artifacts/garden',{recursive:true});
-  await page.screenshot({path:'artifacts/garden/00-pagar-sambungan.jpg',type:'jpeg',quality:90});
+  await mkdir(gardenArtifacts,{recursive:true});
+  await page.screenshot({path:gardenArtifacts+'/00-pagar-sambungan.jpg',type:'jpeg',quality:90});
   const modeChoice = page.getByRole('combobox',{name:'Mode kontrol'});
   const controlMode = () => page.locator('.game-shell').getAttribute('data-control-mode');
   assert.equal(await modeChoice.inputValue(),'auto','first visit uses automatic mode');
@@ -116,6 +149,7 @@ try {
   await page.reload({waitUntil:'domcontentloaded'});
   await ready.waitFor({timeout:150_000});
   await verifyHouse();
+  if(unifiedPreview)await verifyUnifiedTerrain();
   assert.equal(await modeChoice.inputValue(),'tablet','mode must persist across reload');
   assert.equal(await controlMode(),'tablet');
   await modeChoice.selectOption('auto');
@@ -184,15 +218,15 @@ try {
   await button('Cangkul').waitFor();
   const twoFrames = () => page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   await twoFrames();
-  await mkdir('artifacts/garden',{recursive:true});
-  await page.screenshot({path:'artifacts/garden/01-kebun-kosong.jpg',type:'jpeg',quality:87});
+  await mkdir(gardenArtifacts,{recursive:true});
+  await page.screenshot({path:gardenArtifacts+'/01-kebun-kosong.jpg',type:'jpeg',quality:87});
   await button('Cangkul').tap();
   await button('Siram').tap();
   await hud.getByText('Tanah gembur dan basah').waitFor();
   await button('Tanam sawi').tap();
   await hud.getByText('Benih sawi sudah disiram').waitFor();
   await twoFrames();
-  await page.screenshot({path:'artifacts/garden/02-benih-disiram.jpg',type:'jpeg',quality:87});
+  await page.screenshot({path:gardenArtifacts+'/02-benih-disiram.jpg',type:'jpeg',quality:87});
   const readSeeds = () => page.evaluate(()=>Object.entries(localStorage)
     .filter(([key])=>key.startsWith('lembah-asri:home-garden:v1:')).map(([key,v])=>[key,JSON.parse(v)]));
   const snapshot = await readSeeds();
@@ -211,65 +245,74 @@ try {
   await verifyHouse();
   assert.deepEqual(await readSeeds(),harvested);
   assert.ok(art.has(prefix+'textures/terrain/home_garden_rows.webp'),'the deployed garden painting was fetched');
-  // Exercise the real download button on a fully loaded production world.
-  // Retain the same native Scene JSON so it can be opened in Three.js Editor.
-  await mkdir('artifacts/world',{recursive:true});
-  const downloadPromise=page.waitForEvent('download',{timeout:150_000});
-  const exportFailure=page.getByText(/^Export gagal:/).waitFor({timeout:150_000})
-    .then(async()=>{throw new Error(await page.getByText(/^Export gagal:/).textContent());});
-  const result=Promise.race([downloadPromise,exportFailure]);
-  // Register the rejection handler before clicking to avoid unhandled errors
-  // if the export fails while Playwright is still completing the input action.
-  void result.catch(()=>{});
-  await page.getByRole('button',{name:'Export World JSON',exact:true}).click();
-  const download=await result.catch(async error=>{
-    const notice=await page.locator('.perf-reading[role="status"]').textContent({timeout:3000}).catch(()=>'(no export status)');
-    throw new Error('World JSON download failed: '+notice+'; '+error.message);
-  });
-  assert.equal(download.suggestedFilename(),'Lembah-Asri-World.json');
-  const worldPath='artifacts/world/Lembah-Asri-World.json';
-  await download.saveAs(worldPath);
-  const exported=JSON.parse(await readFile(worldPath,'utf8'));
-  assert.equal(exported.object.type,'Scene');
-  assert.equal(exported.metadata.type,'Object');
-  const names=new Set();
-  let exportedHouse;
-  const walk=o=>{
-    names.add(o.name);
-    if(o.name==='Rumah utama - Red Roof Cottage') exportedHouse=o;
-    for(const child of o.children??[])walk(child);
-  };
-  walk(exported.object);
-  for(const name of ['World painted grass UV terrain',
-    'Rumah utama - Red Roof Cottage',
-    'Home scene - layered local grove',
-    'Shallow stream west of childhood home']){
-    assert.ok(names.has(name),'missing exported world object: '+name);
-  }
-  assert.equal(exportedHouse?.userData?.sourceFile,'rumah_utama_red_roof.glb');
-  assert.equal(exportedHouse?.userData?.uvPreserved,true);
-  assert.equal(exportedHouse?.userData?.painterlyShader,true);
-  assert.equal(exportedHouse?.userData?.houseCollision,'mesh-stairs-v1');
-  assert.ok(exportedHouse.userData.houseCollisionTriangles>0);
-  assert.ok(art.has(prefix+'models/environment/rumah_utama_red_roof.glb'),'the replacement GLB was fetched');
-  assert.ok(!names.has('Rumah Masa Kecil - fallback geometry') || (()=>{
-    let visibleFallback=false;
-    const visit=o=>{if(o.name==='Rumah Masa Kecil - fallback geometry' && o.visible!==false) visibleFallback=true;for(const child of o.children??[])visit(child);};
-    visit(exported.object);return !visibleFallback;
-  })(),'fallback house must not remain visible');
-  // The actual exported runtime scene must not contain the off-area village.
-  for (const name of ['Balai Desa walls', 'Pendopo floor', 'Pasar Desa walls',
-    'Puskesmas walls', 'Village plaza handpainted UV surface', 'Village bamboo footbridge',
-    'Warung approach - walkable UV path', 'Island horizon - north sea, east village, south forest, west mountain',
-    'Childhood home north - painted rice fields and volcano', 'Rolling meadow outside playable ground']) {
-    assert.ok(!names.has(name), 'unexpected off-area world object: '+name);
-  }
-  assert.ok(exported.geometries.length>10 && exported.materials.length>10);
-  assert.ok(exported.images.length>5);
-  for(const image of exported.images){
-    assert.ok(typeof image.url==='string' ? image.url.startsWith('data:') :
-      image.url && (Array.isArray(image.url.data) || Array.isArray(image.url)),
-      'texture source must be embedded, not a remote or blob URL');
+  if(unifiedPreview){
+    await verifyUnifiedTerrain();
+    // A layered runtime shader is not a portable atlas. Refuse a bad
+    // export explicitly rather than report a successful white terrain.
+    await page.getByRole('button',{name:'Export World JSON',exact:true}).click();
+    await page.getByText(/Ekspor atlas terrain preview belum tersedia/).waitFor({timeout:150_000});
+    await page.screenshot({path:gardenArtifacts+'/03-reload-preview.jpg',type:'jpeg',quality:90});
+  } else {
+    // Exercise the real download button on a fully loaded production world.
+    // Retain the same native Scene JSON so it can be opened in Three.js Editor.
+    await mkdir('artifacts/world',{recursive:true});
+    const downloadPromise=page.waitForEvent('download',{timeout:150_000});
+    const exportFailure=page.getByText(/^Export gagal:/).waitFor({timeout:150_000})
+      .then(async()=>{throw new Error(await page.getByText(/^Export gagal:/).textContent());});
+    const result=Promise.race([downloadPromise,exportFailure]);
+    // Register the rejection handler before clicking to avoid unhandled errors
+    // if the export fails while Playwright is still completing the input action.
+    void result.catch(()=>{});
+    await page.getByRole('button',{name:'Export World JSON',exact:true}).click();
+    const download=await result.catch(async error=>{
+      const notice=await page.locator('.perf-reading[role="status"]').textContent({timeout:3000}).catch(()=>'(no export status)');
+      throw new Error('World JSON download failed: '+notice+'; '+error.message);
+    });
+    assert.equal(download.suggestedFilename(),'Lembah-Asri-World.json');
+    const worldPath='artifacts/world/Lembah-Asri-World.json';
+    await download.saveAs(worldPath);
+    const exported=JSON.parse(await readFile(worldPath,'utf8'));
+    assert.equal(exported.object.type,'Scene');
+    assert.equal(exported.metadata.type,'Object');
+    const names=new Set();
+    let exportedHouse;
+    const walk=o=>{
+      names.add(o.name);
+      if(o.name==='Rumah utama - Red Roof Cottage') exportedHouse=o;
+      for(const child of o.children??[])walk(child);
+    };
+    walk(exported.object);
+    for(const name of ['World painted grass UV terrain',
+      'Rumah utama - Red Roof Cottage',
+      'Home scene - layered local grove',
+      'Shallow stream west of childhood home']){
+      assert.ok(names.has(name),'missing exported world object: '+name);
+    }
+    assert.equal(exportedHouse?.userData?.sourceFile,'rumah_utama_red_roof.glb');
+    assert.equal(exportedHouse?.userData?.uvPreserved,true);
+    assert.equal(exportedHouse?.userData?.painterlyShader,true);
+    assert.equal(exportedHouse?.userData?.houseCollision,'mesh-stairs-v1');
+    assert.ok(exportedHouse.userData.houseCollisionTriangles>0);
+    assert.ok(art.has(prefix+'models/environment/rumah_utama_red_roof.glb'),'the replacement GLB was fetched');
+    assert.ok(!names.has('Rumah Masa Kecil - fallback geometry') || (()=>{
+      let visibleFallback=false;
+      const visit=o=>{if(o.name==='Rumah Masa Kecil - fallback geometry' && o.visible!==false) visibleFallback=true;for(const child of o.children??[])visit(child);};
+      visit(exported.object);return !visibleFallback;
+    })(),'fallback house must not remain visible');
+    // The actual exported runtime scene must not contain the off-area village.
+    for (const name of ['Balai Desa walls', 'Pendopo floor', 'Pasar Desa walls',
+      'Puskesmas walls', 'Village plaza handpainted UV surface', 'Village bamboo footbridge',
+      'Warung approach - walkable UV path', 'Island horizon - north sea, east village, south forest, west mountain',
+      'Childhood home north - painted rice fields and volcano', 'Rolling meadow outside playable ground']) {
+      assert.ok(!names.has(name), 'unexpected off-area world object: '+name);
+    }
+    assert.ok(exported.geometries.length>10 && exported.materials.length>10);
+    assert.ok(exported.images.length>5);
+    for(const image of exported.images){
+      assert.ok(typeof image.url==='string' ? image.url.startsWith('data:') :
+        image.url && (Array.isArray(image.url.data) || Array.isArray(image.url)),
+        'texture source must be embedded, not a remote or blob URL');
+    }
   }
   for (const clip of ['Walking','Running','Jump']) {
     assert.ok(art.has(prefix + 'models/character/clips/' + clip + '.json'), 'missing clip ' + clip);

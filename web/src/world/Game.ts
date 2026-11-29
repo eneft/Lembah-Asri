@@ -110,6 +110,12 @@ export class Game {
           timeout = setTimeout(() => reject(new Error('Scene assets did not finish loading')), 60_000);
         })
       ]);
+      // A Three.js JSON snapshot cannot carry onBeforeCompile paint uniforms.
+      // Keep the established exporter unchanged outside the opt-in preview,
+      // but prevent a misleading white-terrain export until atlas baking.
+      if(this.host.dataset.worldTerrain==='unified-ready'){
+        throw new Error('Ekspor atlas terrain preview belum tersedia; gunakan mode terrain lama untuk Export World JSON.');
+      }
       return serializeWorldScene(this.scene, new Set([this.playerMesh, this.characterContactShadow]));
     } finally {
       if (timeout !== undefined) clearTimeout(timeout);

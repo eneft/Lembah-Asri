@@ -22,11 +22,13 @@ if (terrain) scene.add(terrain);
 ```
 Use in an isolated review scene first; do not add over the existing ground in Game.ts.
 
-## Migration gate — NOT active in production
-1. Review actual rendered terrain, mask and road layout in scene with the house and fence; refine source textures to 1024px+ where appropriate.
-2. Reconcile the old painted courtyard with the global material. Keep gardenPaint/state, detailed cultivated ridge geometry and matching Rapier collision. Remove old path and worn-yard overlays ONLY once the new material is ready.
-3. Match the specialized creek shoulders and bank material to the global palette/UV. Preserve the riverbed, water, creek cutout, bridge and shore geometry. Check the GLB house soil skirt and shadows.
-4. Combine `worldTerrainGrassAllowed` with the existing vegetation protection function. Add ground cover to the same shared mask, not an independent road layout.
-5. Screenshot compare at gate and tree on mobile, WebGL shader QA, farming, collision, Jump and FPS; merge only after validation.
+## Integrated opt-in preview (stage 2)
+Use `?terrain=unified` on a build of this branch. The default URL and the story chapter remain unchanged; if texture loading or required scene nodes fail, keep the established terrain. Wait until `data-world-terrain="unified-ready"`.
 
-This branch is deliberately a working code foundation, not a completed live scene migration. Existing production Game.ts and assets are untouched. Current grass/dirt images are reused for the prototype; no claim of final Ghibli visual fidelity.
+- Main ground, detailed farm surface, both sculpted creek shoulders and both upper banks sample one identical world X/Z coordinate domain and shared paint textures. Wet bank pigment, bridge, riverbed and flowing water remain protected.
+- Retire the four old road/yard patches, the house footing dirt overlay, and the redundant courtyard base once the unified surface is prepared. Existing garden geometry, planting coordinates, farm state, shadow receiver, house GLB, fence and Rapier colliders are unchanged.
+- The existing global instanced grass scatter now additionally reads the same paint mask, while the original exclusions still guard water, beds, buildings and roads.
+- CI checks the default game separately and runs the same jump, farming, persistence and WebGL checks with the preview active. Screenshots are stored in the unified-terrain-preview workflow artifact.
+
+## Remaining acceptance gates
+This is a layered **runtime** material, not yet a single authored/baked atlas. Preview export explicitly reports that atlas export is unavailable; the default game's export remains unchanged. Before removing the preview guard or switching the default, bake a high-resolution portable albedo atlas, review actual screenshots against the agreed art reference, and verify mobile frame rate and visual fit at the house skirt, bridge, garden and gate. The current scene bounds and playable collision remain unchanged.
