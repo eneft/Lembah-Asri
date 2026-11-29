@@ -56,6 +56,23 @@ try {
   };
   await ready.waitFor({timeout:150_000});
   await verifyHouse();
+  // Validate that the actual production game loaded the approved single WebP
+  // and applied its one WORLD X/Z grass mapping to BOTH sides of the fence.
+  // This is stronger than a TS/unit stub: shader compilation errors are also
+  // captured in the pageerror and console event listeners above.
+  await page.waitForFunction(() => {
+    const scenes=window.testScenes??[];
+    const get=name=>scenes.map(scene=>scene.getObjectByName(name)).find(Boolean);
+    const exterior=get('World painted grass UV terrain');
+    const yard=get('Painted childhood courtyard');
+    return exterior?.material?.userData?.unifiedHomeGrass===true &&
+      yard?.material?.userData?.unifiedHomeGrass===true &&
+      exterior.material.userData.unifiedHomeGrassWorldUV===8 &&
+      yard.material.userData.unifiedHomeGrassWorldUV===8 &&
+      exterior.material.map?.name?.includes('unified in/out grass');
+  },null,{timeout:120_000});
+  assert.ok(art.has(prefix+'textures/terrain/home_unified_meadow.webp'),
+    'shared inside/outside home grass WebP must load in production browser');
   // Check installed geometry, not merely the code or synthetic test output.
   await page.locator('.game-canvas[data-fence-revision="authored-shared-posts-v1"][data-fence-texture-revision="original-authored-glb"]').waitFor({timeout:120_000});
   await mkdir('artifacts/garden',{recursive:true});

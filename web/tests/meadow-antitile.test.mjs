@@ -9,11 +9,14 @@ import {createPaintedTerrainPlane} from '../src/world/terrainMaterials.ts';
 import {carveVisualCreek} from '../src/world/homeCreek.ts';
 import {createSculptedCreekMeadow} from '../src/world/homeTerrain3D.ts';
 import {createHomeStage} from '../src/world/homeStage.ts';
+import { applyUnifiedExteriorGrass, applyUnifiedCourtyardGrass, HOME_UNIFIED_GRASS } from '../src/world/unifiedHomeGrass.ts';
+import { applyWarmCourtyardGrass } from '../src/world/grassPalette.ts';
+import { applyRiversidePaint } from '../src/world/riversidePaint.ts';
 
 function shaderFor(material){
   const shader={
     vertexShader:'void main(){\n#include <begin_vertex>\n}',
-    fragmentShader:'void main(){\n#include <clipping_planes_fragment>\n#include <map_fragment>\n}',
+    fragmentShader:'void main(){\n#include <clipping_planes_fragment>\n#include <map_fragment>\n#include <color_fragment>\n}',
     uniforms:{}
   };
   material.onBeforeCompile(shader,{});
@@ -156,4 +159,60 @@ test('courtyard boundary sampling aligns in world metres, and protected gate pat
   assert.deepEqual(uv(-29,.4),[.5,.5]);
   assert.ok(Math.abs(uv(HOME.gate.x,HOME.gate.z)[0]-.890625)<1e-8);
   assert.ok(uv(-16.5,HOME.gate.z)[1]>.20);
+});
+
+
+test('new hand-painted WebP texture is committed as ONE actual grass source',()=>{
+  const bytes=readFileSync(new URL('../public/textures/terrain/home_unified_meadow.webp',import.meta.url));
+  assert.equal(bytes.toString('ascii',0,4),'RIFF');
+  assert.equal(bytes.toString('ascii',8,12),'WEBP');
+  assert.ok(bytes.length>4000 && bytes.length<24000,'lightweight game-ready image');
+  assert.equal(HOME_UNIFIED_GRASS.url,'./textures/terrain/home_unified_meadow.webp');
+  assert.equal(HOME_UNIFIED_GRASS.uvTileMetres,8);
+  assert.equal(HOME_UNIFIED_GRASS.originalCourtyardSoilProtected,true);
+});
+
+test('the SAME painted grass texture and world-UV shader powers inside and outside',()=>{
+  const sharedTexture=new THREE.DataTexture(new Uint8Array([160,179,97,255]),1,1);
+  sharedTexture.colorSpace=THREE.SRGBColorSpace;
+  const outer=createPaintedTerrainPlane('grass',88,94,-35,-1,0).material;
+  applyMeadowAntiTileShader(outer,true);
+  applyRiversidePaint(outer,'meadow');
+  applyUnifiedExteriorGrass(outer,sharedTexture);
+  assert.equal(outer.userData.unifiedHomeGrass,true);
+  assert.equal(outer.userData.unifiedHomeGrassSurface,'exterior');
+  const outerShader=shaderFor(outer);
+
+  const inner=new THREE.MeshBasicMaterial({color:'#fff'});
+  applyWarmCourtyardGrass(inner);
+  applyRiversidePaint(inner,'meadow');
+  applyUnifiedCourtyardGrass(inner,sharedTexture);
+  assert.equal(inner.userData.unifiedHomeGrassSurface,'courtyard');
+  const innerShader=shaderFor(inner);
+
+  for(const shader of [outerShader,innerShader]){
+    assert.equal(shader.uniforms.uUnifiedHomeGrass.value,sharedTexture,
+      'both sides sample one identical Three.js texture instance');
+    assert.match(shader.vertexShader,/vUnifiedGrassWorldXZ=\(modelMatrix\*vec4\(transformed,1\.0\)\)\.xz/);
+    assert.match(shader.fragmentShader,/homeGrassUV=homeGrassWorld\*\.125\+homeGrassWobble/);
+    assert.match(shader.fragmentShader,/homeGrassPaint=lembahWarmGrass\(mix\(homeGrassFine,homeGrassBroad,\.19\)\)/);
+    assert.equal((shader.fragmentShader.match(/uniform sampler2D uUnifiedHomeGrass;/g)||[]).length,1);
+    assert.equal((shader.fragmentShader.match(/vec3 lembahWarmGrass\(/g)||[]).length,1);
+  }
+  const commonLast='vec3 homeGrassPaint=lembahWarmGrass(mix(homeGrassFine,homeGrassBroad,.19));';
+  const common=(shader)=>shader.fragmentShader.slice(
+    shader.fragmentShader.indexOf('vec2 homeGrassWorld='),
+    shader.fragmentShader.indexOf(commonLast)+commonLast.length
+  );
+  assert.equal(common(outerShader),common(innerShader),'no fence seam: identical world UV and samples');
+  assert.match(innerShader.fragmentShader,/homeGrassMask=/);
+  assert.match(innerShader.fragmentShader,/diffuseColor\.rgb=mix\(diffuseColor\.rgb,homeGrassPaint,homeGrassMask\)/,
+    'original brown soil and garden detail remain visible');
+  assert.doesNotMatch(outerShader.fragmentShader,/uHomeCourtyardAlbedo/,
+    '8m material transition has been replaced by a single grass source');
+  const shaderKey=outer.customProgramCacheKey();
+  applyUnifiedExteriorGrass(outer,sharedTexture);
+  assert.equal(outer.customProgramCacheKey(),shaderKey);
+  assert.ok(outerShader.fragmentShader.includes('lawn=lembahWarmGrass(lawn)'),
+    'wet-bank and worn path shaders remain installed after common grass');
 });
