@@ -696,7 +696,7 @@ export class Game {
     // playable line. Eight metres beyond the yard prevents a bald exterior
     // strip; the creek channel, gate path and crops remain grass-free.
     this.scene.add(createInstancedGrass(73137, isolated
-      ? (x,z) => inHomeArea(x,z,HOME_AREA.grassPadding) : undefined,
+      ? (x,z) => inHomeArea(x,z,HOME_AREA.scenicGrassPadding) : undefined,
       isolated ? homeLandscapeHeight : undefined));
     if (!isolated) {
       const plaza = new THREE.Mesh(new THREE.BoxGeometry(24,0.18,18), this.mat('#c8b991'));

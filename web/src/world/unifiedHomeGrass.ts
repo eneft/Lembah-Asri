@@ -13,7 +13,7 @@ import { ensureWarmGrassGLSL } from './grassPalette.ts';
 export const HOME_UNIFIED_GRASS = Object.freeze({
   url: './textures/terrain/home_unified_meadow.webp',
   uvTileMetres: 8,
-  revision: 'one-painterly-grass-world-uv-v1',
+  revision: 'one-painterly-grass-world-uv-v2-soft-hills',
   originalCourtyardSoilProtected: true,
   exteriorSculptedGeometryProtected: true,
 });
@@ -52,6 +52,13 @@ const SAMPLE_GRASS = [
   'vec3 homeGrassFine=texture2D(uUnifiedHomeGrass,homeGrassUV).rgb;',
   'vec3 homeGrassBroad=texture2D(uUnifiedHomeGrass,homeGrassUVWide).rgb;',
   'vec3 homeGrassPaint=lembahWarmGrass(mix(homeGrassFine,homeGrassBroad,.19));',
+  // The original 8m shared grass UV remains identical on BOTH sides of the
+  // fence. Only the far RAISED hill gets a gentle tonal glaze so repeated
+  // diagonal brush grain cannot read as yellow ribbons on steep slopes.
+  'float homeHillBlend=smoothstep(.35,2.9,vUnifiedGrassWorldY);',
+  'float homeHillValue=dot(homeGrassPaint,vec3(.26,.65,.09));',
+  'vec3 homeHillOlive=homeHillValue*vec3(.88,1.04,.68);',
+  'homeGrassPaint=mix(homeGrassPaint,homeHillOlive,homeHillBlend*.43);',
 ].join('\n');
 
 function attachSharedGrassShader(material: THREE.MeshBasicMaterial, texture: THREE.Texture,
@@ -65,13 +72,16 @@ function attachSharedGrassShader(material: THREE.MeshBasicMaterial, texture: THR
       throw new Error('Unified grass target missing in '+surface+' shader');
     }
     shader.uniforms.uUnifiedHomeGrass=shared;
-    shader.vertexShader='varying vec2 vUnifiedGrassWorldXZ;\n'+
-      shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n'+
-        'vUnifiedGrassWorldXZ=(modelMatrix*vec4(transformed,1.0)).xz;');
+    shader.vertexShader='varying vec2 vUnifiedGrassWorldXZ;\n'
+      + 'varying float vUnifiedGrassWorldY;\n'
+      + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n'
+        + 'vUnifiedGrassWorldXZ=(modelMatrix*vec4(transformed,1.0)).xz;\n'
+        + 'vUnifiedGrassWorldY=(modelMatrix*vec4(transformed,1.0)).y;');
     shader.fragmentShader=ensureWarmGrassGLSL(
       'uniform sampler2D uUnifiedHomeGrass;\n'+
-      'varying vec2 vUnifiedGrassWorldXZ;\n'+
+      'varying vec2 vUnifiedGrassWorldXZ;\n'
+      + 'varying float vUnifiedGrassWorldY;\n'+
       shader.fragmentShader.replace(target,SAMPLE_GRASS+'\n'+replacement)
     );
   };
@@ -80,6 +90,7 @@ function attachSharedGrassShader(material: THREE.MeshBasicMaterial, texture: THR
   material.userData.unifiedHomeGrass=true;
   material.userData.unifiedHomeGrassSource=HOME_UNIFIED_GRASS.url;
   material.userData.unifiedHomeGrassWorldUV=HOME_UNIFIED_GRASS.uvTileMetres;
+  material.userData.homeHillOliveGlaze='height-only-no-uv-remap';
   material.userData.unifiedHomeGrassSurface=surface;
   material.needsUpdate=true;
 }

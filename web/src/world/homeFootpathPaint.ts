@@ -9,9 +9,15 @@ import { HOME_FOOTPATH_UV } from './homePathUV.ts';
 export const HOME_FOOTPATH_PAINT = Object.freeze({
   url: './textures/terrain/home_dirt_path_painterly.webp',
   tileMetres: 8,
-  revision: 'warm-footpath-painterly-v1',
-  soilIntensity: 0.43,
-  pathIntensity: 0.88,
+  revision: 'worn-dirt-olive-transition-v2',
+  // The former near-full-strength orange albedo read like a solid road slab.
+  // Keep the original authored WebP but blend it into muted village earth.
+  soilIntensity: 0.33,
+  pathIntensity: 0.73,
+  pathOpacity: 0.78,
+  connectorOpacity: 0.76,
+  dustyDesaturation: 0.25,
+  dustyWarmTint: [0.86, 0.91, 0.88],
   connectorName: 'Worn earth connection from yard to outside gate',
 });
 
@@ -49,7 +55,8 @@ export function loadHomeFootpathPaint(): Promise<THREE.Texture | undefined> {
 export function applyFootpathPaint(
   material: THREE.MeshBasicMaterial,
   texture: THREE.Texture,
-  soil = false
+  soil = false,
+  narrowAxis: 'x' | 'y' = 'y'
 ): void {
   if (material.userData.homeFootpathPaint === HOME_FOOTPATH_PAINT.revision) return;
   if (material.userData.terrainSurface !== (soil ? 'soil' : 'path')) {
@@ -68,22 +75,35 @@ export function applyFootpathPaint(
     }
     shader.uniforms.uHomeFootpathPaint=shared;
     shader.vertexShader='attribute vec2 pathUV;\nvarying vec2 vHomeFootpathUV;\n'
-      + shader.vertexShader.replace(begin,begin+'\nvHomeFootpathUV=pathUV;');
+      + 'varying vec2 vHomeFootpathLocalUV;\n'
+      + shader.vertexShader.replace(begin,begin+
+        '\nvHomeFootpathUV=pathUV;\nvHomeFootpathLocalUV=uv;');
     shader.fragmentShader='uniform sampler2D uHomeFootpathPaint;\n'
-      + 'varying vec2 vHomeFootpathUV;\n'
+      + 'varying vec2 vHomeFootpathUV;\nvarying vec2 vHomeFootpathLocalUV;\n'
       + shader.fragmentShader.replace(map,[
         map,
         'vec3 homeDirtPigment=texture2D(uHomeFootpathPaint,vHomeFootpathUV).rgb;',
-        // Keep the original earth pigment's baked shadow variation. Preserve
-        // the actual RGBA feather mask, blended by the standard alphaMap.
-        'diffuseColor.rgb=mix(diffuseColor.rgb,homeDirtPigment,'+strength.toFixed(2)+');'
+        // Linear-space, painterly dust: remove saturated orange, retaining
+        // the actual brush strokes, pebbles and dark-value variation.
+        'float homeDirtValue=dot(homeDirtPigment,vec3(.30,.59,.11));',
+        'homeDirtPigment=mix(homeDirtPigment,vec3(homeDirtValue),.25);',
+        'homeDirtPigment*=vec3(.86,.91,.88);',
+        'diffuseColor.rgb=mix(diffuseColor.rgb,homeDirtPigment,'+strength.toFixed(2)+');',
+        // Thin the *visible* tread toward both margins. Grass below shows
+        // through; UV0/alphaMap still owns the hand-painted irregular edge.
+        // Use the short dimension of each strip, without moving its mesh.
+        ...(soil ? [] : [
+          'float homeTreadEdge=abs(vHomeFootpathLocalUV.'+narrowAxis+'-.5)*2.;',
+          'diffuseColor.a*=1.-.32*smoothstep(.48,.96,homeTreadEdge);'
+        ])
       ].join('\n'));
   };
   material.customProgramCacheKey=()=>
-    previousKey()+'|'+HOME_FOOTPATH_PAINT.revision+'|'+(soil?'soil':'path');
+    previousKey()+'|'+HOME_FOOTPATH_PAINT.revision+'|'+(soil?'soil':('path-'+narrowAxis));
   material.userData.homeFootpathPaint=HOME_FOOTPATH_PAINT.revision;
   material.userData.homeFootpathWorldUV=HOME_FOOTPATH_UV.tileMetres;
   material.userData.homeFootpathPaintTexture=HOME_FOOTPATH_PAINT.url;
+  material.userData.homeFootpathTreadAxis = soil ? 'none' : narrowAxis;
   material.userData.homeFootpathAlphaFeatherPreserved=true;
   material.needsUpdate=true;
 }
@@ -99,18 +119,22 @@ export function paintHomeWalkingEarth(
     if (!(part.material instanceof THREE.MeshBasicMaterial)) return;
     if (!part.geometry.getAttribute('pathUV') || !part.material.alphaMap) return;
     const isSoil = part.material.userData.terrainSurface === 'soil';
-    applyFootpathPaint(part.material,texture,isSoil);
+    applyFootpathPaint(part.material,texture,isSoil,
+      part.name === 'House entrance footpath' ? 'x' : 'y');
     // The approved courtyard illustration remains the base layer. Give the
     // actual walked strip a low-opacity overlay instead of repainting the
     // entire garden with an orange rectangle.
     if (part.name === 'House entrance footpath') {
-      part.material.opacity = 0.72;
+      part.material.opacity = 0.68;
       part.visible = true;
     } else if (part.name === 'Worn central courtyard') {
-      part.material.opacity = 0.20;
+      part.material.opacity = 0.16;
       part.visible = true;
     } else if (part.name === HOME_FOOTPATH_PAINT.connectorName) {
-      part.material.opacity = 0.9;
+      part.material.opacity = HOME_FOOTPATH_PAINT.connectorOpacity;
+      part.visible = true;
+    } else if (part.name === 'Path from the house gate to the village') {
+      part.material.opacity = HOME_FOOTPATH_PAINT.pathOpacity;
       part.visible = true;
     }
     painted++;

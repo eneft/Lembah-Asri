@@ -110,10 +110,20 @@ export function scatterLowPolyGrass(seed = 73137): GrassPoint[] {
       const nearHome = cx > -44 && cx < -15 && cz > -16 && cz < 17;
       const patchNoise = Math.sin(cx * 0.23 + cz * 0.08) *
         Math.cos(cz * 0.27 - cx * 0.12);
-      const density = nearHome ? 0.34 : 0.43;
-      if (random() > density + patchNoise * 0.18) continue;
-      // Local clusters rather than isolated vertical triangles.
-      const tuftCount = 2 + Math.floor(random() * 3);
+      // Clumps gather on both sides of the fence; the existing protection
+      // masks still exclude the central courtyard, route, crops and creek.
+      const atFenceVerge = nearHome && (
+        Math.abs(cx + 16.8) < 5.0 ||
+        Math.abs(cx + 43.8) < 4.3 ||
+        Math.abs(cz - 15) < 4.5 ||
+        Math.abs(cz + 15) < 4.3
+      );
+      const density = atFenceVerge ? 0.58 : nearHome ? 0.34 : 0.43;
+      if (random() > density + patchNoise * 0.13) continue;
+      // Soft clustered instanced blades, not a wall of tall paper triangles.
+      const tuftCount = atFenceVerge
+        ? 3 + Math.floor(random() * 3)
+        : 2 + Math.floor(random() * 3);
       for (let k = 0; k < tuftCount; k++) {
         const jx = cx + (random() - 0.5) * 0.74;
         const jz = cz + (random() - 0.5) * 0.74;
@@ -145,7 +155,7 @@ export function createInstancedGrass(
     const selected = points.filter(point => point.kind === kind);
     if (!selected.length) continue;
     const material = new THREE.MeshBasicMaterial({
-      color: kind === 0 ? '#96aa58' : '#b8a46b',
+      color: kind === 0 ? '#8fa65f' : '#aaa269',
       vertexColors: true,
       side: THREE.DoubleSide,
       toneMapped: false
@@ -168,6 +178,7 @@ export function createInstancedGrass(
     mesh.receiveShadow = false;
     mesh.frustumCulled = false; // avoid entire-wide-area bounding-volume pop
     mesh.userData.terrainHeightAligned = true;
+    mesh.userData.homeFenceVerge='continuous-natural-clumps-v2';
     group.add(mesh);
   }
   return group;

@@ -7,6 +7,9 @@ export const HOME_AREA = Object.freeze({
   minX: -58, maxX: -12, minZ: -26, maxZ: 24,
   terrainX: -34, terrainZ: 0, terrainSize: 100,
   grassPadding: 8,
+  // Purely decorative and non-colliding: extend tufts into the local hills
+  // beyond the playable yard to avoid empty, repeatedly tiled yellow slopes.
+  scenicGrassPadding: 13,
   playerRadius: .28,
 });
 export type SceneArea = 'home' | 'legacy';

@@ -87,10 +87,13 @@ try {
     const paths=[road,joint,apron,worn];
     return canvas?.dataset.homeFootpathPaint==='ready' &&
       canvas?.dataset.homeFootpathCount==='4' &&
-      paths.every(mesh=>mesh?.material?.userData?.homeFootpathPaint==='warm-footpath-painterly-v1' &&
+      paths.every(mesh=>mesh?.material?.userData?.homeFootpathPaint==='worn-dirt-olive-transition-v2' &&
         mesh.geometry?.getAttribute('pathUV')?.count===4 &&
         mesh.material?.alphaMap) &&
-      joint?.visible===true && apron?.visible===true && worn?.visible===true;
+      joint?.visible===true && apron?.visible===true && worn?.visible===true &&
+      road.material.opacity===.78 &&
+      road.material.userData.homeFootpathTreadAxis==='y' &&
+      apron.material.userData.homeFootpathTreadAxis==='x';
   },null,{timeout:120_000});
   assert.ok(art.has(prefix+'textures/terrain/home_dirt_path_painterly.webp'),
     'real seamless footpath WebP must load from the production Pages path');

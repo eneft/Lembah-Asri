@@ -70,8 +70,14 @@ test('real terrain shader samples the distinct 8m pathUV, keeping legacy 20m UV1
   }
   // Both sides of bamboo gate reference the *same* texture/uniform image.
   assert.ok(shaders.every(s=>s.uniforms.uHomeFootpathPaint.value===image));
-  assert.match(shaders[1].fragmentShader,/homeDirtPigment,0\.43/);
-  assert.match(shaders[2].fragmentShader,/homeDirtPigment,0\.88/);
+  assert.match(shaders[1].fragmentShader,/homeDirtPigment,0\.33/);
+  assert.match(shaders[2].fragmentShader,/homeDirtPigment,0\.73/);
+  assert.match(shaders[2].fragmentShader,/homeDirtValue/);
+  assert.match(shaders[2].fragmentShader,/vec3\(\.86,\.91,\.88\)/,
+    'warm orange must be muted to earthy olive-brown');
+  assert.match(shaders[2].fragmentShader,/homeTreadEdge/);
+  assert.equal(HOME_FOOTPATH_PAINT.pathOpacity,.78);
+  assert.equal(HOME_FOOTPATH_PAINT.revision,'worn-dirt-olive-transition-v2');
 });
 
 test('successful load reveals only walked earth and soft connector, never paints garden or bridge',()=>{
@@ -84,17 +90,21 @@ test('successful load reveals only walked earth and soft connector, never paints
   assert.equal(connector.visible,false,'connector is hidden until the WebP loads');
   assert.equal(paintHomeWalkingEarth(stage.root,image),4);
   assert.equal(connector.visible,true);
-  assert.equal(connector.material.opacity,.9);
+  assert.equal(connector.material.opacity,.76);
   assert.equal(connector.renderOrder,4);
   const worn=stage.root.getObjectByName('Worn central courtyard');
   const entrance=stage.root.getObjectByName('House entrance footpath');
-  assert.equal(worn.material.opacity,.20,'very light worn-earth overlay over approved courtyard');
-  assert.equal(entrance.material.opacity,.72,'path readable but feathered');
+  assert.equal(worn.material.opacity,.16,'light worn earth overlay over approved courtyard');
+  assert.equal(entrance.material.opacity,.68,'path readable but feathered');
   assert.equal(clearing.material.userData.homeFootpathPaint,undefined);
   assert.equal(clearing.geometry.getAttribute('pathUV'),undefined);
   assert.equal(stage.garden.crops,crops,'crop geometry unchanged');
   assert.deepEqual(stage.solids.map(s=>JSON.stringify(s)),before,'no new Rapier collision solids');
   assert.ok(stage.root.getObjectByName('West wooden bridge walkway'));
+  const road=stage.root.getObjectByName('Path from the house gate to the village');
+  assert.equal(road.material.opacity,.78,'far path is a worn tread, not a solid orange slab');
+  assert.equal(road.material.userData.homeFootpathTreadAxis,'y');
+  assert.equal(entrance.material.userData.homeFootpathTreadAxis,'x');
   assert.equal(paintHomeWalkingEarth(stage.root,image),4,'reloading is safe and deterministic');
 });
 
