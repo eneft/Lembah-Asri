@@ -84,3 +84,80 @@ export function applyMeadowAntiTileShader(
   material.needsUpdate=true;
   return material;
 }
+
+
+/**
+ * The childhood-home courtyard is hand-painted once across 32 x 29 metres.
+ * Reuse THAT exact accepted pigment at the outer grass boundary, rather than
+ * switching abruptly to a separately colored 3.5-m village tile at the fence.
+ * The transparent courtyard itself, its crop soil and its UVs remain intact.
+ */
+export const HOME_GRASS_CONTINUITY = Object.freeze({
+  centerX: -29, centerZ: 0.4, width: 32, depth: 29,
+  featherMetres: 8,
+  revision: 'same-courtyard-albedo-exterior-v1'
+});
+
+/**
+ * Applies only to the HOME scene's large world grass mesh. The main grass
+ * sample remains the existing low-cost, anti-tiled painterly meadow. Near
+ * the 32x29m clearing (including its 2-3m transparent perimeter), share the
+ * exact same approved courtyard brush pigment, projected with WORLD X/Z UVs.
+ * Gradually release to the regular meadow over eight exterior metres.
+ *
+ * Protect the authored bare-earth path, garden and worn soil: only genuinely
+ * green pixels from the courtyard are inherited. This adds no geometry or
+ * duplicate texture fetch, and it keeps the accepted old textures untouched.
+ */
+export function applyHomeCourtyardContinuity(
+  material: THREE.MeshBasicMaterial,
+  courtyardAlbedo: THREE.Texture
+): THREE.MeshBasicMaterial {
+  if (material.userData.homeGrassContinuity === HOME_GRASS_CONTINUITY.revision) return material;
+  if (!material.userData.meadowAntiTile || material.userData.homeCourtyardUVMetres === undefined) {
+    throw new Error('Home grass continuity requires the isolated home meadow material');
+  }
+  const previous = material.onBeforeCompile;
+  const previousKey = material.customProgramCacheKey.bind(material);
+  const uniform = { value: courtyardAlbedo };
+  const rect = { value: new THREE.Vector4(
+    HOME_GRASS_CONTINUITY.centerX, HOME_GRASS_CONTINUITY.centerZ,
+    HOME_GRASS_CONTINUITY.width, HOME_GRASS_CONTINUITY.depth
+  ) };
+  const target = 'diffuseColor.rgb*=clamp(paintedMeadow*vec3(1.10,1.0,.84),0.,1.);';
+  const injection = [
+    'vec3 unifiedMeadow=clamp(paintedMeadow*vec3(1.10,1.0,.84),0.,1.);',
+    'vec2 homeWorldDelta=max(abs(pMeadow-uHomeCourtyardRect.xy)-uHomeCourtyardRect.zw*.5,vec2(0.));',
+    'float homeOutsideMetres=length(homeWorldDelta);',
+    'float homeContinuity=1.-smoothstep(0.,8.,homeOutsideMetres);',
+    'if(homeContinuity>.001){',
+    ' vec2 homeUV=vec2(.5+(pMeadow.x-uHomeCourtyardRect.x)/uHomeCourtyardRect.z,',
+    ' .5-(pMeadow.y-uHomeCourtyardRect.y)/uHomeCourtyardRect.w);',
+    // Clamp just inside the border, preventing texture-edge smear while
+    // keeping the original real-world painting aligned on both sides.
+    ' vec3 homePigment=texture2D(uHomeCourtyardAlbedo,clamp(homeUV,vec2(.025),vec2(.975))).rgb;',
+    ' float grassOnly=smoothstep(-.055,.085,homePigment.g-homePigment.r)',
+    ' *smoothstep(.025,.15,homePigment.g-homePigment.b);',
+    ' vec3 homeGreen=lembahWarmGrass(homePigment);',
+    ' unifiedMeadow=mix(unifiedMeadow,homeGreen,homeContinuity*grassOnly*.92);',
+    '}',
+    'diffuseColor.rgb*=unifiedMeadow;'
+  ].join('\n');
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    if (!shader.fragmentShader.includes(target)) {
+      throw new Error('Home meadow continuity cannot find anti-tile pigment hook');
+    }
+    shader.uniforms.uHomeCourtyardAlbedo = uniform;
+    shader.uniforms.uHomeCourtyardRect = rect;
+    shader.fragmentShader = 'uniform sampler2D uHomeCourtyardAlbedo;\n'
+      + 'uniform vec4 uHomeCourtyardRect;\n'
+      + shader.fragmentShader.replace(target, injection);
+  };
+  material.customProgramCacheKey = () => previousKey() + '|' + HOME_GRASS_CONTINUITY.revision;
+  material.userData.homeGrassContinuity = HOME_GRASS_CONTINUITY.revision;
+  material.userData.homeGrassTextureShared = true;
+  material.userData.homeGrassFeatherMetres = HOME_GRASS_CONTINUITY.featherMetres;
+  material.needsUpdate = true;
+  return material;
+}
