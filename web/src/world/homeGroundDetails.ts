@@ -56,7 +56,12 @@ export function scatterHomeGrass(seed = 20261121): GrassDetail[] {
     for (let x = -42.85; x <= -17.7; x += 1.22) {
       const cx = x + (random() - 0.5) * 0.76;
       const cz = z + (random() - 0.5) * 0.76;
-      const density = 0.08 + 0.64 * edgeWeight(cx, cz);
+      // In the approved concept, low herbs grow naturally behind the
+      // mature shade tree's exposed roots. Keep the actual tree/fence meshes
+      // unchanged and respect all existing walkway/crop clearance masks.
+      const beneathShadeTree = Math.hypot(cx + 19.5, cz - 10.8) < 4.0;
+      const density = Math.min(.89,
+        0.08 + 0.64 * edgeWeight(cx, cz) + (beneathShadeTree ? .19 : 0));
       if (random() > density) continue;
       const count = 2 + Math.floor(random() * 3);
       for (let k = 0; k < count; k++) {
