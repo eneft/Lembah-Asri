@@ -105,6 +105,8 @@ jobs:
         run: node --experimental-strip-types --test tests/home-path-uv.test.mjs
       - name: Verify game-ready dirt WebP, actual shared UV shader, and transparent footpath connector
         run: node --experimental-strip-types --test tests/home-footpath-paint.test.mjs
+      - name: Verify approved softened road, olive hills, and natural fence vegetation
+        run: node --experimental-strip-types --test tests/home-terrain-art-continuity.test.mjs
       - name: Verify terrain UV1 warping and low-poly instanced grass
         run: npm run test:terrain-v2
       - name: Verify screenshot-based dirt albedo and natural grass correction
