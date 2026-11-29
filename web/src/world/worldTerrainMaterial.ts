@@ -1,13 +1,19 @@
 import * as THREE from 'three';
 import { WORLD_TERRAIN, makeWorldTerrainMask } from './worldTerrainMasks.ts';
+import { WARM_GRASS_GLSL } from './grassPalette.ts';
+import { HOME_FOOTPATH_PAINT } from './homeFootpathPaint.ts';
+import { HOME_UNIFIED_GRASS } from './unifiedHomeGrass.ts';
 
 export type WorldTerrainAlbedos={grass:THREE.Texture;dirt:THREE.Texture};
 export type WorldTerrainPaint={mask:THREE.DataTexture;grass:THREE.Texture;dirt:THREE.Texture};
 type PaintSurface='ground'|'garden'|'shoulder'|'bank';
 
 export const WORLD_ALBEDO_FILES = {
-  grass: './textures/terrain/village_verge_grass.jpg',
-  dirt: './textures/terrain/village_trodden_earth.jpg'
+  // This green brush pigment is already used by the accepted home courtyard's
+  // riverside art pass; it matches the front-yard brush shapes rather than
+  // copying the yellow distant hillside from the same reference screenshot.
+  grass: './textures/terrain/creek_meadow.webp',
+  dirt: HOME_FOOTPATH_PAINT.url
 } as const;
 
 let worldAlbedos: Promise<WorldTerrainAlbedos | undefined> | undefined;
@@ -29,27 +35,37 @@ export function loadWorldTerrainAlbedos() {
 
 // Both the atlas baker and the live material sample the same painted marks in metres.
 // Broad, irregular swaths change the scale and direction without cutting the UV at the gate.
-export const WORLD_PIGMENT_GLSL = `
+export const HOME_REFERENCE_TERRAIN = Object.freeze({
+  revision: 'home-front-painterly-live-v1',
+  grassTileMetres: HOME_UNIFIED_GRASS.uvTileMetres,
+  dirtTileMetres: HOME_FOOTPATH_PAINT.tileMetres,
+  grassReference: './textures/terrain/creek_meadow.webp',
+  dirtReference: HOME_FOOTPATH_PAINT.url,
+  broadGrassBlend: .19
+});
+
+export const WORLD_PIGMENT_GLSL = WARM_GRASS_GLSL.replace('lembahWarmGrass', 'worldReferenceWarmGrass') + `
 vec3 worldTerrainPigment(vec2 xz, vec4 weights) {
-  vec2 warp = .08 * vec2(sin(xz.y * .43 + xz.x * .16), cos(xz.x * .39 - xz.y * .17));
-  float swath = .5 + .25 * sin(xz.x * .27 + xz.y * .44) + .25 * cos(xz.y * .38 - xz.x * .16);
-  mat2 turn = mat2(.60, -.80, .80, .60);
-  vec3 meadowA = texture2D(uWorldGrass, xz * .32 + warp).rgb;
-  vec3 meadowB = texture2D(uWorldGrass, turn * xz * .25 - warp + vec2(.37, .61)).rgb;
-  vec3 grass = mix(meadowA, meadowB, smoothstep(.28, .72, swath));
-  grass = grass * vec3(.98, 1.04, 1.02) + vec3(.008, .008, .014);
-  vec3 earthA = texture2D(uWorldDirt, xz * .36 - warp).rgb;
-  vec3 earthB = texture2D(uWorldDirt, turn * xz * .28 + vec2(.51, .23)).rgb;
-  vec3 earth = mix(earthA, earthB, smoothstep(.40, .67, swath));
-  float clayValue = dot(earth, vec3(.27, .62, .11));
-  earth = mix(earth, vec3(clayValue), .10) * vec3(.99, .99, .98);
-  vec3 dry = grass * vec3(1.18, 1.04, .81);
-  vec3 roots = earth * vec3(.75, .81, .73);
-  vec3 verge = (grass * weights.r + dry * weights.b + roots * weights.a) / max(1.0 - weights.g, .0001);
-  // Individual painted blades and fragments of exposed clay break up the trail margin.
-  float marks = dot(earthA - earthB - 1.9 * (meadowA - meadowB), vec3(.27, .62, .11));
-  float tread = weights.g + 4.0 * weights.g * (1.0 - weights.g) * clamp(marks, -.25, .25);
-  return mix(verge, earth, clamp(tread, 0.0, 1.0));
+  // Preserve the accepted home scene's gentle 8m world UV, not the former
+  // 3m rotated swatches. Fine and broad strokes remain in the same frame.
+  vec2 warp = .042 * vec2(sin(xz.y*.092+xz.x*.034), sin(xz.x*.078-xz.y*.041));
+  vec2 grassUV = xz * .125 + warp;
+  vec2 wideUV = mat2(.73,-.31,.31,.73)*grassUV + vec2(.19,.43);
+  vec3 meadowA = texture2D(uWorldGrass,grassUV).rgb;
+  vec3 meadowB = texture2D(uWorldGrass,wideUV).rgb;
+  vec3 grass = worldReferenceWarmGrass(mix(meadowA,meadowB,.19));
+  // The approved footpath's subdued warm earth: no yellow ochre ribbons.
+  vec3 earthA = texture2D(uWorldDirt,xz*.125+warp).rgb;
+  float earthValue = dot(earthA,vec3(.30,.59,.11));
+  vec3 earth = mix(earthA,vec3(earthValue),.25)*vec3(.86,.91,.88);
+  vec3 dry = grass * vec3(1.035,1.005,.96);
+  vec3 roots = earth * vec3(.82,.84,.78);
+  vec3 verge = (grass*weights.r+dry*weights.b+roots*weights.a)/max(1.0-weights.g,.0001);
+  // Protect the compacted road centre. Painterly breakup is restricted to
+  // transitional weights; no new road or terrain geometry is introduced.
+  float marks = dot(meadowA-meadowB,vec3(.26,.65,.09));
+  float tread = weights.g + 4.0*weights.g*(1.0-weights.g)*clamp(marks,-.11,.11);
+  return mix(verge,earth,clamp(tread,0.0,1.0));
 }`;
 
 /** The entire scene shares these THREE texture instances, not one per mesh. */
@@ -60,14 +76,14 @@ export function createWorldTerrainPaint(albedo:WorldTerrainAlbedos,size:number=W
   mask.minFilter=mask.magFilter=THREE.LinearFilter;
   mask.wrapS=mask.wrapT=THREE.ClampToEdgeWrapping;
   mask.generateMipmaps=false;mask.needsUpdate=true;
-  const tile=(source:THREE.Texture)=>{
+  const tile=(source:THREE.Texture,wrap:THREE.Wrapping)=>{
     const t=source.clone();
-    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.wrapS=t.wrapT=wrap;
     t.colorSpace=THREE.SRGBColorSpace;
     t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
-    t.generateMipmaps=true;t.needsUpdate=true;return t;
+    t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;return t;
   };
-  return {mask,grass:tile(albedo.grass),dirt:tile(albedo.dirt)};
+  return {mask,grass:tile(albedo.grass,THREE.MirroredRepeatWrapping),dirt:tile(albedo.dirt,THREE.RepeatWrapping)};
 }
 export function disposeWorldTerrainPaint(paint:WorldTerrainPaint){
   paint.mask.dispose();paint.grass.dispose();paint.dirt.dispose();
@@ -78,7 +94,7 @@ export function disposeWorldTerrainPaint(paint:WorldTerrainPaint){
  */
 export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:WorldTerrainPaint,
   surface:PaintSurface='ground'):THREE.MeshBasicMaterial{
-  if(material.userData.worldTerrainUV==='single-global-atlas')return material;
+  if(material.userData.worldReferenceLivePaint===HOME_REFERENCE_TERRAIN.revision)return material;
   const previous=material.onBeforeCompile;
   const priorKey=material.customProgramCacheKey();
   material.onBeforeCompile=(shader,renderer)=>{
@@ -119,7 +135,8 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
         '#include <alphamap_fragment>\nif(vPlotPaint.z<=.00001)discard;');
     }
   };
-  material.customProgramCacheKey=()=>priorKey+'|'+WORLD_TERRAIN.revision+'|'+surface;
+  material.customProgramCacheKey=()=>priorKey+'|'+WORLD_TERRAIN.revision+'|'+HOME_REFERENCE_TERRAIN.revision+'|'+surface;
+  material.userData.worldReferenceLivePaint=HOME_REFERENCE_TERRAIN.revision;
   material.userData.worldTerrainUV='single-global-atlas';
   material.userData.worldTerrainRevision=WORLD_TERRAIN.revision;
   material.userData.worldTerrainSurface=surface;

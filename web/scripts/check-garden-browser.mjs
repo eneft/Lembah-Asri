@@ -73,12 +73,13 @@ try {
       const surfaces=[ground,garden,get('West bank sculpted meadow terrain'),
         get('East bank sculpted meadow terrain'),get('Soft west creek bank'),get('Soft east creek bank')];
       return canvas?.dataset.worldTerrain==='unified-ready' &&
-        surfaces.every(m=>m?.visible&&m.material?.userData?.worldTerrainUV==='single-global-atlas') &&
+        surfaces.every(m=>m?.visible&&m.material?.userData?.worldTerrainUV==='single-global-atlas' &&
+          m.material.userData.worldReferenceLivePaint==='home-front-painterly-live-v1') &&
         ground.geometry.getAttribute('uv').count===89*95 &&
         ground.material.map?.isDataTexture===true &&
         [2048,4096].includes(ground.material.map.image.width) &&
         ground.material.map.image.width===ground.material.map.image.height &&
-        ground.material.userData.worldAtlasRevision==='world-albedo-v2-painted-verges' &&
+        ground.material.userData.worldAtlasRevision==='world-albedo-v3-home-front-reference' &&
         ground.userData.worldGroundCover?.courtyard?.count>0 &&
         ground.userData.worldGroundCover?.exterior?.count>0 &&
         garden.material.map?.source===ground.material.map.source &&
@@ -87,8 +88,8 @@ try {
         retired.every(name=>get(name)?.visible===false) &&
         !!get('Shallow stream west of childhood home');
     },null,{timeout:150_000});
-    assert.ok(art.has(prefix+'textures/terrain/village_verge_grass.jpg'));
-    assert.ok(art.has(prefix+'textures/terrain/village_trodden_earth.jpg'));
+    assert.ok(art.has(prefix+'textures/terrain/creek_meadow.webp'));
+    assert.ok(art.has(prefix+'textures/terrain/home_dirt_path_painterly.webp'));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.deepEqual(failures,[],'unified scene must compile and render without WebGL shader errors');
   };

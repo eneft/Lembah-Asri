@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createUnifiedWorldTerrain } from './worldTerrain.ts';
 import { bakeWorldAlbedo,worldAtlasSize,stampWorldAtlasUV,worldAtlasMap,markWorldAtlas } from './worldTerrainAtlas.ts';
-import { loadWorldTerrainAlbedos } from './worldTerrainMaterial.ts';
+import { loadWorldTerrainAlbedos,createWorldTerrainPaint,bindWorldTerrainPaint,disposeWorldTerrainPaint } from './worldTerrainMaterial.ts';
 import { carveVisualCreek } from './homeCreek.ts';
 import { conformWorldGrass } from './worldTerrainCover.ts';
 import type { HomeStage } from './homeStage.ts';
@@ -42,21 +42,20 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
 
   const size=worldAtlasSize(renderer.capabilities.maxTextureSize,lowMemory);
   const atlas=bakeWorldAlbedo(renderer,albedos,size);
-  // Create ONLY a native texture-backed terrain material in the game.
+  // Keep one baked native atlas for export and the global UV layout. The
+  // runtime samples its original pigments with the SAME control map/function
+  // so near-camera detail does not depend on the baked atlas pixel density.
   const ground=createUnifiedWorldTerrain(albedos,512,undefined,atlas);
   const secondary=worldAtlasMap(atlas,1);
-  ground.material.addEventListener('dispose',()=>{secondary.dispose();atlas.dispose();});
+  const paint=createWorldTerrainPaint(albedos);
+  bindWorldTerrainPaint(ground.material,paint,'ground');
+  ground.material.addEventListener('dispose',()=>{secondary.dispose();atlas.dispose();disposeWorldTerrainPaint(paint);});
   // Preserve geometry and garden state; the new base is drawn before garden
   // pigment. Keep the garden's own local UVs for planting and watering.
   const gardenMat=new THREE.MeshBasicMaterial({color:0xffffff,map:secondary,transparent:false,
     depthWrite:true,toneMapped:false,side:garden.material.side});
   home.garden.bind(gardenMat);
-  const farmShader=gardenMat.onBeforeCompile;
-  gardenMat.onBeforeCompile=(shader,render)=>{
-    farmShader.call(gardenMat,shader,render);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <alphamap_fragment>',
-      '#include <alphamap_fragment>\nif(vPlotPaint.z<=.00001)discard;');
-  };
+  bindWorldTerrainPaint(gardenMat,paint,'garden');
   markWorldAtlas(gardenMat,atlas,'garden');
   const shoulderMats=shoulders.map(mesh=>{
     const old=mesh!.material;
@@ -66,6 +65,7 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
       polygonOffset:old.polygonOffset,polygonOffsetFactor:old.polygonOffsetFactor,
       polygonOffsetUnits:old.polygonOffsetUnits
     });
+    bindWorldTerrainPaint(mat,paint,'shoulder');
     markWorldAtlas(mat,atlas,'shoulder');
     return mat;
   });
@@ -76,25 +76,11 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
   carveVisualCreek(garden);
   if(clearing!==garden)clearing.visible=false;
   shoulders.forEach((mesh,i)=>{stampWorldAtlasUV(mesh!);mesh!.material=shoulderMats[i];});
-  // Keep original wet bank/stone textures below the waterline; blend the
-  // very same baked atlas onto the upper lip without replacing its UVs.
+  // Preserve wet bank/stone shaders below water; the shared live pigment
+  // replaces only the upper lip, matching the adjacent unified terrain.
   banks.forEach(mesh=>{
     const mat=mesh!.material;
-    const previous=mat.onBeforeCompile;
-    const oldKey=mat.customProgramCacheKey();
-    mat.onBeforeCompile=(shader,render)=>{
-      previous.call(mat,shader,render);
-      shader.uniforms.uBakedWorldAlbedo={value:atlas};
-      shader.vertexShader='varying vec3 vBakedBankWorld;\n'+shader.vertexShader.replace(
-        '#include <begin_vertex>','#include <begin_vertex>\nvBakedBankWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
-      shader.fragmentShader='varying vec3 vBakedBankWorld;\nuniform sampler2D uBakedWorldAlbedo;\n'+
-        shader.fragmentShader.replace('#include <color_fragment>',[
-          '#include <color_fragment>',
-          'vec2 bankAtlasUV=(vBakedBankWorld.xz-vec2(-79.,-48.))/vec2(88.,94.);',
-          'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uBakedWorldAlbedo,bankAtlasUV).rgb,smoothstep(-.15,.055,vBakedBankWorld.y));'
-        ].join('\n'));
-    };
-    mat.customProgramCacheKey=()=>oldKey+'|baked-world-bank-v1';
+    bindWorldTerrainPaint(mat,paint,'bank');
     markWorldAtlas(mat,atlas,'bank');
   });
   retired.forEach(mesh=>{mesh!.visible=false;});

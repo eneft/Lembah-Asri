@@ -84,6 +84,7 @@ test('ground, garden, shoulder and bank use one shared sampler and global coordi
     const shader={uniforms:{},vertexShader:'void main(){\n#include <begin_vertex>\n}',
       fragmentShader:'void main(){\n#include <map_fragment>\n#include <color_fragment>\n#include <alphamap_fragment>\n}'};
     mat.onBeforeCompile(shader,{});
+    assert.equal(mat.userData.worldReferenceLivePaint,'home-front-painterly-live-v1');
     assert.equal(shader.uniforms.uTerrainWeights.value,paint.mask);
     assert.equal(shader.uniforms.uWorldGrass.value,paint.grass);
     assert.equal(shader.uniforms.uWorldDirt.value,paint.dirt);
@@ -120,7 +121,7 @@ test('baked atlas resolution and secondary UV preserve authored local mask coord
   assert.equal(secondary.source,atlas.source);
   assert.equal(secondary.channel,1);assert.equal(atlas.channel,0);
   markWorldAtlas(mat,atlas,'shoulder');
-  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v2-painted-verges');
+  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v3-home-front-reference');
   secondary.dispose();atlas.dispose();mat.dispose();mesh.geometry.dispose();
 });
 
@@ -151,7 +152,7 @@ test('inside and outside ground cover obey one baked terrain palette and path ma
 
 test('live paint and the baked atlas use the same authored pigment function', async () => {
   const {readFileSync} = await import('node:fs');
-  const {WORLD_PIGMENT_GLSL, WORLD_ALBEDO_FILES} = await import('../src/world/worldTerrainMaterial.ts');
+  const {WORLD_PIGMENT_GLSL, WORLD_ALBEDO_FILES, HOME_REFERENCE_TERRAIN} = await import('../src/world/worldTerrainMaterial.ts');
   const atlas = readFileSync(new URL('../src/world/worldTerrainAtlas.ts', import.meta.url), 'utf8');
   assert.match(atlas, /WORLD_PIGMENT_GLSL,\s*'vec3 encodeSRGB/);
   assert.match(atlas, /worldTerrainPigment\(xz,w\)/);
@@ -160,9 +161,16 @@ test('live paint and the baked atlas use the same authored pigment function', as
   const shader = {uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <map_fragment>'};
   ground.material.onBeforeCompile(shader, {});
   assert.ok(shader.fragmentShader.includes(WORLD_PIGMENT_GLSL));
+  assert.equal(WORLD_ALBEDO_FILES.grass,'./textures/terrain/creek_meadow.webp');
+  assert.equal(WORLD_ALBEDO_FILES.dirt,'./textures/terrain/home_dirt_path_painterly.webp');
+  assert.equal(HOME_REFERENCE_TERRAIN.grassTileMetres,8);
+  assert.equal(HOME_REFERENCE_TERRAIN.dirtTileMetres,8);
+  assert.match(WORLD_PIGMENT_GLSL,/xz \* \.125/);
+  assert.match(WORLD_PIGMENT_GLSL,/mix\(meadowA,meadowB,\.19\)/);
   for (const path of Object.values(WORLD_ALBEDO_FILES)) {
     const bytes = readFileSync(new URL('../public/' + path, import.meta.url));
-    assert.equal(bytes.readUInt16BE(0), 0xffd8);
+    assert.equal(bytes.toString('ascii',0,4),'RIFF');
+    assert.equal(bytes.toString('ascii',8,12),'WEBP');
     assert.ok(bytes.length < 128 * 1024, 'each painted tile fits the mobile download budget');
   }
   ground.geometry.dispose();
