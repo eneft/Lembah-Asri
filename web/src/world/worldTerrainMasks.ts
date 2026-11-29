@@ -37,14 +37,16 @@ const WELL_TO_YARD:readonly Waypoint[]=[
 ];
 function trail(x:number,z:number,points:readonly Waypoint[]):number {
   let cover=0;
+  // A path widens and narrows over metres. Small notches fray only its shoulders.
+  const widthScale = 1 + .12*Math.sin(x*.96+z*.37) + .07*Math.cos(z*1.30-x*.56);
+  const fray = .14*Math.sin(x*2.6+z*3.7)*Math.sin(z*1.9-x*1.3);
   for(let i=1;i<points.length;i++){
     const a=points[i-1],b=points[i],dx=b[0]-a[0],dz=b[1]-a[1];
     const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz));
     const d=Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);
-    const w=a[2]+(b[2]-a[2])*t;
+    const w=(a[2]+(b[2]-a[2])*t)*widthScale;
     // Low-amplitude frayed path margins, never parallel yellow stripes.
-    const fray=.10*Math.sin(x*3.1+z*4.7)*Math.sin(z*2.3-x*1.6);
-    cover=Math.max(cover,1-smooth(w*.55,w+.48,d+fray));
+    cover=Math.max(cover,1-smooth(w*.48,w+.61,d+fray));
   }
   return cover;
 }

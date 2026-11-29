@@ -6,7 +6,7 @@ import { GARDEN, sculptGardenGround, gardenCollision, gardenProfile, gardenUV, t
 import { GardenSurface } from './gardenSurface.ts';
 import { createHomeGroundDetails } from './homeGroundDetails.ts';
 import { createHouseGroundTransition, featherMergedHouseGround, createHouseContactShadow } from './houseTerrainSeam.ts';
-import { createHomeArtPass } from './homeArtPass.ts';
+import { createHomeArtPass, type LeafPoint } from './homeArtPass.ts';
 import { createPaintedStoryTree } from './paintedTrees.ts';
 import { CONCEPT_SHADE_TREE } from './referenceShadeTree.ts';
 import { loadPaintedTreeSource, instantiatePaintedTree } from './treeAsset.ts';
@@ -440,7 +440,8 @@ function addStreamAndBridge(root: THREE.Object3D, isolated = false) {
  * asynchronously, keeping a fallback house if the model is unavailable.
  * On the existing continuous 160 m world ground, all props are 3D geometry.
  */
-export function createHomeStage(loadApprovedModel = true, chapter = false, isolated = false): HomeStage {
+export function createHomeStage(loadApprovedModel = true, chapter = false, isolated = false,
+  vergeLeaves: readonly LeafPoint[] = []): HomeStage {
   const root = new THREE.Group();
   root.name = 'Rumah Masa Kecil / Playable House Garden';
   const solids: SolidCollider[] = [];
@@ -622,7 +623,7 @@ export function createHomeStage(loadApprovedModel = true, chapter = false, isola
     if (child instanceof THREE.Mesh) child.geometry.dispose();
   }
   root.add(groundDetails);
-  const vegetation = createHomeArtPass();
+  const vegetation = createHomeArtPass(vergeLeaves);
   for (const child of [...vegetation.children]) {
     if (!child.name.startsWith('Naturally shaped textured stepping stones ')) continue;
     vegetation.remove(child);

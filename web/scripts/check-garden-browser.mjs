@@ -11,7 +11,7 @@ const unifiedPreview=process.env.UNIFIED_TERRAIN_PREVIEW==='1';
 const gardenArtifacts=unifiedPreview?'artifacts/unified-terrain':'artifacts/garden';
 const root = path.resolve('dist');
 const prefix = '/Lembah-Asri/';
-const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png','.glb':'model/gltf-binary'};
+const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary'};
 const server = createServer(async (req,res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   if (!pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
@@ -78,7 +78,7 @@ try {
         ground.material.map?.isDataTexture===true &&
         [2048,4096].includes(ground.material.map.image.width) &&
         ground.material.map.image.width===ground.material.map.image.height &&
-        ground.material.userData.worldAtlasRevision==='world-albedo-baked-v1' &&
+        ground.material.userData.worldAtlasRevision==='world-albedo-v2-painted-verges' &&
         ground.userData.worldGroundCover?.courtyard?.count>0 &&
         ground.userData.worldGroundCover?.exterior?.count>0 &&
         garden.material.map?.source===ground.material.map.source &&
@@ -87,8 +87,8 @@ try {
         retired.every(name=>get(name)?.visible===false) &&
         !!get('Shallow stream west of childhood home');
     },null,{timeout:150_000});
-    assert.ok(art.has(prefix+'textures/terrain/home_unified_meadow.webp'));
-    assert.ok(art.has(prefix+'textures/terrain/home_dirt_path_painterly.webp'));
+    assert.ok(art.has(prefix+'textures/terrain/village_verge_grass.jpg'));
+    assert.ok(art.has(prefix+'textures/terrain/village_trodden_earth.jpg'));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.deepEqual(failures,[],'unified scene must compile and render without WebGL shader errors');
   };
@@ -151,8 +151,18 @@ try {
           Math.min(width-1,Math.max(0,Math.floor((x+79)/88*width))))*4;
         return Array.from(data.slice(i,i+4));
       };
-      return {width,height,road:at(-16.5,9),meadow:at(-12,15)};
+      const foliage=window.testScenes.map(s=>s.getObjectByName('Natural varied understory meadow')).find(Boolean);
+      const vergeLeaves={insideGate:0,outsideGate:0,scenicRoad:0};
+      for(let i=0;i<foliage.count;i++){
+        const x=foliage.instanceMatrix.array[i*16+12], z=foliage.instanceMatrix.array[i*16+14];
+        if(x>-24 && x<-16.8 && z>11 && z<15)vergeLeaves.insideGate++;
+        if(x>-16.8 && x<-12 && z>11 && z<15)vergeLeaves.outsideGate++;
+        if(x>0 && z>4 && z<19)vergeLeaves.scenicRoad++;
+      }
+      return {width,height,road:at(-16.5,9),meadow:at(-12,15),vergeLeaves,
+        groundCover:ground.userData.worldGroundCover};
     });
+    assert.ok(Object.values(atlasStats.vergeLeaves).every(n=>n>=3), 'visible leaf colonies inside and beyond gate');
     assert.equal(atlasStats.road[3],255);
     assert.equal(atlasStats.meadow[3],255);
     assert.ok(atlasStats.road.slice(0,3).reduce((s,n)=>s+n,0)>30);
@@ -514,14 +524,20 @@ try {
           const value=(pixels[i]+pixels[i+1]+pixels[i+2])/3;
           min=Math.min(min,value);max=Math.max(max,value);sum+=value;samples++;
         }
+        const thumb=document.createElement('canvas');
+        thumb.width=420;
+        thumb.height=Math.round(420*height/width);
+        thumb.getContext('2d').drawImage(canvas,0,0,thumb.width,thumb.height);
+        const thumbnail=thumb.toDataURL('image/jpeg',.70).split(',')[1];
         canvas.width=canvas.height=0;
-        return {png,width,height,min,max,average:sum/samples,first,
+        return {png,thumbnail,width,height,min,max,average:sum/samples,first,
           calls:game.renderer.info.render.calls,
           camera:game.camera.position.toArray(),focus:game.cameraFocus.toArray()};
       },{position,focus});
       const summary={name,min:result.min,max:result.max,mean:result.average,
         first:result.first,calls:result.calls,camera:result.camera,focus:result.focus};
       console.log('Unified world GPU camera QA',JSON.stringify(summary));
+      if (/^0[45]-/.test(name)) console.log('VergeReviewJpeg',name,result.thumbnail);
       assert.ok(result.width>=500&&result.height>=300,'landmark render dimensions');
       assert.ok(result.calls>0 && result.max-result.min>=30 && result.average<245,
         'camera shot must contain actual 3D terrain, not blank sky: '+JSON.stringify(summary));

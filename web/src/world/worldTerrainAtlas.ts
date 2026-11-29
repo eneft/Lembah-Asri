@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { WORLD_TERRAIN,worldTerrainUV } from './worldTerrainMasks.ts';
-import {createWorldTerrainPaint,disposeWorldTerrainPaint,type WorldTerrainAlbedos} from './worldTerrainMaterial.ts';
+import {createWorldTerrainPaint,disposeWorldTerrainPaint,WORLD_PIGMENT_GLSL,type WorldTerrainAlbedos} from './worldTerrainMaterial.ts';
 
-export const WORLD_ATLAS_REVISION='world-albedo-baked-v1';
+export const WORLD_ATLAS_REVISION='world-albedo-v2-painted-verges';
 export function worldAtlasSize(maxTextureSize:number,lowMemory:boolean):number {
   const desired=lowMemory?2048:4096;
   return Math.min(desired,2**Math.floor(Math.log2(Math.max(1,maxTextureSize))));
@@ -34,20 +34,12 @@ export function bakeWorldAlbedo(renderer:THREE.WebGLRenderer,albedos:WorldTerrai
       'varying vec2 vAtlasUV;',
       'uniform sampler2D uTerrainWeights,uWorldGrass,uWorldDirt;',
       'uniform vec4 uDomain;',
+      WORLD_PIGMENT_GLSL,
       'vec3 encodeSRGB(vec3 c){c=clamp(c,0.,1.);return mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));}',
       'void main(){',
       'vec2 xz=uDomain.xy+vAtlasUV*uDomain.zw;',
       'vec4 w=texture2D(uTerrainWeights,vAtlasUV); w/=max(dot(w,vec4(1.)),.0001);',
-      // The SAME pigments and detail scales as the approved preview.
-      'vec2 q=xz*.25; vec2 wobble=.10*vec2(sin(xz.y*.34),cos(xz.x*.31));',
-      'vec3 g=mix(texture2D(uWorldGrass,q+wobble).rgb,texture2D(uWorldGrass,mat2(.81,-.59,.59,.81)*q*.43+.37).rgb,.32);',
-      // Atlas QA: ungraded grass measured sRGB ~156/149/38, far too ochre.
-      // Grade the ORIGINAL LINEAR pigment to a calm jade-olive village meadow.
-      // The same correction is applied inside/outside the bamboo fence.
-      'g=g*vec3(.84,1.03,1.62)+vec3(0.,0.,.027);',
-      'vec3 d=texture2D(uWorldDirt,xz*.28+wobble).rgb;',
-      'd=mix(d,vec3(dot(d,vec3(.30,.59,.11))),.28)*vec3(.88,.94,.90);',
-      'vec3 color=g*w.r+d*w.g+g*vec3(1.03,.98,.85)*w.b+d*vec3(.82,.84,.78)*w.a;',
+      'vec3 color=worldTerrainPigment(xz,w);',
       'gl_FragColor=vec4(encodeSRGB(color),1.);','}'
     ].join('\n'),
     depthTest:false,depthWrite:false,toneMapped:false

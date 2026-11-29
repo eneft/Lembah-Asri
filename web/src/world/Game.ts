@@ -31,6 +31,7 @@ import { loadHomeFootpathPaint, paintHomeWalkingEarth } from './homeFootpathPain
 import { activateUnifiedHomeTerrain, isUnifiedTerrainPreview } from './unifiedTerrainPreview';
 import { worldAtlasPNG } from './worldTerrainAtlas';
 import { createPaintedTerrainPlane, loadPaintedTerrainTextures } from './terrainMaterials';
+import { scatterVillageVerge } from './villageVerge';
 import { createInstancedGrass } from './lowPolyGrass';
 import { applyLembahDaylight, applyHomeWarmMorning, HOME_WARM_MORNING, LEMBAH_DAYLIGHT } from './sceneArtDirection';
 import { createOutskirts } from './islandOutskirts';
@@ -618,7 +619,8 @@ export class Game {
       return texture;
     };
     const finish = villageFinishes(loadWorldTexture);
-    const home = createHomeStage(true, chapterMode(), isolated);
+    const verge = previewTerrain ? scatterVillageVerge() : undefined;
+    const home = createHomeStage(true, chapterMode(), isolated, verge?.leaves);
     this.host.dataset.fenceRevision = 'loading';
     this.host.dataset.houseLoadState = 'loading';
     void home.houseReady.then(ok => {
@@ -720,7 +722,7 @@ export class Game {
     // strip; the creek channel, gate path and crops remain grass-free.
     const worldGrass = createInstancedGrass(73137, isolated
       ? (x,z) => inHomeArea(x,z,HOME_AREA.scenicGrassPadding) : undefined,
-      isolated ? homeLandscapeHeight : undefined);
+      isolated ? homeLandscapeHeight : undefined, verge?.grass);
     this.scene.add(worldGrass);
     if (isolated && previewTerrain) {
       // Do not let delayed legacy material loads revive the old patches.

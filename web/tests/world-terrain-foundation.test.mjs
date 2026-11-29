@@ -54,7 +54,7 @@ test('draft is real continuous 3D terrain, original elevation and creek cutout r
   assert.match(shader.vertexShader,/vTerrainWorld=\(modelMatrix\*vec4\(transformed,1\.0\)\)\.xyz/);
   assert.match(shader.fragmentShader,/vWorldTerrainUV=\(terrainXZ-uWorldDomain\.xy\)\/uWorldDomain\.zw/);
   assert.match(shader.fragmentShader,/texture2D\(uTerrainWeights,vWorldTerrainUV\)/);
-  assert.match(shader.fragmentShader,/grassPaint\*weights.r\+dirtPaint\*weights.g/);
+  assert.match(shader.fragmentShader,/worldTerrainPigment\(terrainXZ,weights\)/);
   assert.match(shader.fragmentShader,/discard/);
   assert.equal(shader.uniforms.uTerrainWeights.value.image.width,64);
   assert.equal(ground.material.userData.worldTerrainUV,'single-global-atlas');
@@ -118,7 +118,7 @@ test('baked atlas resolution and secondary UV preserve authored local mask coord
   assert.equal(secondary.source,atlas.source);
   assert.equal(secondary.channel,1);assert.equal(atlas.channel,0);
   markWorldAtlas(mat,atlas,'shoulder');
-  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-baked-v1');
+  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v2-painted-verges');
   secondary.dispose();atlas.dispose();mat.dispose();mesh.geometry.dispose();
 });
 
@@ -147,14 +147,58 @@ test('inside and outside ground cover obey one baked terrain palette and path ma
   atlas.dispose();
 });
 
-test('terrain pigment grades are consistent between live prototype and baked atlas',async()=>{
-  const fs=await import('node:fs');
-  const atlas=fs.readFileSync(new URL('../src/world/worldTerrainAtlas.ts',import.meta.url),'utf8');
-  const material=fs.readFileSync(new URL('../src/world/worldTerrainMaterial.ts',import.meta.url),'utf8');
-  const correction='vec3(.84,1.03,1.62)+vec3(0.,0.,.027)';
-  assert.ok(atlas.includes(correction), 'baked world uses jade-olive linear pigment');
-  assert.ok(material.includes(correction),'unbaked preview exactly shares grass grading');
-  // Continue to derive all pigment from the global UV and same source art.
-  assert.match(atlas,/vec2 xz=uDomain.xy\+vAtlasUV\*uDomain.zw/);
-  assert.match(material,/vec2 terrainXZ=vTerrainWorld.xz/);
+test('live paint and the baked atlas use the same authored pigment function', async () => {
+  const {readFileSync} = await import('node:fs');
+  const {WORLD_PIGMENT_GLSL, WORLD_ALBEDO_FILES} = await import('../src/world/worldTerrainMaterial.ts');
+  const atlas = readFileSync(new URL('../src/world/worldTerrainAtlas.ts', import.meta.url), 'utf8');
+  assert.match(atlas, /WORLD_PIGMENT_GLSL,\s*'vec3 encodeSRGB/);
+  assert.match(atlas, /worldTerrainPigment\(xz,w\)/);
+  const tex = new THREE.DataTexture(new Uint8Array([128, 142, 78, 255]), 1, 1);
+  const ground = createUnifiedWorldTerrain({grass: tex, dirt: tex}, 16);
+  const shader = {uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <map_fragment>'};
+  ground.material.onBeforeCompile(shader, {});
+  assert.ok(shader.fragmentShader.includes(WORLD_PIGMENT_GLSL));
+  for (const path of Object.values(WORLD_ALBEDO_FILES)) {
+    const bytes = readFileSync(new URL('../public/' + path, import.meta.url));
+    assert.equal(bytes.readUInt16BE(0), 0xffd8);
+    assert.ok(bytes.length < 128 * 1024, 'each painted tile fits the mobile download budget');
+  }
+  ground.geometry.dispose();
+  ground.material.dispose();
+  tex.dispose();
+});
+
+test('verge colonies populate both sides of the gate and use the existing grass and leaf batches', async () => {
+  const {scatterVillageVerge} = await import('../src/world/villageVerge.ts');
+  const {createInstancedGrass} = await import('../src/world/lowPolyGrass.ts');
+  const {createHomeArtPass, scatterHomeUndergrowth} = await import('../src/world/homeArtPass.ts');
+  const {isWorkedGarden} = await import('../src/world/gardenLayout.ts');
+  const {creekCenterX, creekWidth} = await import('../src/world/creekCourse.ts');
+  const verge = scatterVillageVerge();
+  assert.deepEqual(verge, scatterVillageVerge());
+  assert.ok(verge.grass.length >= 300 && verge.grass.length < 1200);
+  assert.ok(verge.leaves.length >= 60 && verge.leaves.length < 170);
+  for (const plants of [verge.grass, verge.leaves]) {
+    assert.ok(plants.some(p => p.x < -16.8 && p.z > 11 && p.z < 15), 'tree and inner fence');
+    assert.ok(plants.some(p => p.x > -16.8 && p.x < -12 && p.z > 11), 'outside the gate');
+    assert.ok(plants.some(p => p.x > 0 && p.z < 18), 'scenic road');
+    for (const {x, z} of plants) {
+      assert.ok(worldTerrainGrassAllowed(x, z));
+      assert.ok(!isWorkedGarden(x, z));
+      assert.ok(Math.abs(x - creekCenterX(z)) - creekWidth(z) / 2 >= 4.3);
+      assert.ok(!(x < -40 && x > -54 && Math.abs(z - 8.6) < 2.6), 'clear bridge landing');
+    }
+  }
+  const cover = createInstancedGrass(73137, () => false, homeLandscapeHeight, verge.grass);
+  assert.equal(cover.children.length, 2);
+  assert.equal(cover.children.reduce((sum, mesh) => sum + mesh.count, 0), verge.grass.length);
+  const art = createHomeArtPass(verge.leaves);
+  const understory = art.getObjectByName('Natural varied understory meadow');
+  const originalCount = scatterHomeUndergrowth().length;
+  assert.equal(understory.count, originalCount + verge.leaves.length);
+  const matrix = new THREE.Matrix4();
+  verge.leaves.forEach((p, i) => {
+    understory.getMatrixAt(originalCount + i, matrix);
+    assert.ok(Math.abs(matrix.elements[13] - (homeLandscapeHeight(p.x, p.z) - .025)) < 1e-5);
+  });
 });
