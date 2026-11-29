@@ -524,20 +524,14 @@ try {
           const value=(pixels[i]+pixels[i+1]+pixels[i+2])/3;
           min=Math.min(min,value);max=Math.max(max,value);sum+=value;samples++;
         }
-        const thumb=document.createElement('canvas');
-        thumb.width=420;
-        thumb.height=Math.round(420*height/width);
-        thumb.getContext('2d').drawImage(canvas,0,0,thumb.width,thumb.height);
-        const thumbnail=thumb.toDataURL('image/jpeg',.70).split(',')[1];
         canvas.width=canvas.height=0;
-        return {png,thumbnail,width,height,min,max,average:sum/samples,first,
+        return {png,width,height,min,max,average:sum/samples,first,
           calls:game.renderer.info.render.calls,
           camera:game.camera.position.toArray(),focus:game.cameraFocus.toArray()};
       },{position,focus});
       const summary={name,min:result.min,max:result.max,mean:result.average,
         first:result.first,calls:result.calls,camera:result.camera,focus:result.focus};
       console.log('Unified world GPU camera QA',JSON.stringify(summary));
-      if (/^0[45]-/.test(name)) console.log('VergeReviewJpeg',name,result.thumbnail);
       assert.ok(result.width>=500&&result.height>=300,'landmark render dimensions');
       assert.ok(result.calls>0 && result.max-result.min>=30 && result.average<245,
         'camera shot must contain actual 3D terrain, not blank sky: '+JSON.stringify(summary));
