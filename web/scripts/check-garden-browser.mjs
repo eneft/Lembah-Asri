@@ -73,6 +73,27 @@ try {
   },null,{timeout:120_000});
   assert.ok(art.has(prefix+'textures/terrain/home_unified_meadow.webp'),
     'shared inside/outside home grass WebP must load in production browser');
+  // The new path isn't just a staged UV attribute: the actual production
+  // shader must have loaded its seamless WebP, bound it to all four walked
+  // earth patches and revealed the feathered connector in the old 2m gap.
+  await page.waitForFunction(() => {
+    const canvas=document.querySelector('.game-canvas');
+    const scenes=window.testScenes??[];
+    const get=name=>scenes.map(scene=>scene.getObjectByName(name)).find(Boolean);
+    const road=get('Path from the house gate to the village');
+    const joint=get('Worn earth connection from yard to outside gate');
+    const apron=get('House entrance footpath');
+    const worn=get('Worn central courtyard');
+    const paths=[road,joint,apron,worn];
+    return canvas?.dataset.homeFootpathPaint==='ready' &&
+      canvas?.dataset.homeFootpathCount==='4' &&
+      paths.every(mesh=>mesh?.material?.userData?.homeFootpathPaint==='warm-footpath-painterly-v1' &&
+        mesh.geometry?.getAttribute('pathUV')?.count===4 &&
+        mesh.material?.alphaMap) &&
+      joint?.visible===true && apron?.visible===true && worn?.visible===true;
+  },null,{timeout:120_000});
+  assert.ok(art.has(prefix+'textures/terrain/home_dirt_path_painterly.webp'),
+    'real seamless footpath WebP must load from the production Pages path');
   // Check installed geometry, not merely the code or synthetic test output.
   await page.locator('.game-canvas[data-fence-revision="authored-shared-posts-v1"][data-fence-texture-revision="original-authored-glb"]').waitFor({timeout:120_000});
   await mkdir('artifacts/garden',{recursive:true});
