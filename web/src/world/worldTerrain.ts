@@ -2,10 +2,8 @@ import * as THREE from 'three';
 import { HOME_LANDSCAPE,homeLandscapeHeight } from './homeLandscape.ts';
 import { carveVisualCreek } from './homeCreek.ts';
 import { WORLD_TERRAIN,worldTerrainUV,sampleWorldTerrain } from './worldTerrainMasks.ts';
-import { createWorldTerrainMaterial,type WorldTerrainAlbedos,type WorldTerrainPaint } from './worldTerrainMaterial.ts';
+import { createWorldTerrainMaterial,loadWorldTerrainAlbedos,type WorldTerrainAlbedos,type WorldTerrainPaint } from './worldTerrainMaterial.ts';
 import { markWorldAtlas } from './worldTerrainAtlas.ts';
-import { loadUnifiedHomeGrass } from './unifiedHomeGrass.ts';
-import { loadHomeFootpathPaint } from './homeFootpathPaint.ts';
 
 /** Draft ground factory. Explicit opt-in only; Game.ts is not switched yet.
  * Reuses the exact existing scenic height and creek cutout. The cultivated
@@ -34,12 +32,10 @@ export function createUnifiedWorldTerrain(albedo:WorldTerrainAlbedos,
   ground.userData.worldTerrainRevision=WORLD_TERRAIN.revision;
   return carveVisualCreek(ground);
 }
-/** Existing game-ready sources are used for the prototype. Higher-resolution
- * final artwork can be swapped without changing the UV or mask data.
- */
+/** Use the same authored source pigments as the baked in-game terrain. */
 export async function loadUnifiedWorldTerrain(){
-  const [grass,dirt]=await Promise.all([loadUnifiedHomeGrass(),loadHomeFootpathPaint()]);
-  return grass&&dirt?createUnifiedWorldTerrain({grass,dirt}):undefined;
+  const albedos=await loadWorldTerrainAlbedos();
+  return albedos ? createUnifiedWorldTerrain(albedos) : undefined;
 }
 /** Shared mask filter for future instanced cover; AND with existing
  * isGrassAllowed to protect farm, buildings, water and bridges.

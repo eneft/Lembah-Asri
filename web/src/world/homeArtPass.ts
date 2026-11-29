@@ -11,8 +11,9 @@ import { isHomeGroundDetailAllowed, makeStoneAlbedoAtlas } from './homeGroundDet
  * tropical plants. Four stone variants reuse a single 256px rock atlas.
  * The original house GLB, step geometry, animations and Rapier stay intact.
  */
-type LeafPoint = {
-  x: number; z: number; scale: number; yaw: number; hue: number;
+export type LeafPoint = {
+  x: number; z: number; scale: number; yaw: number; hue: number; groundY?: number;
+  heightScale?: number; tint?: number;
 };
 
 const shrubAnchors: ReadonlyArray<readonly [number, number, number]> = [
@@ -60,7 +61,7 @@ const stonePoints: readonly StonePoint[] = [
   {x:-39.81,z:12.54,rx:0,ry:1.17,rz:0,sx:0.30,sy:0.13,sz:0.36,variant:1}
 ];
 
-function randomGenerator(seed: number) {
+export function makeFoliageRandom(seed: number) {
   let value = seed >>> 0;
   return () => {
     value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
@@ -70,7 +71,7 @@ function randomGenerator(seed: number) {
 
 /** Only scattered undergrowth, not a cultivated garden or blocking jungle. */
 export function scatterHomeUndergrowth(seed = 18628): LeafPoint[] {
-  const random = randomGenerator(seed);
+  const random = makeFoliageRandom(seed);
   const result: LeafPoint[] = [];
   for (let z = -15.0; z < 14; z += 1.36) {
     for (let x = -42.6; x < -17.8; x += 1.36) {
@@ -214,13 +215,13 @@ function createPlantInstances(
   const colors = ['#789747', '#91aa58', '#5e8243', '#9ba65b', '#587c3d'];
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
-    transform.position.set(p.x, 0.065, p.z);
+    transform.position.set(p.x, p.groundY ?? 0.065, p.z);
     transform.rotation.set(0, p.yaw, 0);
     const size = p.scale * (name.startsWith('Tall') ? 0.90 : 0.72);
-    transform.scale.set(size, size * (0.92 + p.hue * 0.22), size);
+    transform.scale.set(size, size * (p.heightScale ?? (0.92 + p.hue * 0.22)), size);
     transform.updateMatrix();
     mesh.setMatrixAt(i, transform.matrix);
-    mesh.setColorAt(i, new THREE.Color(colors[Math.min(4, Math.floor(p.hue * 5))]));
+    mesh.setColorAt(i, new THREE.Color(p.tint ?? colors[Math.min(4, Math.floor(p.hue * 5))]));
   }
   mesh.name = name;
   mesh.instanceMatrix.needsUpdate = true;
@@ -282,7 +283,7 @@ function floweringShrubs(albedo: THREE.DataTexture, foliage: THREE.BufferGeometr
   return group;
 }
 
-export function createHomeArtPass(): THREE.Group {
+export function createHomeArtPass(vergeLeaves: readonly LeafPoint[] = []): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Lembah Asri hand-painted 3D environment art pass';
   const foliage = makeBroadLeafGeometry();
@@ -301,7 +302,7 @@ export function createHomeArtPass(): THREE.Group {
     { x: -24.00, z: -7.15, scale: 1.10, yaw: 1.32, hue: .65 }
   ], createBananaGeometry(makeBroadLeafGeometry), foliageAlbedo, true));
 
-  const low = scatterHomeUndergrowth();
+  const low = [...scatterHomeUndergrowth(), ...vergeLeaves];
   group.add(createPlantInstances('Natural varied understory meadow',
     low, foliage, foliageAlbedo, false));
 

@@ -5,6 +5,53 @@ export type WorldTerrainAlbedos={grass:THREE.Texture;dirt:THREE.Texture};
 export type WorldTerrainPaint={mask:THREE.DataTexture;grass:THREE.Texture;dirt:THREE.Texture};
 type PaintSurface='ground'|'garden'|'shoulder'|'bank';
 
+export const WORLD_ALBEDO_FILES = {
+  grass: './textures/terrain/village_verge_grass.jpg',
+  dirt: './textures/terrain/village_trodden_earth.jpg'
+} as const;
+
+let worldAlbedos: Promise<WorldTerrainAlbedos | undefined> | undefined;
+
+export function loadWorldTerrainAlbedos() {
+  if (!worldAlbedos) {
+    const loader = new THREE.TextureLoader();
+    worldAlbedos = Promise.all([
+      loader.loadAsync(WORLD_ALBEDO_FILES.grass),
+      loader.loadAsync(WORLD_ALBEDO_FILES.dirt)
+    ]).then(([grass, dirt]) => ({grass, dirt})).catch(error => {
+      worldAlbedos = undefined;
+      console.warn('[LembahAsri] Could not load the painted world terrain', error);
+      return undefined;
+    });
+  }
+  return worldAlbedos;
+}
+
+// Both the atlas baker and the live material sample the same painted marks in metres.
+// Broad, irregular swaths change the scale and direction without cutting the UV at the gate.
+export const WORLD_PIGMENT_GLSL = `
+vec3 worldTerrainPigment(vec2 xz, vec4 weights) {
+  vec2 warp = .08 * vec2(sin(xz.y * .43 + xz.x * .16), cos(xz.x * .39 - xz.y * .17));
+  float swath = .5 + .25 * sin(xz.x * .27 + xz.y * .44) + .25 * cos(xz.y * .38 - xz.x * .16);
+  mat2 turn = mat2(.60, -.80, .80, .60);
+  vec3 meadowA = texture2D(uWorldGrass, xz * .32 + warp).rgb;
+  vec3 meadowB = texture2D(uWorldGrass, turn * xz * .25 - warp + vec2(.37, .61)).rgb;
+  vec3 grass = mix(meadowA, meadowB, smoothstep(.28, .72, swath));
+  grass = grass * vec3(.98, 1.04, 1.02) + vec3(.008, .008, .014);
+  vec3 earthA = texture2D(uWorldDirt, xz * .36 - warp).rgb;
+  vec3 earthB = texture2D(uWorldDirt, turn * xz * .28 + vec2(.51, .23)).rgb;
+  vec3 earth = mix(earthA, earthB, smoothstep(.40, .67, swath));
+  float clayValue = dot(earth, vec3(.27, .62, .11));
+  earth = mix(earth, vec3(clayValue), .10) * vec3(.99, .99, .98);
+  vec3 dry = grass * vec3(1.18, 1.04, .81);
+  vec3 roots = earth * vec3(.75, .81, .73);
+  vec3 verge = (grass * weights.r + dry * weights.b + roots * weights.a) / max(1.0 - weights.g, .0001);
+  // Individual painted blades and fragments of exposed clay break up the trail margin.
+  float marks = dot(earthA - earthB - 1.9 * (meadowA - meadowB), vec3(.27, .62, .11));
+  float tread = weights.g + 4.0 * weights.g * (1.0 - weights.g) * clamp(marks, -.25, .25);
+  return mix(verge, earth, clamp(tread, 0.0, 1.0));
+}`;
+
 /** The entire scene shares these THREE texture instances, not one per mesh. */
 export function createWorldTerrainPaint(albedo:WorldTerrainAlbedos,size:number=WORLD_TERRAIN.maskSize):WorldTerrainPaint{
   const mask=new THREE.DataTexture(makeWorldTerrainMask(size),size,size,THREE.RGBAFormat);
@@ -51,17 +98,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
       'vec2 vWorldTerrainUV=(terrainXZ-uWorldDomain.xy)/uWorldDomain.zw;',
       'vec4 weights=texture2D(uTerrainWeights,vWorldTerrainUV);',
       'weights/=max(dot(weights,vec4(1.)),.0001);',
-      'vec2 q=terrainXZ*.25;',
-      'vec2 wobble=.10*vec2(sin(terrainXZ.y*.34),cos(terrainXZ.x*.31));',
-      'vec3 gA=texture2D(uWorldGrass,q+wobble).rgb;',
-      'vec3 gB=texture2D(uWorldGrass,mat2(.81,-.59,.59,.81)*q*.43+.37).rgb;',
-      'vec3 grassPaint=mix(gA,gB,.32);',
-      'grassPaint=grassPaint*vec3(.84,1.03,1.62)+vec3(0.,0.,.027);',
-      'vec3 dirtPaint=texture2D(uWorldDirt,terrainXZ*.28+wobble).rgb;',
-      'dirtPaint=mix(dirtPaint,vec3(dot(dirtPaint,vec3(.30,.59,.11))),.28)*vec3(.88,.94,.90);',
-      'vec3 dryPaint=grassPaint*vec3(1.03,.98,.85);',
-      'vec3 rootPaint=dirtPaint*vec3(.82,.84,.78);',
-      'vec3 worldPigment=grassPaint*weights.r+dirtPaint*weights.g+dryPaint*weights.b+rootPaint*weights.a;',
+      'vec3 worldPigment=worldTerrainPigment(terrainXZ,weights);',
       surface==='bank'
         ?'diffuseColor.rgb=mix(diffuseColor.rgb,worldPigment,smoothstep(-.15,.055,vTerrainWorld.y));'
         :'diffuseColor.rgb=worldPigment;'
@@ -72,6 +109,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
       'uniform sampler2D uWorldGrass;',
       'uniform sampler2D uWorldDirt;',
       'uniform vec4 uWorldDomain;',
+      WORLD_PIGMENT_GLSL,
       shader.fragmentShader.replace(hook,hook+'\n{\n'+sample+'\n}')
     ].join('\n');
     if(surface==='garden'){

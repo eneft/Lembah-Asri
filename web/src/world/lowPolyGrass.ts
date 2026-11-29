@@ -92,7 +92,7 @@ export function isGrassAllowed(x: number, z: number): boolean {
   return true;
 }
 
-type GrassPoint = { x: number; z: number; angle: number; scale: number; kind: 0 | 1 };
+export type GrassPoint = { x: number; z: number; angle: number; scale: number; kind: 0 | 1 };
 
 /** Seeded patches avoid an evenly spaced 'confetti of triangles' look. */
 export function scatterLowPolyGrass(seed = 73137): GrassPoint[] {
@@ -144,11 +144,14 @@ export function scatterLowPolyGrass(seed = 73137): GrassPoint[] {
 export function createInstancedGrass(
   seed = 73137,
   include: (x: number, z: number) => boolean = () => true,
-  groundHeightAt: (x: number, z: number) => number = () => 0
+  groundHeightAt: (x: number, z: number) => number = () => 0,
+  placedTufts: readonly GrassPoint[] = []
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Low poly instanced meadow grass';
   const points = scatterLowPolyGrass(seed).filter(point => include(point.x, point.z));
+  // Authored verge tufts already carry scene-specific path and landmark clearances.
+  points.push(...placedTufts);
   const geometry = makeLowPolyGrassGeometry();
   const dummy = new THREE.Object3D();
   for (const kind of [0, 1] as const) {

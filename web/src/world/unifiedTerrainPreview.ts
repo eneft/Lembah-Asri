@@ -1,13 +1,9 @@
 import * as THREE from 'three';
-import { createUnifiedWorldTerrain,worldTerrainGrassAllowed } from './worldTerrain.ts';
+import { createUnifiedWorldTerrain } from './worldTerrain.ts';
 import { bakeWorldAlbedo,worldAtlasSize,stampWorldAtlasUV,worldAtlasMap,markWorldAtlas } from './worldTerrainAtlas.ts';
-import { loadUnifiedHomeGrass } from './unifiedHomeGrass.ts';
-import { loadHomeFootpathPaint } from './homeFootpathPaint.ts';
+import { loadWorldTerrainAlbedos } from './worldTerrainMaterial.ts';
 import { carveVisualCreek } from './homeCreek.ts';
-import { createInstancedGrass } from './lowPolyGrass.ts';
 import { conformWorldGrass } from './worldTerrainCover.ts';
-import { homeLandscapeHeight } from './homeLandscape.ts';
-import { HOME_AREA,inHomeArea } from './sceneAreas.ts';
 import type { HomeStage } from './homeStage.ts';
 
 export const RETIRED_TERRAIN_OVERLAYS=[
@@ -33,8 +29,8 @@ function basicMesh(root:THREE.Object3D,name:string):BasicMesh|undefined{
  */
 export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStage,
   oldGround:THREE.Mesh,oldGrass:THREE.Group,renderer:THREE.WebGLRenderer,lowMemory:boolean){
-  const [grass,dirt]=await Promise.all([loadUnifiedHomeGrass(),loadHomeFootpathPaint()]);
-  if(!grass||!dirt)return false;
+  const albedos=await loadWorldTerrainAlbedos();
+  if(!albedos)return false;
   const clearing=basicMesh(home.root,'Childhood courtyard - earth clearing');
   const painted=basicMesh(home.root,'Painted childhood courtyard');
   const garden=painted??clearing;
@@ -45,9 +41,9 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
     shoulders.some(x=>!x)||banks.some(x=>!x)||retired.some(x=>!x))return false;
 
   const size=worldAtlasSize(renderer.capabilities.maxTextureSize,lowMemory);
-  const atlas=bakeWorldAlbedo(renderer,{grass,dirt},size);
+  const atlas=bakeWorldAlbedo(renderer,albedos,size);
   // Create ONLY a native texture-backed terrain material in the game.
-  const ground=createUnifiedWorldTerrain({grass,dirt},512,undefined,atlas);
+  const ground=createUnifiedWorldTerrain(albedos,512,undefined,atlas);
   const secondary=worldAtlasMap(atlas,1);
   ground.material.addEventListener('dispose',()=>{secondary.dispose();atlas.dispose();});
   // Preserve geometry and garden state; the new base is drawn before garden
@@ -73,9 +69,6 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
     markWorldAtlas(mat,atlas,'shoulder');
     return mat;
   });
-  const cover=createInstancedGrass(73137,(x,z)=>
-    inHomeArea(x,z,HOME_AREA.scenicGrassPadding)&&worldTerrainGrassAllowed(x,z),
-    homeLandscapeHeight);
   // Commit prepared visual objects together; no frame has missing terrain.
   stampWorldAtlasUV(garden);
   garden.material=gardenMat;
@@ -106,11 +99,10 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
   });
   retired.forEach(mesh=>{mesh!.visible=false;});
   oldGround.visible=false;
-  oldGrass.visible=false;
   const yardCover=home.root.getObjectByName('Childhood home organic ground details');
-  const exteriorCover=conformWorldGrass(cover,atlas);
+  const exteriorCover=conformWorldGrass(oldGrass,atlas);
   const courtyardCover=yardCover?conformWorldGrass(yardCover,atlas):{count:0,removed:0};
   ground.userData.worldGroundCover={exterior:exteriorCover,courtyard:courtyardCover};
-  scene.add(ground,cover);
+  scene.add(ground);
   return true;
 }
