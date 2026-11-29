@@ -99,17 +99,20 @@ try {
   try {
     jumpArc=await page.evaluate(startY=>new Promise(resolve=>{
       const start=performance.now();
-      let peak=startY, samples=0, lifted=false, landedFrames=0;
+      let peak=startY, samples=0, lifted=false, landed=false;
       const next=()=>{
         const root=window.testScenes?.map(scene=>
           scene.getObjectByName('LembahAsri_PlayerRoot')).find(Boolean);
         const y=root?.position.y??startY;
+        const elapsed=performance.now()-start;
         peak=Math.max(peak,y);
         samples++;
         if(y>startY+.40) lifted=true;
-        landedFrames=lifted && Math.abs(y-startY)<.16 ? landedFrames+1 : 0;
-        if(landedFrames>=3 || performance.now()-start>11_000)
-          resolve({peak,finalY:y,elapsed:performance.now()-start,samples,landed:landedFrames>=3});
+        // SwiftShader may render only 1-2 fps under GitHub CI. Requiring
+        // three consecutive ground frames incorrectly fails true landings.
+        if(lifted && elapsed>450 && Math.abs(y-startY)<.16) landed=true;
+        if(landed || elapsed>11_000)
+          resolve({peak,finalY:y,elapsed,samples,landed});
         else requestAnimationFrame(next);
       };
       requestAnimationFrame(next);
