@@ -65,3 +65,34 @@ test('boundary trees are outside gameplay and leave creek and exit unobstructed'
   assert.equal(grove.children[0].material,source.children[0].material);
   assert.equal(grove.children[0].castShadow,false);
 });
+
+
+test('outer terrain grows continuously from home collision floor; grass UV is preserved',()=>{
+  for(const [x,z,dx,dz] of [
+    [-58,-20,-1,0],[-58,20,-1,0],[-30,-26,0,-1],
+    [-30,24,0,1],[-12,-9,1,0]
+  ]){
+    const edge=homeLandscapeHeight(x,z);
+    const near=homeLandscapeHeight(x+.1*dx,z+.1*dz);
+    const further=homeLandscapeHeight(x+dx,z+dz);
+    assert.equal(edge,0,'inside home physics remains unchanged');
+    assert.ok(near>=0 && near<.02,'no abrupt raised seam at the yard boundary');
+    assert.ok(further>=0 && further<.09,'rise within one metre is gently feathered');
+  }
+  const mesh=createHomeLandscapeGround();
+  const p=mesh.geometry.getAttribute('position');
+  const uv=mesh.geometry.getAttribute('uv1');
+  assert.equal(p.count,uv.count);
+  let elevated=0;
+  for(let i=0;i<p.count;i+=43){
+    const x=mesh.position.x+p.getX(i);
+    const z=mesh.position.z-p.getY(i);
+    assert.ok(Math.abs(uv.getX(i)-x/3.5)<.00001,
+      'UV1 grass must remain world aligned across old/home terrain');
+    assert.ok(Math.abs(uv.getY(i)-z/3.5)<.00001);
+    assert.ok(Math.abs(p.getZ(i)-homeLandscapeHeight(x,z))<.00003,
+      'sculpted terrain and grass placement share the same height source');
+    if(p.getZ(i)>.1)elevated++;
+  }
+  assert.ok(elevated>5,'real 3D landscape still reaches higher outer hills');
+});

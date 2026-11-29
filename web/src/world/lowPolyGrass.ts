@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { creekCenterX, creekWidth } from './creekCourse.ts';
 
 /**
  * Small tapered, gently bent blades (4 blades, 12 triangles per tuft).
@@ -56,6 +57,10 @@ export function makeLowPolyGrassGeometry(): THREE.BufferGeometry {
  * remains unchanged; grass blades are non-colliding detail. */
 export function isGrassAllowed(x: number, z: number): boolean {
   if (x < -70 || x > 65 || z < -51 || z > 48) return false;
+  // The river meanders away from its old x=-45.5 approximation. Never let
+  // widened outside-the-fence grass scatter into the open 3D creek/water;
+  // bank-specific short sedges are already handled by homeTerrain3D.
+  if (Math.abs(x - creekCenterX(z)) < creekWidth(z) * .5 + 2.75) return false;
   // Primary village/plaza and long central street
   if (x > -12.7 && x < 12.7 && z > -15 && z < 5) return false;
   if (Math.abs(x) < 3.9 && z > -15 && z < 27) return false;
@@ -126,7 +131,11 @@ export function scatterLowPolyGrass(seed = 73137): GrassPoint[] {
   return result;
 }
 
-export function createInstancedGrass(seed = 73137, include: (x: number, z: number) => boolean = () => true): THREE.Group {
+export function createInstancedGrass(
+  seed = 73137,
+  include: (x: number, z: number) => boolean = () => true,
+  groundHeightAt: (x: number, z: number) => number = () => 0
+): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Low poly instanced meadow grass';
   const points = scatterLowPolyGrass(seed).filter(point => include(point.x, point.z));
@@ -145,7 +154,10 @@ export function createInstancedGrass(seed = 73137, include: (x: number, z: numbe
     mesh.name = kind === 0 ? 'Green grass tufts' : 'Dry verge grass tufts';
     for (let i = 0; i < selected.length; i++) {
       const point = selected[i];
-      dummy.position.set(point.x, 0.075, point.z);
+      // The exterior terrain is a real sculpted mesh: tufts must root on
+      // its surface, not float at a fixed Y=0.075 next to the boundary.
+      // Keep a small overlap to prevent grass from hovering above the paint.
+      dummy.position.set(point.x, groundHeightAt(point.x, point.z) + 0.025, point.z);
       dummy.rotation.set(0, point.angle, 0);
       dummy.scale.setScalar(point.scale);
       dummy.updateMatrix();
@@ -155,6 +167,7 @@ export function createInstancedGrass(seed = 73137, include: (x: number, z: numbe
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.frustumCulled = false; // avoid entire-wide-area bounding-volume pop
+    mesh.userData.terrainHeightAligned = true;
     group.add(mesh);
   }
   return group;

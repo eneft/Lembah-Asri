@@ -112,3 +112,36 @@ test('grass is deterministic, varied, and excludes walkable paths/house/garden/w
   assert.ok(a.every(point => !(point.x > -42.2 && point.x < -16 && point.z > -10 && point.z < 13)), 'central dirt courtyard stays bare');
   assert.notDeepEqual(scatterLowPolyGrass(17).slice(0, 2), a.slice(0, 2));
 });
+
+
+test('fence exterior has rooted 3D grass at sculpted terrain elevation without blocking the gate',async()=>{
+  const {HOME_AREA,inHomeArea}=await import('../src/world/sceneAreas.ts');
+  const {homeLandscapeHeight}=await import('../src/world/homeLandscape.ts');
+  const inside=createInstancedGrass(73137,(x,z)=>inHomeArea(x,z));
+  const exterior=createInstancedGrass(73137,
+    (x,z)=>inHomeArea(x,z,HOME_AREA.grassPadding),homeLandscapeHeight);
+  const count=group=>group.children.reduce((sum,mesh)=>sum+mesh.count,0);
+  assert.ok(count(exterior)>count(inside),
+    '8m natural verge continues past artificial playable boundary');
+  assert.ok(exterior.children.length<=2,'instancing must remain mobile friendly');
+  const m=new THREE.Matrix4(),point=new THREE.Vector3();
+  let onOuterSlope=0,onFlat=0;
+  for(const mesh of exterior.children){
+    assert.equal(mesh.userData.terrainHeightAligned,true);
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,m);
+      point.setFromMatrixPosition(m);
+      const ground=homeLandscapeHeight(point.x,point.z);
+      assert.ok(Math.abs(point.y-ground-.025)<.0002,'grass roots must sit at actual 3D terrain height');
+      if(ground>.1)onOuterSlope++;
+      else onFlat++;
+      assert.ok(isGrassAllowed(point.x,point.z));
+      assert.ok(!(point.x>-20 && Math.abs(point.z-9)<2.55),
+        'no grass obstructing the continuous gate dirt road');
+    }
+  }
+  assert.ok(onOuterSlope>0,'some exterior grass actually follows a raised hill');
+  assert.ok(onFlat>0,'inside/outside grade remains connected at level ground');
+  assert.equal(isGrassAllowed(-45.5,-35),false,
+    'full winding creek excludes random meadow grass, bank sedges remain specialized');
+});

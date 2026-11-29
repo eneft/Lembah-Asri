@@ -25,7 +25,7 @@ import { installCreekCollision, guardCreekPlayerMovement } from './creekCollisio
 import { applyRiversidePaint } from './riversidePaint';
 import { villageFinishes, villageStream } from './villageSurfaces';
 import { CREEK_PAINTED_TEXTURES, carveVisualCreek, updateHomeCreekWater } from './homeCreek';
-import { applyMeadowAntiTileShader } from './meadowAntiTile';
+import { applyMeadowAntiTileShader, applyHomeCourtyardContinuity } from './meadowAntiTile';
 import { createPaintedTerrainPlane, loadPaintedTerrainTextures } from './terrainMaterials';
 import { createInstancedGrass } from './lowPolyGrass';
 import { applyLembahDaylight, applyHomeWarmMorning, HOME_WARM_MORNING, LEMBAH_DAYLIGHT } from './sceneArtDirection';
@@ -634,6 +634,14 @@ export class Game {
     // approved painterly albedo without adding dark overlay planes.
     applyMeadowAntiTileShader(ground.material, isolated);
     applyRiversidePaint(ground.material,'meadow');
+    // Reuse the ACTUAL approved 32x29m courtyard image at the fence/entry.
+    // A world-aligned feather extends its brush strokes into the outer grass,
+    // with no new download, terrain overlay, crop change or hard material seam.
+    if(isolated){
+      this.worldExportAssets.push(home.courtyardAlbedo.then(texture => {
+        if (texture) applyHomeCourtyardContinuity(ground.material, texture);
+      }));
+    }
     this.scene.add(ground);
     // Preserve the painted albedo: a transparent ShadowMaterial layer catches
     // actual character, roof and tree shadows without re-lighting the texture.
@@ -652,8 +660,12 @@ export class Game {
     }
     this.scene.add(this.characterContactShadow);
     // One or two InstancedMesh draws for all small 3D grass tufts.
+    // Root small grass in the sculpted outer terrain on BOTH sides of the
+    // playable line. Eight metres beyond the yard prevents a bald exterior
+    // strip; the creek channel, gate path and crops remain grass-free.
     this.scene.add(createInstancedGrass(73137, isolated
-      ? (x,z) => inHomeArea(x,z) : undefined));
+      ? (x,z) => inHomeArea(x,z,HOME_AREA.grassPadding) : undefined,
+      isolated ? homeLandscapeHeight : undefined));
     if (!isolated) {
       const plaza = new THREE.Mesh(new THREE.BoxGeometry(24,0.18,18), this.mat('#c8b991'));
       plaza.position.set(0,0.02,-5); plaza.receiveShadow = true; this.scene.add(plaza);
