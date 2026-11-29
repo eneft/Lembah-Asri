@@ -287,6 +287,10 @@ try {
     // export explicitly rather than report a successful white terrain.
     await page.getByRole('button',{name:'Export World JSON',exact:true}).click();
     await page.getByText(/Ekspor atlas terrain preview belum tersedia/).waitFor({timeout:150_000});
+    // World JSON must fail cleanly in the preview. Let the render loop
+    // resume after its guarded export finally{} before capturing the canvas.
+    await page.evaluate(()=>new Promise(resolve=>
+      requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await page.screenshot({path:gardenArtifacts+'/03-reload-preview.jpg',type:'jpeg',quality:90});
   } else {
     // Exercise the real download button on a fully loaded production world.
@@ -353,6 +357,63 @@ try {
   for (const clip of ['Walking','Running','Jump']) {
     assert.ok(art.has(prefix + 'models/character/clips/' + clip + '.json'), 'missing clip ' + clip);
     assert.ok(!art.has(prefix + 'models/character/' + clip + '.fbx'), 'downloaded duplicate mesh ' + clip);
+  }
+  if(unifiedPreview){
+    // Existing first shot and farming screenshots only view the house/bed.
+    // Capture the SAME landmark camera angles that previously revealed the
+    // tree, outer fence, ochre hills and road discontinuity on iPhone.
+    const inspector=await page.evaluate(()=>{
+      const root=document.getElementById('root');
+      const key=Object.keys(root??{}).find(k=>k.startsWith('__reactContainer
+} finally {
+  await browser?.close();
+  server.closeAllConnections();
+  await new Promise(resolve => server.close(resolve));
+}
+));
+      if(!key)return 'no-react-root';
+      const holder=root[key],start=holder.stateNode?.current??holder;
+      const stack=[start],seen=new Set();
+      while(stack.length){
+        const fiber=stack.pop();
+        if(!fiber||seen.has(fiber))continue;
+        seen.add(fiber);
+        for(let hook=fiber.memoizedState;hook&&typeof hook==='object'&&
+          'memoizedState' in hook;hook=hook.next){
+          const value=hook.memoizedState?.current;
+          if(value?.scene?.isScene&&value?.player?.setTranslation&&value?.camera?.isCamera){
+            window.__terrainArtReview=value;return 'game-found';
+          }
+        }
+        if(fiber.sibling)stack.push(fiber.sibling);
+        if(fiber.child)stack.push(fiber.child);
+      }
+      return 'game-ref-unavailable';
+    });
+    assert.equal(inspector,'game-found','cannot capture actual preview landmarks');
+    const landmark=async(x,z,yaw,name)=>{
+      await page.evaluate(({x,z,yaw})=>{
+        const game=window.__terrainArtReview,p={x,y:1.05,z};
+        game.player.setTranslation(p,true);
+        game.player.setLinvel({x:0,y:0,z:0},true);
+        game.currentPhysicsPosition.set(x,p.y,z);
+        game.previousPhysicsPosition.copy(game.currentPhysicsPosition);
+        game.playerMesh.position.set(x,p.y-.84,z);
+        game.yaw=yaw;game.cameraDistance=10.2;
+        game.camera.position.set(x+Math.sin(yaw)*10.2,p.y+5.6,z+Math.cos(yaw)*10.2);
+        game.cameraFocus.set(x,1.45,z);
+        game.camera.lookAt(game.cameraFocus);
+      },{x,z,yaw});
+      await page.evaluate(()=>new Promise(resolve=>{
+        let frames=0;const tick=()=>++frames>=4?resolve():requestAnimationFrame(tick);
+        requestAnimationFrame(tick);
+      }));
+      await page.screenshot({path:gardenArtifacts+'/'+name+'.jpg',type:'jpeg',quality:91});
+    };
+    await landmark(-20.5,10.2,-.8,'04-big-tree-roots-yard');
+    await landmark(-18.6,9.1,-1.25,'05-gate-continuous-path');
+    await landmark(-15.1,15.6,-1.32,'06-hillside-olive-world');
+    assert.deepEqual(failures,[],'visual landmarks must not trigger WebGL errors');
   }
   assert.deepEqual(failures,[]);
   console.log('Touch actions, soil, saved seed and WebGL garden verified from the production build.');
