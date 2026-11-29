@@ -97,3 +97,27 @@ test('ground, garden, shoulder and bank use one shared sampler and global coordi
   }
   disposeWorldTerrainPaint(paint);tex.dispose();
 });
+
+test('baked atlas resolution and secondary UV preserve authored local mask coordinates',async()=>{
+  const {worldAtlasSize,stampWorldAtlasUV,worldAtlasMap,markWorldAtlas}=await import('../src/world/worldTerrainAtlas.ts');
+  assert.equal(worldAtlasSize(8192,false),4096);
+  assert.equal(worldAtlasSize(8192,true),2048);
+  assert.equal(worldAtlasSize(1024,false),1024);
+  const atlas=new THREE.DataTexture(new Uint8Array(4),1,1);
+  const mat=new THREE.MeshBasicMaterial();
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(4,4),mat);
+  mesh.position.set(-16.5,0,9);mesh.rotation.x=-Math.PI/2;
+  const orig=Array.from(mesh.geometry.getAttribute('uv').array);
+  stampWorldAtlasUV(mesh);
+  assert.deepEqual(Array.from(mesh.geometry.getAttribute('uv').array),orig);
+  const uv=mesh.geometry.getAttribute('uv1');
+  const point=new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute('position'),0).applyMatrix4(mesh.matrixWorld);
+  const expected=worldTerrainUV(point.x,point.z);
+  assert.ok(Math.abs(uv.getX(0)-expected.u)<1e-6 && Math.abs(uv.getY(0)-expected.v)<1e-6);
+  const secondary=worldAtlasMap(atlas,1);
+  assert.equal(secondary.source,atlas.source);
+  assert.equal(secondary.channel,1);assert.equal(atlas.channel,0);
+  markWorldAtlas(mat,atlas,'shoulder');
+  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-baked-v1');
+  secondary.dispose();atlas.dispose();mat.dispose();mesh.geometry.dispose();
+});

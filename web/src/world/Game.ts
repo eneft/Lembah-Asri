@@ -29,6 +29,7 @@ import { applyMeadowAntiTileShader, applyHomeCourtyardContinuity } from './meado
 import { loadUnifiedHomeGrass, applyUnifiedExteriorGrass, applyUnifiedCourtyardGrass } from './unifiedHomeGrass';
 import { loadHomeFootpathPaint, paintHomeWalkingEarth } from './homeFootpathPaint';
 import { activateUnifiedHomeTerrain, isUnifiedTerrainPreview } from './unifiedTerrainPreview';
+import { worldAtlasPNG } from './worldTerrainAtlas';
 import { createPaintedTerrainPlane, loadPaintedTerrainTextures } from './terrainMaterials';
 import { createInstancedGrass } from './lowPolyGrass';
 import { applyLembahDaylight, applyHomeWarmMorning, HOME_WARM_MORNING, LEMBAH_DAYLIGHT } from './sceneArtDirection';
@@ -94,6 +95,15 @@ export class Game {
   private houseStairs?: HouseStairPhysics;
   private farm!: HomeFarm | ChapterFarm;
   private gardenGround!: GardenGround;
+
+  async exportTerrainAtlasPNG():Promise<Blob>{
+    await Promise.all(this.worldExportAssets);
+    const mesh=this.scene.getObjectByName('Unified home world terrain');
+    if(!(mesh instanceof THREE.Mesh)||!(mesh.material instanceof THREE.MeshBasicMaterial)||
+      !(mesh.material.map instanceof THREE.DataTexture)||this.host.dataset.worldTerrain!=='unified-ready')
+      throw new Error('Atlas terrain belum siap; buka mode unified.');
+    return worldAtlasPNG(mesh.material.map);
+  }
 
   private exportingScene = false;
   async exportWorldJSON(): Promise<string> {

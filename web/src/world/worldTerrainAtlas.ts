@@ -116,3 +116,29 @@ export function markWorldAtlas(material:THREE.MeshBasicMaterial,atlas:THREE.Text
   material.userData.worldAtlasSize=atlas.image.width;
   material.needsUpdate=true;
 }
+
+/** Encode the actual GPU-baked pixels, not a screenshot or a concept map.
+ * PNG row zero is v=1, so standard Three.js TextureLoader flipY=true restores
+ * the exact UV orientation of the runtime DataTexture (flipY=false).
+ */
+export function worldAtlasPNG(atlas:THREE.DataTexture):Promise<Blob>{
+  const {data,width,height}=atlas.image;
+  if(!(data instanceof Uint8Array)||data.length!==width*height*4)
+    return Promise.reject(new Error('Invalid baked atlas pixels'));
+  const canvas=document.createElement('canvas');
+  canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return Promise.reject(new Error('Cannot encode world atlas'));
+  const image=ctx.createImageData(width,height);
+  const stride=width*4;
+  for(let row=0;row<height;row++){
+    image.data.set(data.subarray(row*stride,(row+1)*stride),(height-1-row)*stride);
+  }
+  ctx.putImageData(image,0,0);
+  return new Promise((resolve,reject)=>{
+    canvas.toBlob(blob=>{
+      canvas.width=canvas.height=0;
+      if(blob)resolve(blob);else reject(new Error('Atlas PNG encoding failed'));
+    },'image/png');
+  });
+}

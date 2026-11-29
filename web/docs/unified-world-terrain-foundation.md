@@ -32,3 +32,10 @@ Use `?terrain=unified` on a build of this branch. The default URL and the story 
 
 ## Remaining acceptance gates
 This is a layered **runtime** material, not yet a single authored/baked atlas. Preview export explicitly reports that atlas export is unavailable; the default game's export remains unchanged. Before removing the preview guard or switching the default, bake a high-resolution portable albedo atlas, review actual screenshots against the agreed art reference, and verify mobile frame rate and visual fit at the house skirt, bridge, garden and gate. The current scene bounds and playable collision remain unchanged.
+
+## Stage 3 — baked global albedo
+The preview now bakes its original shared grass/dirt pigments and normalized RGBA mask into a single sRGB albedo on the existing GPU. 4096² on desktop, 2048² on coarse-pointer devices, capped by device texture capabilities. One native map is used by the main terrain; the sculpted bank shoulders and garden share its pixel source via channel 1 while retaining local alpha UV0. The wet-bank shader blends the same atlas onto its upper lip. Garden state remains dynamic.
+
+Use **Export Terrain Atlas PNG** in the unified preview to save the actual atlas pixels (not a screenshot). CI also publishes that PNG with preview screenshots after validating dimensions, alpha and distinct road/meadow samples. For a standard Three.js TextureLoader use flipY=true; the exported PNG is vertically flipped from the runtime DataTexture readback so its UV remains identical.
+
+Full World JSON export for this preview is intentionally guarded: the creek discard, wet-bank blend and live crop state still require a geometry/portable-material export pass. Default mode export remains unchanged. Atlas baking reuses existing hand-painted source artwork; higher texel density does not create new authored brush detail. Visual acceptance and default-mode migration remain separate gates.

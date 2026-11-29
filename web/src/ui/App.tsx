@@ -113,6 +113,22 @@ export default function App() {
     gameRef.current?.setTouchRun(next);
   };
 
+  const exportAtlas = async () => {
+    const game=gameRef.current;
+    if(!game||exporting)return;
+    setExporting(true);setExportNotice('Menyiapkan atlas terrain PNG...');
+    try{
+      const blob=await game.exportTerrainAtlasPNG();
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;a.download='Lembah-Asri-World-Albedo.png';a.click();
+      window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
+      setExportNotice('Atlas terrain PNG disiapkan.');
+    }catch(reason){
+      setExportNotice('Export gagal: '+(reason instanceof Error?reason.message:String(reason)));
+    }finally{setExporting(false);}
+  };
+
   const exportWorld = async () => {
     const game = gameRef.current;
     if (!game || exporting) return;
@@ -169,6 +185,9 @@ export default function App() {
         onClick={() => void exportWorld()} title="Unduh scene visual untuk Three.js Editor">
         {exporting ? 'Exporting...' : 'Export World JSON'}
       </button>}
+      {ready && new URLSearchParams(window.location.search).get('terrain')==='unified' &&
+        <button type="button" className="perf-toggle" disabled={exporting}
+          onClick={()=>void exportAtlas()}>Export Terrain Atlas PNG</button>}
       {exportNotice && <small role="status" className="perf-reading">{exportNotice}</small>}
       <button
         type="button" className="perf-toggle" disabled={!ready} aria-pressed={showPerformance}

@@ -75,6 +75,12 @@ try {
       return canvas?.dataset.worldTerrain==='unified-ready' &&
         surfaces.every(m=>m?.visible&&m.material?.userData?.worldTerrainUV==='single-global-atlas') &&
         ground.geometry.getAttribute('uv').count===89*95 &&
+        ground.material.map?.isDataTexture===true &&
+        [2048,4096].includes(ground.material.map.image.width) &&
+        ground.material.map.image.width===ground.material.map.image.height &&
+        ground.material.userData.worldAtlasRevision==='world-albedo-baked-v1' &&
+        garden.material.map?.source===ground.material.map.source &&
+        surfaces.slice(2,4).every(m=>m.material.map?.source===ground.material.map.source) &&
         !!garden.geometry.getAttribute('gardenPaint') &&
         retired.every(name=>get(name)?.visible===false) &&
         !!get('Shallow stream west of childhood home');
@@ -134,6 +140,34 @@ try {
   await page.locator('.game-canvas[data-fence-revision="authored-shared-posts-v1"][data-fence-texture-revision="original-authored-glb"]').waitFor({timeout:120_000});
   await mkdir(gardenArtifacts,{recursive:true});
   await page.screenshot({path:gardenArtifacts+'/00-pagar-sambungan.jpg',type:'jpeg',quality:90});
+  if(unifiedPreview){
+    const atlasStats=await page.evaluate(()=>{
+      const ground=window.testScenes?.map(s=>s.getObjectByName('Unified home world terrain')).find(Boolean);
+      const {data,width,height}=ground.material.map.image;
+      const at=(x,z)=>{
+        const i=(Math.min(height-1,Math.max(0,Math.floor((z+48)/94*height)))*width+
+          Math.min(width-1,Math.max(0,Math.floor((x+79)/88*width))))*4;
+        return Array.from(data.slice(i,i+4));
+      };
+      return {width,height,road:at(-16.5,9),meadow:at(-12,15)};
+    });
+    assert.equal(atlasStats.road[3],255);
+    assert.equal(atlasStats.meadow[3],255);
+    assert.ok(atlasStats.road.slice(0,3).reduce((s,n)=>s+n,0)>30);
+    assert.notDeepEqual(atlasStats.road,atlasStats.meadow,'road and meadow must be distinctly baked');
+    const waiting=page.waitForEvent('download',{timeout:150_000});
+    await page.getByRole('button',{name:'Export Terrain Atlas PNG',exact:true}).click();
+    const dl=await waiting;
+    assert.equal(dl.suggestedFilename(),'Lembah-Asri-World-Albedo.png');
+    const file=gardenArtifacts+'/Lembah-Asri-World-Albedo.png';
+    await dl.saveAs(file);
+    const png=await readFile(file);
+    assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a');
+    assert.equal(png.readUInt32BE(16),atlasStats.width);
+    assert.equal(png.readUInt32BE(20),atlasStats.height);
+    console.log('Verified actual baked world albedo PNG',atlasStats);
+  }
+
   const modeChoice = page.getByRole('combobox',{name:'Mode kontrol'});
   const controlMode = () => page.locator('.game-shell').getAttribute('data-control-mode');
   assert.equal(await modeChoice.inputValue(),'auto','first visit uses automatic mode');

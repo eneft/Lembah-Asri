@@ -130,7 +130,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unified-terrain-preview
-          path: web/artifacts/unified-terrain/*.jpg
+          path: |
+            web/artifacts/unified-terrain/*.jpg
+            web/artifacts/unified-terrain/*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Render and capture the 3D creek, immersed mossy GLBs and timber bridge
