@@ -360,10 +360,28 @@ try {
     assert.ok(!art.has(prefix + 'models/character/' + clip + '.fbx'), 'downloaded duplicate mesh ' + clip);
   }
   if(unifiedPreview){
+    // The farming test uses page.clock.setFixedTime to harvest crops. Use a
+    // fresh browser context with a real clock and no previous input/action
+    // state for physics and scenic review.
+    const reviewPage=await browser.newPage({viewport:{width:960,height:640},
+      deviceScaleFactor:0.75,hasTouch:true,isMobile:true});
+    reviewPage.setDefaultTimeout(60_000);
+    reviewPage.on('pageerror',e=>{failures.push(e.message);console.error(e.stack);});
+    reviewPage.on('console',m=>{
+      if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|Could not initialise WebGL/i.test(m.text()))
+        failures.push(m.text());
+    });
+    await reviewPage.route('https://fonts.googleapis.com/**',route=>route.abort());
+    // Close the old WebGL context so it cannot compete for CPU/GPU or input.
+    await page.close();
+    await reviewPage.goto('http://127.0.0.1:'+server.address().port+prefix+
+      '?view=sungai&terrain=unified',{waitUntil:'domcontentloaded'});
+    await reviewPage.getByText('3D WORLD READY',{exact:true}).waitFor({timeout:150_000});
+    await reviewPage.locator('.game-canvas[data-world-terrain="unified-ready"]').waitFor({timeout:150_000});
     // Existing first shot and farming screenshots only view the house/bed.
     // Capture the SAME landmark camera angles that previously revealed the
     // tree, outer fence, ochre hills and road discontinuity on iPhone.
-    const inspector=await page.evaluate(()=>{
+    const inspector=await reviewPage.evaluate(()=>{
       const root=document.getElementById('root');
       const key=Object.keys(root??{}).find(k=>k.startsWith('__reactContainer'));
       if(!key)return 'no-react-root';
@@ -376,7 +394,8 @@ try {
         for(let hook=fiber.memoizedState;hook&&typeof hook==='object'&&
           'memoizedState' in hook;hook=hook.next){
           const value=hook.memoizedState?.current;
-          if(value?.scene?.isScene&&value?.player?.setTranslation&&value?.camera?.isCamera){
+          if(value?.scene?.isScene&&value?.player?.setTranslation&&value?.camera?.isCamera&&
+            value.running===true&&value.renderer?.domElement?.isConnected&&value.playerMesh){
             window.__terrainArtReview=value;return 'game-found';
           }
         }
@@ -386,13 +405,85 @@ try {
       return 'game-ref-unavailable';
     });
     assert.equal(inspector,'game-found','cannot capture actual preview landmarks');
-    // The farming test above has already validated real Rapier locomotion,
-    // Jump and saved crops. Never teleport its player just to take art shots:
-    // physics interpolation and the camera height smoother can temporarily
-    // point a following camera at an empty backdrop. Freeze only the QA
-    // animation loop at the end of the test and place the spectator camera.
+    // Repeat the established creek collision harness on the actual unified
+    // preview, rather than relying on the legacy/default creek test.
+    await reviewPage.waitForFunction(()=>{
+      const scene=window.__terrainArtReview.scene;
+      return scene.getObjectByName('West wooden bridge walkway')?.userData.userBridgeLoaded===true &&
+        scene.getObjectByName('Rumah Masa Kecil / Playable House Garden')?.userData.paintedCreekLoaded;
+    },null,{timeout:120000});
+    const creek=await reviewPage.evaluate(()=>{
+      const scene=window.__terrainArtReview.scene;
+      const ground=scene.getObjectByName('Unified home world terrain');
+      const water=scene.getObjectByName('Shallow stream west of childhood home');
+      const banks=['West bank sculpted meadow terrain','East bank sculpted meadow terrain']
+        .map(name=>scene.getObjectByName(name));
+      return {
+        shared:banks.every(b=>b?.material?.map?.source===ground.material.map.source),
+        waterStyle:water?.material?.userData?.clearWaterStyle,
+        transparent:water?.material?.transparent,
+        submerged:scene.getObjectByName('Curated original UV textured rock placements')?.userData.fullySubmergedRocks
+      };
+    });
+    assert.equal(creek.shared,true,'both creek shoulders must sample the global atlas');
+    assert.equal(creek.waterStyle,'clear-turquoise-painterly-stage3-v1');
+    assert.equal(creek.transparent,true);
+    assert.equal(creek.submerged,4);
+    const motion=await reviewPage.evaluate(async()=>{
+      const game=window.__terrainArtReview;
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      const initialLast=game.last,initialWater=game.creekElapsedSeconds;
+      for(let i=0;i<3;i++)await frame();
+      if(!game.running||game.exportingScene||!(game.last>initialLast)||
+        !(game.creekElapsedSeconds>initialWater))
+        throw new Error('Live game loop inactive before collision QA: '+JSON.stringify({
+          running:game.running,exporting:game.exportingScene,last:game.last,initialLast,
+          water:game.creekElapsedSeconds,initialWater,clock:performance.now()}));
+      async function run(x,z,direction,frames,jump=false){
+        game.setTouchMove(0,0);game.setTouchRun(false);
+        game.player.setTranslation({x,y:.86,z},true);
+        game.player.setLinvel({x:0,y:0,z:0},true);
+        game.currentPhysicsPosition.set(x,.86,z);game.previousPhysicsPosition.copy(game.currentPhysicsPosition);
+        game.yaw=0;
+        for(let i=0;i<15;i++)await frame();
+        const initial=game.player.translation();
+        const initialTick=game.last;
+        game.setTouchRun(true);game.setTouchMove(direction,0);
+        if(jump)game.triggerJump();
+        for(let i=0;i<frames;i++)await frame();
+        const end=game.player.translation();
+        if(!(game.last>initialTick)||Math.abs(end.x-initial.x)<.25)
+          throw new Error('Controller did not advance toward creek: '+JSON.stringify({
+            start:initial,end,running:game.running,hoeActive:game.hoe?.active,
+            input:game.touchMove,last:game.last,initialTick}));
+        game.setTouchMove(0,0);game.setTouchRun(false);
+        const p=game.player.translation();return {x:p.x,y:p.y,z:p.z};
+      }
+      // Visual QA above already exercised the real renderer and captured all
+      // requested views. Software WebGL in CI can take seconds per frame; for
+      // input-only verification suppress drawing, not the game loop, Rapier
+      // steps, input processing, animations or runtime movement guard.
+      const render=game.renderer.render;
+      game.renderer.render=()=>{};
+      try {
+        const west=await run(-50,0,1,120,true);
+        const east=await run(-41.6,0,-1,120);
+        const bridge=await run(-49.4,8.6,1,180);
+        return {west,east,bridge};
+      } finally {
+        game.setTouchMove(0,0);game.setTouchRun(false);
+        game.renderer.render=render;
+      }
+    });
+    assert.ok(motion.west.x<-47.1,'live mobile run+jump cannot enter west bank: '+JSON.stringify(motion));
+    assert.ok(motion.east.x>-43.7,'live mobile run cannot enter east bank: '+JSON.stringify(motion));
+    assert.ok(motion.bridge.x>-42.8,'live controller must still cross the real bridge: '+JSON.stringify(motion));
+    console.log('Live bridge-only creek collision verified',JSON.stringify(motion));
+
+    // Physics tests above use a live controller. For static art captures,
+    // freeze only this disposable QA scene and place the spectator camera.
     const cameraShot=async(position,focus,name)=>{
-      const result=await page.evaluate(({position,focus})=>{
+      const result=await reviewPage.evaluate(({position,focus})=>{
         const game=window.__terrainArtReview;
         if(game.running){
           game.running=false;
@@ -439,7 +530,11 @@ try {
     await cameraShot([-24.5,7.0,16.5],[-19.5,2.0,10.8],'04-big-tree-roots-yard');
     await cameraShot([-27,7.0,12.5],[-15.0,1.8,9.0],'05-gate-continuous-path');
     await cameraShot([-24,8.0,20.0],[-10.0,3.0,15.0],'06-hillside-olive-world');
+    await cameraShot([-39.5,6.5,13.5],[-45.4,.1,8.6],'07-unified-creek-bridge');
+    await cameraShot([-50.5,7,3],[-45.5,.2,9],'08-unified-creek-opposite-bank');
+    await cameraShot([-35.7,6.5,12.1],[-35,1.0,6.5],'09-unified-house-ground');
     assert.deepEqual(failures,[],'visual landmarks must not trigger WebGL errors');
+    await reviewPage.close();
   }
   assert.deepEqual(failures,[]);
   console.log('Touch actions, soil, saved seed and WebGL garden verified from the production build.');
