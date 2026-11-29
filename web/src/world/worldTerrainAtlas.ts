@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WORLD_TERRAIN,worldTerrainUV } from './worldTerrainMasks.ts';
 import {createWorldTerrainPaint,disposeWorldTerrainPaint,WORLD_PIGMENT_GLSL,type WorldTerrainAlbedos} from './worldTerrainMaterial.ts';
 
-export const WORLD_ATLAS_REVISION='world-albedo-v2-painted-verges';
+export const WORLD_ATLAS_REVISION='world-albedo-v3-home-front-reference';
 export function worldAtlasSize(maxTextureSize:number,lowMemory:boolean):number {
   const desired=lowMemory?2048:4096;
   return Math.min(desired,2**Math.floor(Math.log2(Math.max(1,maxTextureSize))));
