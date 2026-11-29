@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { HOME_LANDSCAPE,homeLandscapeHeight } from './homeLandscape.ts';
 import { carveVisualCreek } from './homeCreek.ts';
 import { WORLD_TERRAIN,worldTerrainUV,sampleWorldTerrain } from './worldTerrainMasks.ts';
-import { createWorldTerrainMaterial,type WorldTerrainAlbedos } from './worldTerrainMaterial.ts';
+import { createWorldTerrainMaterial,type WorldTerrainAlbedos,type WorldTerrainPaint } from './worldTerrainMaterial.ts';
 import { loadUnifiedHomeGrass } from './unifiedHomeGrass.ts';
 import { loadHomeFootpathPaint } from './homeFootpathPaint.ts';
 
@@ -11,7 +11,7 @@ import { loadHomeFootpathPaint } from './homeFootpathPaint.ts';
  * bed's detailed sculpted geometry and Rapier colliders remain separate.
  */
 export function createUnifiedWorldTerrain(albedo:WorldTerrainAlbedos,
-  maskSize=WORLD_TERRAIN.maskSize){
+  maskSize:number=WORLD_TERRAIN.maskSize,shared?:WorldTerrainPaint){
   const {x,z,width,depth}=HOME_LANDSCAPE;
   const geometry=new THREE.PlaneGeometry(width,depth,88,94);
   const p=geometry.getAttribute('position'),uv=geometry.getAttribute('uv');
@@ -22,8 +22,8 @@ export function createUnifiedWorldTerrain(albedo:WorldTerrainAlbedos,
     uv.setXY(i,u,v);
   }
   geometry.computeVertexNormals();geometry.computeBoundingSphere();
-  const ground=new THREE.Mesh(geometry,createWorldTerrainMaterial(albedo,maskSize));
-  ground.name='Unified home world terrain — draft';
+  const ground=new THREE.Mesh(geometry,createWorldTerrainMaterial(albedo,maskSize,shared));
+  ground.name='Unified home world terrain';
   ground.position.set(x,0,z);
   ground.rotation.x=-Math.PI/2;
   ground.userData.worldTerrainRevision=WORLD_TERRAIN.revision;
