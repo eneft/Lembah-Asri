@@ -39,3 +39,6 @@ The preview now bakes its original shared grass/dirt pigments and normalized RGB
 Use **Export Terrain Atlas PNG** in the unified preview to save the actual atlas pixels (not a screenshot). CI also publishes that PNG with preview screenshots after validating dimensions, alpha and distinct road/meadow samples. For a standard Three.js TextureLoader use flipY=true; the exported PNG is vertically flipped from the runtime DataTexture readback so its UV remains identical.
 
 Full World JSON export for this preview is intentionally guarded: the creek discard, wet-bank blend and live crop state still require a geometry/portable-material export pass. Default mode export remains unchanged. Atlas baking reuses existing hand-painted source artwork; higher texel density does not create new authored brush detail. Visual acceptance and default-mode migration remain separate gates.
+
+## Stage 4 — Ground cover continuity
+Courtyard and exterior instanced blades now conform to the exact same baked albedo value field and global path/root mask. The original seeded positions, blades, stones, and protected crop/building areas are retained. Walking routes do not collect stray tufts from the previous local courtyard scatter. No additional draw calls or collision geometry. The default scene remains untouched.

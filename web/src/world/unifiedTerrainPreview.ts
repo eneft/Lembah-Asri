@@ -5,6 +5,7 @@ import { loadUnifiedHomeGrass } from './unifiedHomeGrass.ts';
 import { loadHomeFootpathPaint } from './homeFootpathPaint.ts';
 import { carveVisualCreek } from './homeCreek.ts';
 import { createInstancedGrass } from './lowPolyGrass.ts';
+import { conformWorldGrass } from './worldTerrainCover.ts';
 import { homeLandscapeHeight } from './homeLandscape.ts';
 import { HOME_AREA,inHomeArea } from './sceneAreas.ts';
 import type { HomeStage } from './homeStage.ts';
@@ -106,6 +107,10 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
   retired.forEach(mesh=>{mesh!.visible=false;});
   oldGround.visible=false;
   oldGrass.visible=false;
+  const yardCover=home.root.getObjectByName('Childhood home organic ground details');
+  const exteriorCover=conformWorldGrass(cover,atlas);
+  const courtyardCover=yardCover?conformWorldGrass(yardCover,atlas):{count:0,removed:0};
+  ground.userData.worldGroundCover={exterior:exteriorCover,courtyard:courtyardCover};
   scene.add(ground,cover);
   return true;
 }

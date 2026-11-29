@@ -121,3 +121,28 @@ test('baked atlas resolution and secondary UV preserve authored local mask coord
   assert.equal(mat.userData.worldAtlasRevision,'world-albedo-baked-v1');
   secondary.dispose();atlas.dispose();mat.dispose();mesh.geometry.dispose();
 });
+
+test('inside and outside ground cover obey one baked terrain palette and path mask',async()=>{
+  const {conformWorldGrass,UNIFIED_GRASS_PALETTE}=await import('../src/world/worldTerrainCover.ts');
+  const atlas=new THREE.DataTexture(new Uint8Array([145,165,94,255]),1,1);
+  const group=new THREE.Group();
+  for(const name of ['Courtyard green grass clumps','Green grass tufts']){
+    const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(.1,.1,.1),
+      new THREE.MeshBasicMaterial({color:'#ffff00'}),2);
+    mesh.name=name;
+    mesh.setMatrixAt(0,new THREE.Matrix4().makeTranslation(-16.5,0,9));
+    mesh.setMatrixAt(1,new THREE.Matrix4().makeTranslation(-12,0,15));
+    group.add(mesh);
+  }
+  assert.deepEqual(conformWorldGrass(group,atlas),{count:2,removed:2});
+  for(const mesh of group.children){
+    assert.equal(mesh.count,1);
+    assert.equal(mesh.material.color.getHexString(),UNIFIED_GRASS_PALETTE.green.slice(1));
+    const matrix=new THREE.Matrix4();mesh.getMatrixAt(0,matrix);
+    assert.equal(matrix.elements[12],-12);
+    assert.equal(matrix.elements[14],15);
+    assert.equal(mesh.userData.worldGrassPaint,'one-atlas-ground-cover-v1');
+    mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();
+  }
+  atlas.dispose();
+});

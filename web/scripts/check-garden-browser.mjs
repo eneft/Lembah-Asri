@@ -79,6 +79,8 @@ try {
         [2048,4096].includes(ground.material.map.image.width) &&
         ground.material.map.image.width===ground.material.map.image.height &&
         ground.material.userData.worldAtlasRevision==='world-albedo-baked-v1' &&
+        ground.userData.worldGroundCover?.courtyard?.count>0 &&
+        ground.userData.worldGroundCover?.exterior?.count>0 &&
         garden.material.map?.source===ground.material.map.source &&
         surfaces.slice(2,4).every(m=>m.material.map?.source===ground.material.map.source) &&
         !!garden.geometry.getAttribute('gardenPaint') &&
