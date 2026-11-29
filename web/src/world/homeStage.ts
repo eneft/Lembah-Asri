@@ -76,6 +76,7 @@ export type HomeStage = {
   garden: GardenSurface;
   gardenGround: GardenGround;
   houseReady: Promise<boolean>;
+  courtyardAlbedo: Promise<THREE.Texture | undefined>;
   houseCollision: { mesh?: HouseCollisionMesh };
   ready: Promise<boolean>;
 };
@@ -462,7 +463,7 @@ export function createHomeStage(loadApprovedModel = true, chapter = false, isola
     data[(y * width + x) * 4 + 1] *= 1 - gardenProfile(u, t).coverage;
   }
   wearMask.needsUpdate = true;
-  floorPatch(root, 'Path from the house gate to the village', isolated ? 7.5 : 22, 3.3, isolated ? -15.75 : -8.5, HOME.gate.z, '#b9a27d', 0.066, 'path', true);
+  floorPatch(root, 'Path from the house gate to the village', isolated ? 13 : 22, 3.3, isolated ? -13 : -8.5, HOME.gate.z, '#b9a27d', 0.066, 'path', true);
   // A wider approach helps the enlarged house read as the protagonist's home.
   // Ends at the actual front wall rather than diving under the house.
   const entrance = floorPatch(root, 'House entrance footpath', 3.8, 12.8,
@@ -757,5 +758,5 @@ export function createHomeStage(loadApprovedModel = true, chapter = false, isola
     return false;
   });
 
-  return { root, solids, cameraBlockers, garden, gardenGround, houseCollision, houseReady: loaded, ready: Promise.all([loaded, shedReady, wellReady, orchardReady, rockReady, fencePBRReady, creekArtReady, bridgeArtReady, uploadedBridgeReady, gardenReady, shadeReady]).then(([house]) => house) };
+  return { root, solids, cameraBlockers, garden, gardenGround, courtyardAlbedo, houseCollision, houseReady: loaded, ready: Promise.all([loaded, shedReady, wellReady, orchardReady, rockReady, fencePBRReady, creekArtReady, bridgeArtReady, uploadedBridgeReady, gardenReady, shadeReady]).then(([house]) => house) };
 }
