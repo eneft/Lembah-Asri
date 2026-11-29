@@ -364,13 +364,7 @@ try {
     // tree, outer fence, ochre hills and road discontinuity on iPhone.
     const inspector=await page.evaluate(()=>{
       const root=document.getElementById('root');
-      const key=Object.keys(root??{}).find(k=>k.startsWith('__reactContainer
-} finally {
-  await browser?.close();
-  server.closeAllConnections();
-  await new Promise(resolve => server.close(resolve));
-}
-));
+      const key=Object.keys(root??{}).find(k=>k.startsWith('__reactContainer'));
       if(!key)return 'no-react-root';
       const holder=root[key],start=holder.stateNode?.current??holder;
       const stack=[start],seen=new Set();
