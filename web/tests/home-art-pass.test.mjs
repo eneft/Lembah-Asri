@@ -53,6 +53,55 @@ test('leaf UV atlas is painted pigment, not a flat vertex tint', () => {
   }
 });
 
+test('banana stalks are curved, textured and placed without blocking the doorway', () => {
+  const group = createHomeArtPass();
+  const banana = group.getObjectByName('Tall banana clump behind garden side of house');
+  assert.ok(banana instanceof THREE.InstancedMesh);
+  assert.equal(banana.count, 2, 'preserve the two planted banana clusters');
+  assert.equal(banana.castShadow, true);
+  assert.equal(banana.material.map.image.width, 128, 'share the painted plant atlas');
+  assert.equal(banana.material.toneMapped, false);
+  const pos = banana.geometry.getAttribute('position');
+  const uv = banana.geometry.getAttribute('uv');
+  const colors = banana.geometry.getAttribute('color');
+  assert.ok(pos.count > 2500 && pos.count < 6000, 'low-poly layered suckers, not straight rods');
+  assert.equal(pos.count, uv.count);
+  assert.equal(pos.count, colors.count);
+  for (let i = 0; i < pos.count; i++) {
+    for (const v of [pos.getX(i), pos.getY(i), pos.getZ(i),
+      uv.getX(i), uv.getY(i), colors.getX(i), colors.getY(i), colors.getZ(i)])
+      assert.ok(Number.isFinite(v), 'banana vertex values must be finite');
+  }
+  // The first 9 * 12 * 6 positions form the bent main pseudostem.
+  const center = (low, high) => {
+    let x = 0, z = 0, n = 0;
+    for (let i = 0; i < 9 * 12 * 6; i++) {
+      const y = pos.getY(i);
+      if (y >= low && y <= high) {
+        x += pos.getX(i);
+        z += pos.getZ(i);
+        n++;
+      }
+    }
+    assert.ok(n > 8);
+    return [x / n, z / n];
+  };
+  const [bx, bz] = center(0, .14);
+  const [tx, tz] = center(1.43, 1.59);
+  assert.ok(tx - bx > .12, 'adult stem leans instead of rising perfectly straight');
+  assert.ok(bz - tz > .05, 'main stem has natural two-axis curvature');
+  const matrix = new THREE.Matrix4();
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  banana.getMatrixAt(0, matrix);
+  matrix.decompose(p, q, s);
+  assert.ok(Math.abs(p.x + 24.85) < .001 && Math.abs(p.z + 7.45) < .001);
+  const tall = s.x;
+  banana.getMatrixAt(1, matrix);
+  matrix.decompose(p, q, s);
+  assert.ok(Math.abs(p.x + 24) < .001 && Math.abs(p.z + 7.15) < .001);
+  assert.ok(tall > s.x * 1.5, 'adult and child clumps must differ in height');
+});
+
 test('production environment pass is actual instanced 3D foliage and UV-textured stones', () => {
   const group = createHomeArtPass();
   assert.equal(group.name,'Lembah Asri hand-painted 3D environment art pass');
