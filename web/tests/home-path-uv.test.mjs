@@ -9,7 +9,8 @@ import {
 const WALKED = [
   'House entrance footpath',
   'Worn central courtyard',
-  'Path from the house gate to the village'
+  'Path from the house gate to the village',
+  'Worn earth connection from yard to outside gate'
 ];
 const eps = 2e-6;
 
@@ -17,7 +18,7 @@ test('the 8-metre path UV proposal uses one absolute world X/Z origin', () => {
   assert.equal(HOME_FOOTPATH_UV.tileMetres, 8);
   assert.equal(HOME_FOOTPATH_UV.shaderAttribute, 'pathUV');
   assert.equal(HOME_FOOTPATH_UV.keepsExistingAlbedo, true);
-  assert.equal(HOME_FOOTPATH_UV.sourceIsPrevisualization, true);
+  assert.equal(HOME_FOOTPATH_UV.sourceIsPrevisualization, false);
   assert.deepEqual(homeFootpathUV(HOME.gate.x,HOME.gate.z),{
     u:-2.0625,v:1.125
   });
@@ -74,22 +75,31 @@ test('separate overlapping path patches have NO UV resets at their seams',()=>{
   const entrance=stage.root.getObjectByName('House entrance footpath');
   const worn=stage.root.getObjectByName('Worn central courtyard');
   const outer=stage.root.getObjectByName('Path from the house gate to the village');
+  const connector=stage.root.getObjectByName('Worn earth connection from yard to outside gate');
   for(const [a,b,point] of [
     [entrance,worn,[-32.5,5.2]],
-    [worn,outer,[-20.3,9]]
+    [worn,connector,[-21.6,9]],
+    [connector,outer,[-19.3,9]]
   ]){
-    // Worn and gate spans have a 2m uncovered strip in the current art.
-    // Even there, the mapping must remain mathematically continuous.
+    // Old gap between the worn patch and the outside gate is now covered by
+    // a real feathered, invisible-until-texture-ready connector.
     const world=homeFootpathUV(...point);
     const fromA={u:point[0]/a.userData.footpathUVTileMetres,v:point[1]/a.userData.footpathUVTileMetres};
     const fromB={u:point[0]/b.userData.footpathUVTileMetres,v:point[1]/b.userData.footpathUVTileMetres};
     assert.deepEqual(fromA,world);
     assert.deepEqual(fromB,world);
   }
-  assert.ok(worn.userData.footpathUVBounds.maxX<outer.userData.footpathUVBounds.minX,
-    'existing 2m gap is recorded for connector geometry AFTER UV approval');
+  assert.ok(connector instanceof THREE.Mesh);
+  assert.equal(connector.visible,false,'do not show an unapproved fallback stripe');
+  assert.ok(connector.userData.footpathVisualConnector);
+  assert.ok(connector.userData.footpathUVBounds.minX<worn.userData.footpathUVBounds.maxX,
+    'new feathered connector overlaps the existing worn-yard paint');
+  assert.ok(connector.userData.footpathUVBounds.maxX>outer.userData.footpathUVBounds.minX,
+    'new feathered connector overlaps the outside gate path');
   assert.equal(outer.userData.footpathUVBounds.minX,-19.5);
   assert.equal(worn.userData.footpathUVBounds.maxX,-21.5);
+  assert.equal(connector.renderOrder,4);
+  assert.equal(connector.geometry.getAttribute('pathUV').count,4);
 });
 
 test('the alternate chapter southern gate uses precisely the same UV transform',()=>{

@@ -27,6 +27,7 @@ import { villageFinishes, villageStream } from './villageSurfaces';
 import { CREEK_PAINTED_TEXTURES, carveVisualCreek, updateHomeCreekWater } from './homeCreek';
 import { applyMeadowAntiTileShader, applyHomeCourtyardContinuity } from './meadowAntiTile';
 import { loadUnifiedHomeGrass, applyUnifiedExteriorGrass, applyUnifiedCourtyardGrass } from './unifiedHomeGrass';
+import { loadHomeFootpathPaint, paintHomeWalkingEarth } from './homeFootpathPaint';
 import { createPaintedTerrainPlane, loadPaintedTerrainTextures } from './terrainMaterials';
 import { createInstancedGrass } from './lowPolyGrass';
 import { applyLembahDaylight, applyHomeWarmMorning, HOME_WARM_MORNING, LEMBAH_DAYLIGHT } from './sceneArtDirection';
@@ -605,6 +606,21 @@ export class Game {
       this.host.dataset.houseLoadState = ok ? 'loaded' : 'fallback';
       this.host.dataset.houseLoadError = home.root.userData.houseLoadError ?? '';
     });
+    // Dirt albedo is sampled through the staged 8m world X/Z pathUV on
+    // the existing feathered walking strips. Wait until the accepted painted
+    // courtyard and base earth texture have finished binding their maps;
+    // no shader is applied if the small WebP cannot be loaded.
+    if (isolated) {
+      this.worldExportAssets.push(Promise.all([
+        home.courtyardAlbedo,
+        loadPaintedTerrainTextures(),
+        loadHomeFootpathPaint()
+      ]).then(([, , dirt]) => {
+        const count = dirt ? paintHomeWalkingEarth(home.root,dirt) : 0;
+        this.host.dataset.homeFootpathPaint = count >= 4 ? 'ready' : 'fallback';
+        this.host.dataset.homeFootpathCount = String(count);
+      }));
+    }
     this.worldExportAssets.push(home.ready.then(result => {
       const fence=home.root.getObjectByName('Home fence — uploaded GLB');
       this.host.dataset.fenceRevision=fence?.userData.spacingRevision ?? 'fallback';
