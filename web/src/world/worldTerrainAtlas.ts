@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WORLD_TERRAIN,worldTerrainUV } from './worldTerrainMasks.ts';
 import {createWorldTerrainPaint,disposeWorldTerrainPaint,WORLD_PIGMENT_GLSL,type WorldTerrainAlbedos} from './worldTerrainMaterial.ts';
 
-export const WORLD_ATLAS_REVISION='world-albedo-v8-defined-earth';
+export const WORLD_ATLAS_REVISION='world-albedo-v9-garden-earth';
 export function worldAtlasSize(maxTextureSize:number,lowMemory:boolean):number {
   const desired=lowMemory?2048:4096;
   return Math.min(desired,2**Math.floor(Math.log2(Math.max(1,maxTextureSize))));
@@ -81,6 +81,7 @@ export function bakeWorldAlbedo(renderer:THREE.WebGLRenderer,albedos:WorldTerrai
   texture.userData.worldAtlasRevision=WORLD_ATLAS_REVISION;
   texture.userData.worldAtlasSource='coordinate-mask';
   texture.userData.meadowEarthContrast='defined-earth-fringe-v1';
+  texture.userData.earthPigmentSource='garden-flat-footway-v1';
   texture.needsUpdate=true;
   return texture;
 }

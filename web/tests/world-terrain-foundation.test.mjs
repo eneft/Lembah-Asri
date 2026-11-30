@@ -84,7 +84,7 @@ test('ground, garden, shoulder and bank use one shared sampler and global coordi
     const shader={uniforms:{},vertexShader:'void main(){\n#include <begin_vertex>\n}',
       fragmentShader:'void main(){\n#include <map_fragment>\n#include <color_fragment>\n#include <alphamap_fragment>\n}'};
     mat.onBeforeCompile(shader,{});
-    assert.equal(mat.userData.worldReferenceLivePaint,'coordinate-painted-spring-v4-defined-earth');
+    assert.equal(mat.userData.worldReferenceLivePaint,'coordinate-painted-spring-v5-garden-earth');
     assert.equal(shader.uniforms.uTerrainWeights.value,paint.mask);
     assert.equal(shader.uniforms.uWorldGrass.value,paint.grass);
     assert.equal(shader.uniforms.uWorldDirt.value,paint.dirt);
@@ -121,7 +121,7 @@ test('baked atlas resolution and secondary UV preserve authored local mask coord
   assert.equal(secondary.source,atlas.source);
   assert.equal(secondary.channel,1);assert.equal(atlas.channel,0);
   markWorldAtlas(mat,atlas,'shoulder');
-  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v8-defined-earth');
+  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v9-garden-earth');
   secondary.dispose();atlas.dispose();mat.dispose();mesh.geometry.dispose();
 });
 
@@ -358,4 +358,11 @@ test('defined earth has a clean core, narrow organic fringe and shared grass cut
   assert.ok(points.every(p=>sampleWorldTerrain(p.x,p.z).dirt<MEADOW_EDGE.grassDirtLimit));
   assert.ok(points.some(p=>meadowFringeWeight(sampleWorldTerrain(p.x,p.z).dirt)>.2),
     'real grass clumps populate the transition, not the path core');
+});
+
+test('world earth uses garden flat-footway pigment without cream grading',async()=>{
+  const {WORLD_PIGMENT_GLSL,HOME_REFERENCE_TERRAIN}=await import('../src/world/worldTerrainMaterial.ts');
+  assert.equal(HOME_REFERENCE_TERRAIN.revision,'coordinate-painted-spring-v5-garden-earth');
+  assert.match(WORLD_PIGMENT_GLSL,/vec3 earth = mix\(earthA,earthB,.32\)/);
+  assert.doesNotMatch(WORLD_PIGMENT_GLSL,/vec3\(1\.28,1\.37,1\.43\)/);
 });

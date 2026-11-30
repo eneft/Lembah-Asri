@@ -38,7 +38,7 @@ export function loadWorldTerrainAlbedos() {
 // Both the atlas baker and the live material sample the same painted marks in metres.
 // Broad, irregular swaths change the scale and direction without cutting the UV at the gate.
 export const HOME_REFERENCE_TERRAIN = Object.freeze({
-  revision: 'coordinate-painted-spring-v4-defined-earth',
+  revision: 'coordinate-painted-spring-v5-garden-earth',
   grassTileMetres: 4,
   dirtTileMetres: 2.5,
   grassReference: WORLD_ALBEDO_FILES.grass,
@@ -88,12 +88,13 @@ vec3 worldTerrainPigment(vec2 xz, vec4 weights) {
   grass*=vec3(.76,.94,.75)*(1.+broadLight*.12);
   // Independent warm compacted earth. No grass palette, tint or meadow brush sampling.
   vec3 earthA = texture2D(uWorldDirt,xz*.40+warp+.28*worldGrassPhase(xz)).rgb;
-  float earthValue = dot(earthA,vec3(.30,.59,.11));
-  // Linear-light grade: light cream-beige with retained original dirt grain.
-  // The small warm offset avoids muddy olive mids without clipping highlights.
-  vec3 earth = clamp(mix(earthA,vec3(earthValue),.045)*vec3(1.28,1.37,1.43)+vec3(.055,.040,.025),0.,.91);
-  float compactGrain=sin(xz.x*21.7+sin(xz.y*17.3)*1.3)*cos(xz.y*25.1-xz.x*12.7);
-  earth*=1.+compactGrain*.018;
+  // Authored from the flat footways between garden rows, NOT the raised
+  // bed faces or grass. Keep that actual warm brown pigment; no beige wash.
+  // Two world scales preserve fine brush marks without regular strip repeats.
+  vec3 earthB = texture2D(uWorldDirt,mat2(.83,-.38,.38,.83)*(xz*.85+warp)+vec2(.41,.17)).rgb;
+  vec3 earth = mix(earthA,earthB,.32);
+  float earthVariation = sin(xz.x*.32+xz.y*.21)*cos(xz.y*.38-xz.x*.16);
+  earth*=1.+earthVariation*.045;
   vec3 dry = grass * vec3(1.09,1.025,.96);
   vec3 roots = earth * vec3(.82,.84,.78);
   vec3 verge = (grass*weights.r+dry*weights.b+roots*weights.a)/max(1.0-weights.g,.0001);
@@ -186,6 +187,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
   material.userData.worldTerrainRevision=WORLD_TERRAIN.revision;
   material.userData.worldTerrainSurface=surface;
   material.userData.meadowEarthContrast='defined-earth-fringe-v1';
+  material.userData.earthPigmentSource='garden-flat-footway-v1';
   material.needsUpdate=true;
   return material;
 }
