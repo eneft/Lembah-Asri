@@ -1,4 +1,5 @@
 import { createHomeClouds } from './homeClouds';
+import { JumpVfx } from './jumpVfx';
 import { applyPaintedPigment } from './paintedPigment.ts';
 import * as THREE from 'three';
 import { serializeWorldScene } from './worldExport';
@@ -70,6 +71,7 @@ export class Game {
   private flowingCreekWater?: THREE.Object3D;
   private creekElapsedSeconds = 0;
   private scene = new THREE.Scene();
+  private jumpVfx = new JumpVfx(this.scene);
   private worldExportAssets: Promise<unknown>[] = [];
   private camera = new THREE.PerspectiveCamera(48, 1, 0.1, 500);
   private world!: RAPIER.World;
@@ -927,7 +929,9 @@ export class Game {
         this.jumpInProgress=true;
         this.jumpLeftGround=false;
         this.jumpLandingElapsed=-1;
-        this.jumpTakeoffY=this.player.translation().y-PLAYER_BODY_GROUND_Y;
+        const takeoff=this.player.translation();
+        this.jumpTakeoffY=takeoff.y-PLAYER_BODY_GROUND_Y;
+        this.jumpVfx.start({x:takeoff.x,y:this.jumpTakeoffY,z:takeoff.z});
         this.jumpElapsed=0;
         this.playMotion('jump',0.08);
       }
@@ -987,6 +991,7 @@ export class Game {
         if(!onGround) this.jumpLeftGround=true;
         // Reserve the final 22% of Jump for actual touchdown, never mid-air.
         if(this.jumpLeftGround && onGround){
+          this.jumpVfx.land({x:p.x,y:p.y-PLAYER_BODY_GROUND_Y,z:p.z});
           this.jumpLandingElapsed=Math.max(0,this.jumpLandingElapsed)+dt;
         } else {
           this.jumpLandingElapsed=-1;
@@ -1051,6 +1056,7 @@ export class Game {
     const smoothed=this.camera.position.clone().lerp(safeRequested,easing);
     this.camera.position.copy(keepCameraOutsideGeometry(this.cameraFocus,smoothed,this.cameraObstacles));
     this.camera.lookAt(this.cameraFocus);
+    this.jumpVfx.update(dt,this.playerMesh?.position,this.jumpElapsed,this.jumpInProgress && this.jumpLeftGround && this.jumpLandingElapsed<0);
     this.clouds?.update(this.camera, dt);
     updateSpringMeadow(this.scene,this.camera,now/1000);
     this.renderer.render(this.scene,this.camera);
@@ -1096,6 +1102,7 @@ export class Game {
     }
     this.skyDisposed = true;
     disposeSpringMeadow(this.scene);
+    this.jumpVfx.dispose();
     this.clouds?.dispose();
     this.morningSky?.dispose();
     this.environmentTarget?.dispose();this.characterBaseColor?.dispose();this.renderer.dispose();if(this.renderer.domElement.parentElement===this.host)this.host.removeChild(this.renderer.domElement);this.houseStairs?.dispose();this.world?.free();}
