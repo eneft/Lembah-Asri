@@ -202,13 +202,14 @@ test('hoe builds momentum, plants its cutting edge at the actual ground height, 
     const hit=at(HOE_TIMING.impact,ground,distance);
     const hold=at(HOE_TIMING.hold,ground,distance);
     const pull=at(HOE_TIMING.pull,ground,distance);
-    assert.ok(high.tip.y>1.65);
+    assert.ok(high.tip.y>1.95,'blade must clear the 1.68 m character head during windup');
     assert.ok(Math.abs(hit.tip.y-ground-.018)<1e-6);
     assert.ok(Math.abs(hit.tip.z-distance)<1e-6);
     assert.ok(hit.tip.distanceTo(hold.tip)<1e-6);
     assert.ok(pull.tip.z<hit.tip.z && pull.tip.y>hit.tip.y);
-    assert.ok(hit.pose.bend>high.pose.bend && hit.pose.crouch>high.pose.crouch);
+    assert.ok(hit.pose.bend>=.8 && hit.pose.crouch>=.14 && hit.pose.bend>high.pose.bend && hit.pose.crouch>high.pose.crouch);
     assert.ok(HOE_TIMING.windup>HOE_TIMING.impact-HOE_TIMING.windup);
+    assert.ok(HOE_TIMING.end>=2 && HOE_TIMING.hold-HOE_TIMING.impact>=.22);
     for(let t=0;t<=HOE_TIMING.end;t+=.01)assert.ok(Object.values(at(t,ground,distance).pose).every(Number.isFinite));
   }
   assert.equal(sampleHoePose(HOE_TIMING.end,0).grip,0);
@@ -228,4 +229,16 @@ test('hoe restores the rig and releases movement lock after a complete swing',as
   assert.equal(hoe.active,false);
   assert.ok(spine.quaternion.angleTo(initial)<1e-6);
   hoe.dispose();
+});
+
+
+test('hoe body transfers weight before strike and overlaps shoulder and neck follow-through',async()=>{
+  const {sampleHoeBody,HOE_TIMING}=await import('../src/world/hoeSwing.ts');
+  const back=sampleHoeBody(.61),drive=sampleHoeBody(.79),hit=sampleHoeBody(HOE_TIMING.impact);
+  const follow=sampleHoeBody(1.10),end=sampleHoeBody(HOE_TIMING.end);
+  assert.ok(back.shift<-.05&&drive.shift>0&&hit.shift>.07,'rear-to-front weight transfer');
+  assert.ok(back.pelvisYaw<0&&drive.pelvisYaw>0,'pelvis initiates downswing');
+  assert.ok(follow.shoulder>hit.shoulder&&follow.neck>hit.neck,'overlapping follow-through');
+  assert.ok(hit.heel>.2&&end.heel===0,'rear heel returns to floor');
+  assert.ok(Object.values(end).every(n=>n===0),'all secondary channels recover');
 });
