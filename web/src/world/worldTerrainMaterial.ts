@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { WORLD_TERRAIN, makeWorldTerrainMask } from './worldTerrainMasks.ts';
 import { WARM_GRASS_GLSL } from './grassPalette.ts';
 import { HOME_FOOTPATH_PAINT } from './homeFootpathPaint.ts';
+import {makeMeadowDepthMap} from './meadowDepth.ts';
 
 export type WorldTerrainAlbedos={grass:THREE.Texture;dirt:THREE.Texture};
-export type WorldTerrainPaint={mask:THREE.DataTexture;grass:THREE.Texture;dirt:THREE.Texture};
+export type WorldTerrainPaint={mask:THREE.DataTexture;grass:THREE.Texture;dirt:THREE.Texture;depth:THREE.DataTexture};
 type PaintSurface='ground'|'garden'|'shoulder'|'bank';
 
 export const WORLD_ALBEDO_FILES = {
@@ -83,7 +84,8 @@ vec3 worldTerrainPigment(vec2 xz, vec4 weights) {
   vec3 meadow = mix(meadowA,meadowB,.36);
   vec3 grass = mix(meadow,worldReferenceWarmGrass(meadow),.20);
   float broadLight=sin(xz.x*.19+xz.y*.13)*cos(xz.y*.21-xz.x*.09);
-  grass*=1.+broadLight*.055;
+  // Richer greens without neon highlights; broad patches preserve depth.
+  grass*=vec3(.94,1.075,.91)*(1.+broadLight*.11);
   // The approved footpath's subdued warm earth: no yellow ochre ribbons.
   vec3 earthA = texture2D(uWorldDirt,xz*.40+warp+.28*worldGrassPhase(xz)).rgb;
   float earthValue = dot(earthA,vec3(.30,.59,.11));
@@ -96,6 +98,10 @@ vec3 worldTerrainPigment(vec2 xz, vec4 weights) {
   float marks = dot(meadowA-meadowB,vec3(.26,.65,.09));
   float tread = weights.g + 4.0*weights.g*(1.0-weights.g)*clamp(marks,-.11,.11);
   return mix(verge,earth,clamp(tread,0.0,1.0));
+}
+vec3 applyMeadowDepth(vec3 pigment,vec2 uv){
+  float shade=texture2D(uMeadowDepth,clamp(uv,vec2(0.),vec2(1.))).r;
+  return pigment*mix(vec3(.92,.97,1.04),vec3(1.),shade)*shade;
 }`;
 
 /** The entire scene shares these THREE texture instances, not one per mesh. */
@@ -113,10 +119,10 @@ export function createWorldTerrainPaint(albedo:WorldTerrainAlbedos,size:number=W
     t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
     t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;return t;
   };
-  return {mask,grass:tile(albedo.grass,THREE.MirroredRepeatWrapping),dirt:tile(albedo.dirt,THREE.RepeatWrapping)};
+  return {mask,grass:tile(albedo.grass,THREE.MirroredRepeatWrapping),dirt:tile(albedo.dirt,THREE.RepeatWrapping),depth:makeMeadowDepthMap()};
 }
 export function disposeWorldTerrainPaint(paint:WorldTerrainPaint){
-  paint.mask.dispose();paint.grass.dispose();paint.dirt.dispose();
+  paint.mask.dispose();paint.grass.dispose();paint.dirt.dispose();paint.depth.dispose();
 }
 
 /** Identical global atlas sampling on sculpted surfaces with different local UV0.
@@ -132,6 +138,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
     shader.uniforms.uTerrainWeights={value:paint.mask};
     shader.uniforms.uWorldGrass={value:paint.grass};
     shader.uniforms.uWorldDirt={value:paint.dirt};
+    shader.uniforms.uMeadowDepth={value:paint.depth};
     shader.uniforms.uWorldDomain={value:new THREE.Vector4(
       WORLD_TERRAIN.minX,WORLD_TERRAIN.minZ,WORLD_TERRAIN.width,WORLD_TERRAIN.depth)};
     shader.vertexShader='varying vec3 vTerrainWorld;\n'+shader.vertexShader.replace(
@@ -145,6 +152,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
       'vec4 weights=texture2D(uTerrainWeights,vWorldTerrainUV);',
       'weights/=max(dot(weights,vec4(1.)),.0001);',
       'vec3 worldPigment=worldTerrainPigment(terrainXZ,weights);',
+      'worldPigment=applyMeadowDepth(worldPigment,vWorldTerrainUV);',
       surface==='bank'
         ?'diffuseColor.rgb=mix(diffuseColor.rgb,worldPigment,smoothstep(-.15,.055,vTerrainWorld.y));'
         :'diffuseColor.rgb=worldPigment;'
@@ -154,6 +162,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
       'uniform sampler2D uTerrainWeights;',
       'uniform sampler2D uWorldGrass;',
       'uniform sampler2D uWorldDirt;',
+      'uniform sampler2D uMeadowDepth;',
       'uniform vec4 uWorldDomain;',
       WORLD_PIGMENT_GLSL,
       shader.fragmentShader.replace(hook,hook+'\n{\n'+sample+'\n}')
@@ -165,7 +174,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
         '#include <alphamap_fragment>\nif(vPlotPaint.z<=.00001)discard;');
     }
   };
-  material.customProgramCacheKey=()=>priorKey+'|'+WORLD_TERRAIN.revision+'|'+HOME_REFERENCE_TERRAIN.revision+'|'+surface;
+  material.customProgramCacheKey=()=>priorKey+'|'+WORLD_TERRAIN.revision+'|'+HOME_REFERENCE_TERRAIN.revision+'|'+surface+'|meadow-depth-v1';
   material.userData.worldReferenceLivePaint=HOME_REFERENCE_TERRAIN.revision;
   material.userData.worldTerrainUV='single-global-atlas';
   material.userData.worldTerrainRevision=WORLD_TERRAIN.revision;

@@ -322,3 +322,24 @@ test('spring wildflowers are small instanced geometry and respect shared exclusi
   }
   assert.ok(count>100&&count<1500);
 });
+
+test('environment depth uses surveyed trees and no changes to ground coordinates',async()=>{
+  const {sampleMeadowShade,makeMeadowDepthMap}=await import('../src/world/meadowDepth.ts');
+  const {homeBoundaryTrees,boundaryTreeProfile}=await import('../src/world/homeLandscape.ts');
+  const {meadowTuftProfile,springGrassAllowed}=await import('../src/world/springMeadow.ts');
+  const {scatterSpringUnderstory,createSpringUnderstory}=await import('../src/world/springUnderstory.ts');
+  const tree=homeBoundaryTrees()[0];
+  assert.ok(sampleMeadowShade(tree.x,tree.z)<.75);
+  assert.ok(sampleMeadowShade(-29,6)>.95);
+  const shade=makeMeadowDepthMap(64);
+  assert.equal(shade.image.data.length,64*64*4);shade.dispose();
+  assert.ok(boundaryTreeProfile(1800).x>boundaryTreeProfile(1801).x);
+  assert.ok(boundaryTreeProfile(1801).y>boundaryTreeProfile(1800).y);
+  assert.deepEqual([.1,.6,.95].map(x=>meadowTuftProfile(x).tier),[0,1,2]);
+  const points=scatterSpringUnderstory(true);
+  assert.ok(points.length>60&&points.length<600);
+  assert.ok(points.every(p=>springGrassAllowed(p.x,p.z)));
+  const group=createSpringUnderstory(true);
+  assert.equal(group.children.length,2);
+  assert.equal(group.children.reduce((n,m)=>n+m.count,0),points.length);
+});

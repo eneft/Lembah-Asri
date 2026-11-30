@@ -449,13 +449,28 @@ export function loadPaintedTreeSource(kind: TreeAssetKind): Promise<THREE.Group>
               #ifdef USE_MAP
                 vec3 leafWash = texture2D(map, vMapUv, 1.7).rgb;
                 diffuseColor.rgb = mix(diffuseColor.rgb, leafWash, .32)
-                  * mix(vec3(.78,.87,.73),vec3(1.16,1.13,.89),vCanopySun);
+                  * mix(vec3(.65,.79,.67),vec3(1.24,1.19,.94),vCanopySun);
               #endif
             `);
           };
-          material.customProgramCacheKey = () => 'village-canopy-sun-v3-soft-spring';
+          material.customProgramCacheKey = () => 'village-canopy-sun-v4-layered-spring';
           applyGreenPigment(material);
           leafFound = true;
+        } else if(material.map) {
+          // Preserve UV bark, adding restrained vertical grain and root falloff.
+          object.geometry.computeBoundingBox();
+          const bb=object.geometry.boundingBox!;
+          const bottom=bb.min.y, span=Math.max(.01,bb.max.y-bottom);
+          const prior=material.onBeforeCompile;
+          material.onBeforeCompile=(shader,renderer)=>{
+            prior.call(material,shader,renderer);
+            shader.uniforms.uBarkHeight={value:new THREE.Vector2(bottom,span)};
+            shader.vertexShader='uniform vec2 uBarkHeight; varying float vBarkHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+              '#include <begin_vertex>\nvBarkHeight=clamp((position.y-uBarkHeight.x)/uBarkHeight.y,0.,1.);');
+            shader.fragmentShader='varying float vBarkHeight;\n'+shader.fragmentShader.replace('#include <map_fragment>',
+              '#include <map_fragment>\n#ifdef USE_MAP\nfloat barkGrain=sin(vMapUv.x*185.0+sin(vMapUv.y*34.0)*1.3)*.5+.5;\ndiffuseColor.rgb*=mix(.74,1.03,smoothstep(0.,.38,vBarkHeight))*(.90+.13*barkGrain);\n#endif');
+          };
+          material.customProgramCacheKey=()=> 'soft-root-bark-grain-v1';
         }
         if (material.map) {
           material.map.colorSpace = THREE.SRGBColorSpace;

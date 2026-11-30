@@ -26,13 +26,13 @@ export function bakeWorldAlbedo(renderer:THREE.WebGLRenderer,albedos:WorldTerrai
   target.texture.colorSpace=THREE.NoColorSpace;
   const shader=new THREE.ShaderMaterial({
     uniforms:{
-      uTerrainWeights:{value:paint.mask},uWorldGrass:{value:paint.grass},uWorldDirt:{value:paint.dirt},
+      uTerrainWeights:{value:paint.mask},uWorldGrass:{value:paint.grass},uWorldDirt:{value:paint.dirt},uMeadowDepth:{value:paint.depth},
       uDomain:{value:new THREE.Vector4(WORLD_TERRAIN.minX,WORLD_TERRAIN.minZ,WORLD_TERRAIN.width,WORLD_TERRAIN.depth)}
     },
     vertexShader:'varying vec2 vAtlasUV; void main(){vAtlasUV=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:[
       'varying vec2 vAtlasUV;',
-      'uniform sampler2D uTerrainWeights,uWorldGrass,uWorldDirt;',
+      'uniform sampler2D uTerrainWeights,uWorldGrass,uWorldDirt,uMeadowDepth;',
       'uniform vec4 uDomain;',
       WORLD_PIGMENT_GLSL,
       'vec3 encodeSRGB(vec3 c){c=clamp(c,0.,1.);return mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));}',
@@ -40,6 +40,7 @@ export function bakeWorldAlbedo(renderer:THREE.WebGLRenderer,albedos:WorldTerrai
       'vec2 xz=uDomain.xy+vAtlasUV*uDomain.zw;',
       'vec4 w=texture2D(uTerrainWeights,vAtlasUV); w/=max(dot(w,vec4(1.)),.0001);',
       'vec3 color=worldTerrainPigment(xz,w);',
+      'color=applyMeadowDepth(color,vAtlasUV);',
       'gl_FragColor=vec4(encodeSRGB(color),1.);','}'
     ].join('\n'),
     depthTest:false,depthWrite:false,toneMapped:false
