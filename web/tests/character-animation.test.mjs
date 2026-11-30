@@ -202,13 +202,14 @@ test('hoe builds momentum, plants its cutting edge at the actual ground height, 
     const hit=at(HOE_TIMING.impact,ground,distance);
     const hold=at(HOE_TIMING.hold,ground,distance);
     const pull=at(HOE_TIMING.pull,ground,distance);
-    assert.ok(high.tip.y>1.65);
+    assert.ok(high.tip.y>1.95,'blade must clear the 1.68 m character head during windup');
     assert.ok(Math.abs(hit.tip.y-ground-.018)<1e-6);
     assert.ok(Math.abs(hit.tip.z-distance)<1e-6);
     assert.ok(hit.tip.distanceTo(hold.tip)<1e-6);
     assert.ok(pull.tip.z<hit.tip.z && pull.tip.y>hit.tip.y);
-    assert.ok(hit.pose.bend>high.pose.bend && hit.pose.crouch>high.pose.crouch);
+    assert.ok(hit.pose.bend>=.8 && hit.pose.crouch>=.14 && hit.pose.bend>high.pose.bend && hit.pose.crouch>high.pose.crouch);
     assert.ok(HOE_TIMING.windup>HOE_TIMING.impact-HOE_TIMING.windup);
+    assert.ok(HOE_TIMING.end>=2 && HOE_TIMING.hold-HOE_TIMING.impact>=.22);
     for(let t=0;t<=HOE_TIMING.end;t+=.01)assert.ok(Object.values(at(t,ground,distance).pose).every(Number.isFinite));
   }
   assert.equal(sampleHoePose(HOE_TIMING.end,0).grip,0);

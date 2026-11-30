@@ -4,9 +4,9 @@ const vec = () => new THREE.Vector3();
 const quat = () => new THREE.Quaternion();
 const smooth = THREE.MathUtils.smoothstep;
 type Limb = { upper: THREE.Bone; fore: THREE.Bone; hand: THREE.Bone; side: number };
-export const HOE_TIMING = Object.freeze({ windup: .48, impact: .73, hold: .89, pull: 1.13, end: 1.48 });
+export const HOE_TIMING = Object.freeze({ windup: .68, impact: .98, hold: 1.22, pull: 1.52, end: 2.02 });
 // Lower cutting edge of the existing angled hoe blade, in tool space.
-export const HOE_EDGE = new THREE.Vector3(0,.90,.21);
+export const HOE_EDGE = new THREE.Vector3(0,1.14,.21);
 type Pose = { angle:number; y:number; z:number; bend:number; crouch:number; twist:number; grip:number };
 
 function blend(a:Pose,b:Pose,u:number):Pose {
@@ -19,18 +19,18 @@ function blend(a:Pose,b:Pose,u:number):Pose {
 /** Explicit pose phases. Anchor the blade edge, not the center of the handle,
  * at ground contact. Windup is slower than the gravity-assisted downswing. */
 export function sampleHoePose(time:number,ground:number,distance=.82):Pose {
-  const angle=2.10;
+  const angle=2.48;
   const edge=HOE_EDGE.clone().applyAxisAngle(vec().set(1,0,0),angle);
-  const impact:Pose={angle,y:ground+.018-edge.y,z:distance-edge.z,bend:.36,crouch:.065,twist:0,grip:1};
-  const ready:Pose={angle:1.03,y:.91,z:.19,bend:.08,crouch:.018,twist:0,grip:1};
-  const raised:Pose={angle:-.68,y:1.12,z:.25,bend:-.055,crouch:.028,twist:-.12,grip:1};
-  const pullAngle=2.34;
+  const impact:Pose={angle,y:ground+.018-edge.y,z:distance-edge.z,bend:.82,crouch:.15,twist:.06,grip:1};
+  const ready:Pose={angle:1.12,y:1.02,z:.24,bend:.12,crouch:.025,twist:0,grip:1};
+  const raised:Pose={angle:-1.02,y:1.31,z:.32,bend:-.16,crouch:.045,twist:-.22,grip:1};
+  const pullAngle=2.67;
   const pullEdge=HOE_EDGE.clone().applyAxisAngle(vec().set(1,0,0),pullAngle);
-  const pull:Pose={angle:pullAngle,y:ground+.11-pullEdge.y,z:distance-.16-pullEdge.z,bend:.26,crouch:.045,twist:.04,grip:1};
+  const pull:Pose={angle:pullAngle,y:ground+.11-pullEdge.y,z:distance-.16-pullEdge.z,bend:.58,crouch:.105,twist:.11,grip:1};
   const keys: Array<[number,Pose]> = [
-    [0,{...ready,grip:0}], [.13,ready], [HOE_TIMING.windup,raised],
+    [0,{...ready,grip:0}], [.16,ready], [.49,raised], [HOE_TIMING.windup,raised],
     [HOE_TIMING.impact,impact], [HOE_TIMING.hold,impact], [HOE_TIMING.pull,pull],
-    [1.34,ready], [HOE_TIMING.end,{...ready,bend:0,crouch:0,grip:0}]
+    [1.84,ready], [HOE_TIMING.end,{...ready,bend:0,crouch:0,grip:0}]
   ];
   for(let i=1;i<keys.length;i++){
     const [end,b]=keys[i], [start,a]=keys[i-1];
@@ -94,6 +94,8 @@ export class HoeSwing {
   private elapsed = 0;
   private ground = 0;
   private distance = .82;
+  private readonly dust: THREE.InstancedMesh;
+  private readonly dustTransform = new THREE.Object3D();
   get active() { return this.tool.visible; }
 
   constructor(root: THREE.Group) {
@@ -112,17 +114,24 @@ export class HoeSwing {
       const thigh=bone(name+'UpLeg'), shin=bone(name+'Leg'), foot=bone(name+'Foot');
       if(thigh&&shin&&foot)this.legs.push({upper:thigh,fore:shin,hand:foot,side});
     }
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(.018,.023,.91,10),
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(.019,.025,1.15,10),
       new THREE.MeshBasicMaterial({color:0x976737}));
-    handle.position.y = .455;
+    handle.position.y = .575;
     const blade = new THREE.Mesh(new THREE.BoxGeometry(.19,.037,.23),
       new THREE.MeshBasicMaterial({color:0x596365}));
-    blade.position.set(0,.89,.095);
+    blade.position.set(0,1.13,.095);
     blade.rotation.x = -.23;
     this.tool.name = 'Cangkul';
     this.tool.visible = false;
     this.tool.add(handle,blade);
     root.add(this.tool);
+    // Small stylized earth crumbs mark the actual contact, not the windup.
+    this.dust = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.024,0),
+      new THREE.MeshBasicMaterial({color:0x9a7045}),9);
+    this.dust.name='HoeSoilCrumbs';
+    this.dust.frustumCulled=false;
+    this.dust.visible=false;
+    root.add(this.dust);
   }
 
   start(groundOffset: number,distance=.82) {
@@ -130,6 +139,7 @@ export class HoeSwing {
     this.ground = groundOffset;
     this.distance = THREE.MathUtils.clamp(distance,.62,.95);
     this.tool.visible = true;
+    this.dust.visible=false;
     this.update(0);
   }
 
@@ -156,12 +166,57 @@ export class HoeSwing {
       .premultiply(quat().setFromAxisAngle(axisX,x));
   }
 
+  /** Slide both grips along the same rigid shaft, keeping separation.
+   * Choose the reachable pair closest to the nominal two-handed grip.
+   * Never scale bones or disconnect a hand to force an unreachable target. */
+  private gripOffsets() {
+    const upper = this.arms.find(a=>a.side===1);
+    const lower = this.arms.find(a=>a.side===-1);
+    const nominal=.07, spacing=.23;
+    if(!upper||!lower)return {upper:nominal+spacing,lower:nominal};
+    const reach=(arm:Limb)=>{
+      const shoulder=arm.upper.getWorldPosition(vec()),elbow=arm.fore.getWorldPosition(vec());
+      return {shoulder,max:elbow.distanceTo(shoulder)+arm.hand.getWorldPosition(vec()).distanceTo(elbow)-.004};
+    };
+    const a=reach(upper),b=reach(lower);
+    let best=nominal,score=Infinity;
+    for(let i=0;i<=30;i++){
+      const offset=.035+i*.01;
+      const ga=this.tool.localToWorld(vec().set(0,offset+spacing,0));
+      const gb=this.tool.localToWorld(vec().set(0,offset,0));
+      const ea=Math.max(0,ga.distanceTo(a.shoulder)-a.max);
+      const eb=Math.max(0,gb.distanceTo(b.shoulder)-b.max);
+      const cost=ea*ea+eb*eb+.0008*(offset-nominal)**2;
+      if(cost<score){score=cost;best=offset;}
+    }
+    return {upper:best+spacing,lower:best};
+  }
+
+  private soilCrumbs() {
+    const age=this.elapsed-HOE_TIMING.impact;
+    this.dust.visible=age>=0&&age<.48;
+    if(!this.dust.visible)return;
+    for(let i=0;i<this.dust.count;i++){
+      const theta=i*2.399963;
+      const speed=.18+(i%3)*.075;
+      const radius=.045+speed*age;
+      const height=Math.max(0,(.75+(i%4)*.13)*age-2.35*age*age);
+      this.dustTransform.position.set(Math.cos(theta)*radius-.035,
+        this.ground+.025+height,this.distance+Math.sin(theta)*radius);
+      this.dustTransform.rotation.set(theta+age*4,i+age*5,age*3);
+      this.dustTransform.scale.setScalar(Math.max(.001,1-age/.48)*(1+(i%3)*.22));
+      this.dustTransform.updateMatrix();
+      this.dust.setMatrixAt(i,this.dustTransform.matrix);
+    }
+    this.dust.instanceMatrix.needsUpdate=true;
+  }
+
   update(dt: number) {
     if (!this.active) return;
     // Also safe when called without an animation mixer (tests, first frame).
     this.restore();
     this.elapsed += dt;
-    if (this.elapsed >= HOE_TIMING.end) { this.tool.visible = false; return; }
+    if (this.elapsed >= HOE_TIMING.end) { this.tool.visible = false; this.dust.visible=false; return; }
     const pose=sampleHoePose(this.elapsed,this.ground,this.distance);
     const root=this.root;
     const feet=this.legs.map(leg=>({leg,target:leg.hand.getWorldPosition(vec()),
@@ -171,7 +226,7 @@ export class HoeSwing {
     if(this.hips?.parent && feet.length===2){
       this.positions.set(this.hips,this.hips.position.clone());
       const p=root.worldToLocal(this.hips.getWorldPosition(vec()));
-      p.y-=pose.crouch;p.z-=pose.crouch*.42;
+      p.y-=pose.crouch;p.z-=pose.crouch*.32;
       this.hips.position.copy(this.hips.parent.worldToLocal(root.localToWorld(p)));
       for(const {leg,target,rotation} of feet){
         this.remember(leg.upper);this.remember(leg.fore);this.remember(leg.hand);
@@ -181,19 +236,25 @@ export class HoeSwing {
         if(leg.hand.parent)leg.hand.quaternion.copy(leg.hand.parent.getWorldQuaternion(quat()).invert().multiply(rotation));
       }
     }
-    this.turn(this.spine,pose.bend*.70,pose.twist*.65);
-    this.turn(this.chest,pose.bend*.30,pose.twist*.35);
-    this.turn(this.head,-pose.bend*.40);
+    this.turn(this.spine,pose.bend*.72,pose.twist*.65);
+    this.turn(this.chest,pose.bend*.28,pose.twist*.35);
+    this.turn(this.head,-pose.bend*.23);
     this.tool.rotation.set(pose.angle,0,0);
     this.tool.position.set(-.035,pose.y,pose.z);
     this.tool.userData.hoePhase=this.elapsed<HOE_TIMING.windup?'windup':
       this.elapsed<HOE_TIMING.impact?'strike':this.elapsed<=HOE_TIMING.hold?'contact':
       this.elapsed<HOE_TIMING.pull?'pull':'recover';
+    const offsets=this.gripOffsets();
+    this.tool.userData.hoeGrip=[offsets.upper,offsets.lower];
+    this.tool.userData.hoeWeight=pose.grip;
+    this.tool.userData.hoeBend=pose.bend;
+    this.tool.userData.hoeElapsed=this.elapsed;
     for (const arm of this.arms) {
       this.remember(arm.upper);this.remember(arm.fore);
-      const target = this.tool.localToWorld(vec().set(0,arm.side===1?.29:.055,0));
-      grip(arm,target,root.localToWorld(vec().set(arm.side*.55,.80,.03)),pose.grip);
+      const target = this.tool.localToWorld(vec().set(0,arm.side===1?offsets.upper:offsets.lower,0));
+      grip(arm,target,root.localToWorld(vec().set(arm.side*.48,.84,.17)),pose.grip);
     }
+    this.soilCrumbs();
   }
 
   dispose() {
@@ -203,5 +264,8 @@ export class HoeSwing {
       part.material.dispose();
     }
     this.tool.removeFromParent();
+    this.dust.geometry.dispose();
+    (this.dust.material as THREE.Material).dispose();
+    this.dust.removeFromParent();
   }
 }
