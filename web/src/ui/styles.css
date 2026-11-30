@@ -90,3 +90,67 @@
 .control-mode-picker select{max-width:120px;min-height:32px;padding:4px 22px 4px 8px;border:1px solid #aa9970;border-radius:8px;background:#fff6df;color:#3d432b;font:800 12px Nunito,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
 .control-mode-picker select:focus-visible{outline:3px solid #607a4d;outline-offset:2px}
 @media(max-width:700px){.control-mode-picker{min-width:0;gap:5px}.control-mode-picker label{font-size:10px}.control-mode-picker select{max-width:100px;padding-left:5px;font-size:11px}}
+
+
+/* Player HUD, phase 1. Opaque warm paper + timber trim; all developer
+   controls are outside the normal player view. No gameplay canvas changes. */
+.game-shell{--hud-paper:#fff2d8;--hud-ink:#5a4732;--hud-edge:#c5aa75;--hud-leaf:#687e46;--hud-gold:#d49b4b}
+.player-journal,.player-status{position:absolute;z-index:7;color:var(--hud-ink);font-size:13px}
+.player-journal{left:max(20px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top));width:min(252px,calc(50% - 26px))}
+.player-status{right:max(20px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));width:min(258px,calc(50% - 26px));display:grid;justify-items:stretch;gap:7px}
+.journal-toggle,.calendar-hud,.journal-content,.settings-panel,.developer-panel,.chapter-supplies{
+  border:1px solid var(--hud-edge);border-radius:13px;background:var(--hud-paper);box-shadow:0 3px 0 #7e694c40,0 5px 12px #29351c26
+}
+.journal-toggle{width:100%;display:flex;align-items:center;gap:10px;padding:9px 11px;text-align:left;color:var(--hud-ink);font:inherit;cursor:pointer;min-height:50px}
+.journal-toggle>svg:first-child{color:var(--hud-leaf);flex-shrink:0}
+.journal-toggle>span{flex:1;min-width:0}
+.journal-toggle small{display:block;color:#897353;font-size:9px;font-weight:800;letter-spacing:.7px}
+.journal-toggle b{display:block;font-size:13px;line-height:1.25}
+.journal-toggle[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+.journal-content{margin-top:7px;padding:12px;line-height:1.45}
+.journal-content p{margin:0 0 8px}.journal-content a{color:#536c3b;font-weight:800}
+.calendar-hud{display:flex;align-items:center;gap:9px;padding:9px 10px;min-height:58px}
+.calendar-hud>svg{color:var(--hud-gold);flex-shrink:0}
+.calendar-hud>div{flex:1;min-width:0}
+.calendar-hud small{font-size:11px;color:#776242;font-weight:800;display:block}
+.calendar-hud strong{display:block;font:800 20px 'Playfair Display',Georgia,serif;line-height:1.1}
+.hud-settings{display:grid;place-items:center;border:1px solid #c8ad79;border-radius:9px;background:#ead7ae;color:var(--hud-ink);width:37px;height:37px;flex-shrink:0;cursor:pointer}
+.hud-settings[aria-expanded=true]{background:#d9bd83}
+.chapter-supplies{display:flex;justify-content:space-around;gap:8px;padding:7px 10px}
+.chapter-supplies span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.chapter-supplies svg{color:var(--hud-leaf)}.chapter-supplies span:nth-child(2) svg{color:#608c9c}.chapter-supplies span:nth-child(3) svg{color:#a17d36}
+.settings-panel,.developer-panel{display:grid;gap:8px;padding:11px;max-height:calc(50vh - 30px);overflow:auto}
+.settings-panel>b,.developer-panel>b{font-size:13px}
+.settings-panel .control-mode-picker{justify-content:space-between;margin:0;min-width:0}
+.dev-mode-toggle{display:flex;align-items:center;gap:6px;border:1px solid #b7a17b;border-radius:7px;background:#efe1bf;color:var(--hud-ink);min-height:34px;padding:6px;font:700 11px Nunito,system-ui,sans-serif;cursor:pointer}
+.dev-mode-toggle span{margin-left:auto;font-size:10px;color:#657943}
+.developer-panel{background:#f6ead0}
+.developer-panel .perf-toggle{width:100%;min-height:32px;text-align:left;letter-spacing:0}
+.developer-panel .perf-reading{white-space:normal;overflow-wrap:anywhere}
+.load-indicator{padding:4px 8px;background:var(--hud-paper);border-radius:6px}
+.game-shell .controls{padding:5px 10px;bottom:12px;background:#394b30b3;border:0;font-size:10px;box-shadow:none}
+.game-shell .controls b{padding:1px 4px;margin-left:7px;margin-right:3px;background:#f5e6c6;font-size:10px}
+.game-shell .farm-panel{background:var(--hud-paper);border-color:var(--hud-edge);border-radius:15px;bottom:52px;box-shadow:0 3px 0 #7e694c40,0 5px 12px #29351c26}
+.farm-actions{flex-wrap:wrap}
+.game-shell .farm-actions button{display:inline-flex;align-items:center;gap:7px;background:var(--hud-leaf);border-color:#4d6334;box-shadow:inset 0 -2px 0 #3d542b44}
+.game-shell .farm-actions button kbd{color:#f6e9cc;border:1px solid #c8c19a66;border-radius:4px;padding:1px 4px}
+.game-shell[data-control-mode="tablet"] .farm-panel{bottom:max(184px,calc(env(safe-area-inset-bottom) + 160px));max-width:min(420px,calc(100% - 104px))}
+.game-shell button:focus-visible,.game-shell a:focus-visible{outline:3px solid #c2924c;outline-offset:2px}
+@media(max-width:700px){
+  .player-journal{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));width:calc(50% - 12px)}
+  .player-status{right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:calc(50% - 12px)}
+  .journal-toggle,.calendar-hud{gap:5px;padding:7px;min-height:48px}
+  .journal-toggle small{font-size:7px;letter-spacing:.15px}
+  .journal-toggle b{font-size:11px}.journal-toggle>svg:first-child{width:15px}.journal-toggle>svg:last-child{width:12px;flex-shrink:0}
+  .calendar-hud>svg{width:21px}.calendar-hud small{font-size:10px}.calendar-hud strong{font-size:16px}
+  .hud-settings{width:32px;height:32px}.hud-settings svg{width:16px}
+  .chapter-supplies{gap:4px;padding:6px;font-size:11px}
+  .settings-panel,.developer-panel{padding:8px}
+  .game-shell .farm-panel{padding:8px 10px;font-size:12px}
+  .game-shell .farm-panel strong{font-size:13px}
+  .game-shell .farm-actions button{font-size:12px;padding:5px 8px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .game-shell[data-control-mode="tablet"] .farm-panel{left:50%;bottom:8px;transform:translateX(-50%);max-width:calc(100% - 290px)}
+  .player-status,.player-journal{top:8px}.settings-panel,.developer-panel{max-height:calc(45vh - 30px)}
+}
