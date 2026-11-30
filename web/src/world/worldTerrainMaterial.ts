@@ -38,7 +38,7 @@ export function loadWorldTerrainAlbedos() {
 // Both the atlas baker and the live material sample the same painted marks in metres.
 // Broad, irregular swaths change the scale and direction without cutting the UV at the gate.
 export const HOME_REFERENCE_TERRAIN = Object.freeze({
-  revision: 'coordinate-painted-spring-v3',
+  revision: 'coordinate-painted-spring-v4-defined-earth',
   grassTileMetres: 4,
   dirtTileMetres: 2.5,
   grassReference: WORLD_ALBEDO_FILES.grass,
@@ -85,18 +85,24 @@ vec3 worldTerrainPigment(vec2 xz, vec4 weights) {
   vec3 grass = mix(meadow,worldReferenceWarmGrass(meadow),.20);
   float broadLight=sin(xz.x*.19+xz.y*.13)*cos(xz.y*.21-xz.x*.09);
   // Richer greens without neon highlights; broad patches preserve depth.
-  grass*=vec3(.94,1.075,.91)*(1.+broadLight*.11);
-  // The approved footpath's subdued warm earth: no yellow ochre ribbons.
+  grass*=vec3(.76,.94,.75)*(1.+broadLight*.12);
+  // Independent warm compacted earth. No grass palette, tint or meadow brush sampling.
   vec3 earthA = texture2D(uWorldDirt,xz*.40+warp+.28*worldGrassPhase(xz)).rgb;
   float earthValue = dot(earthA,vec3(.30,.59,.11));
-  vec3 earth = mix(earthA,vec3(earthValue),.10);
-  vec3 dry = grass * vec3(1.035,1.005,.96);
+  // Linear-light grade: light cream-beige with retained original dirt grain.
+  // The small warm offset avoids muddy olive mids without clipping highlights.
+  vec3 earth = clamp(mix(earthA,vec3(earthValue),.045)*vec3(1.28,1.37,1.43)+vec3(.055,.040,.025),0.,.91);
+  float compactGrain=sin(xz.x*21.7+sin(xz.y*17.3)*1.3)*cos(xz.y*25.1-xz.x*12.7);
+  earth*=1.+compactGrain*.018;
+  vec3 dry = grass * vec3(1.09,1.025,.96);
   vec3 roots = earth * vec3(.82,.84,.78);
   vec3 verge = (grass*weights.r+dry*weights.b+roots*weights.a)/max(1.0-weights.g,.0001);
   // Protect the compacted road centre. Painterly breakup is restricted to
   // transitional weights; no new road or terrain geometry is introduced.
   float marks = dot(meadowA-meadowB,vec3(.26,.65,.09));
-  float tread = weights.g + 4.0*weights.g*(1.0-weights.g)*clamp(marks,-.11,.11);
+  // Compact core is always pure dirt; organic brush breakup lives only on the narrow fringe.
+  float edge=4.0*weights.g*(1.0-weights.g);
+  float tread = weights.g + edge*clamp(marks,-.065,.065);
   return mix(verge,earth,clamp(tread,0.0,1.0));
 }
 vec3 applyMeadowDepth(vec3 pigment,vec2 uv){
@@ -179,6 +185,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
   material.userData.worldTerrainUV='single-global-atlas';
   material.userData.worldTerrainRevision=WORLD_TERRAIN.revision;
   material.userData.worldTerrainSurface=surface;
+  material.userData.meadowEarthContrast='defined-earth-fringe-v1';
   material.needsUpdate=true;
   return material;
 }
