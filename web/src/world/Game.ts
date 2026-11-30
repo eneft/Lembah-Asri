@@ -818,7 +818,10 @@ export class Game {
       // No old island panorama, ocean, mountain, or village silhouette.
       // Compact depth comes from the real local hills and UV-painted grove.
       this.scene.background = new THREE.Color(HOME_LANDSCAPE.sky);
-      this.scene.fog = new THREE.Fog(HOME_LANDSCAPE.sky, HOME_LANDSCAPE.fogNear, HOME_LANDSCAPE.fogFar);
+      // The painted sky already supplies atmospheric depth. A short-range
+      // sky-coloured fog washes the real outer meadow and tree crowns into
+      // a pale band in front of that backdrop. Keep local geometry clear.
+      this.scene.fog = null;
       this.scene.userData.sceneArea = 'home';
     } else {
       const horizon = loadWorldTexture('textures/terrain/island-horizon.webp?v=3');
