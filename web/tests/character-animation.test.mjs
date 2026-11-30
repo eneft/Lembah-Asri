@@ -189,3 +189,43 @@ test('switching to jump does not change selected horizontal speed or next landin
   assert.equal(jumpMayFinish(true, true, JUMP_LANDING_SECONDS), true);
   assert.equal(resolveLocomotion(1, 0.5, true).motion, 'run');
 });
+
+
+test('hoe builds momentum, plants its cutting edge at the actual ground height, then lifts and recovers', async()=>{
+  const {sampleHoePose,HOE_TIMING,HOE_EDGE}=await import('../src/world/hoeSwing.ts');
+  const THREE=await import('three');
+  const at=(t,g,d)=>{const pose=sampleHoePose(t,g,d);
+    const tip=HOE_EDGE.clone().applyAxisAngle(new THREE.Vector3(1,0,0),pose.angle);
+    tip.y+=pose.y;tip.z+=pose.z;return {pose,tip};};
+  for(const ground of [-.15,0,.18])for(const distance of [.62,.82,.95]){
+    const high=at(HOE_TIMING.windup,ground,distance);
+    const hit=at(HOE_TIMING.impact,ground,distance);
+    const hold=at(HOE_TIMING.hold,ground,distance);
+    const pull=at(HOE_TIMING.pull,ground,distance);
+    assert.ok(high.tip.y>1.65);
+    assert.ok(Math.abs(hit.tip.y-ground-.018)<1e-6);
+    assert.ok(Math.abs(hit.tip.z-distance)<1e-6);
+    assert.ok(hit.tip.distanceTo(hold.tip)<1e-6);
+    assert.ok(pull.tip.z<hit.tip.z && pull.tip.y>hit.tip.y);
+    assert.ok(hit.pose.bend>high.pose.bend && hit.pose.crouch>high.pose.crouch);
+    assert.ok(HOE_TIMING.windup>HOE_TIMING.impact-HOE_TIMING.windup);
+    for(let t=0;t<=HOE_TIMING.end;t+=.01)assert.ok(Object.values(at(t,ground,distance).pose).every(Number.isFinite));
+  }
+  assert.equal(sampleHoePose(HOE_TIMING.end,0).grip,0);
+});
+
+test('hoe restores the rig and releases movement lock after a complete swing',async()=>{
+  const {HoeSwing,HOE_TIMING}=await import('../src/world/hoeSwing.ts');
+  const THREE=await import('three');
+  const root=new THREE.Group();
+  const spine=new THREE.Bone();spine.name='mixamorigSpine';root.add(spine);
+  const initial=spine.quaternion.clone();
+  const hoe=new HoeSwing(root);hoe.start(0,.82);hoe.update(HOE_TIMING.impact);
+  assert.equal(hoe.active,true);
+  assert.ok(spine.quaternion.angleTo(initial)>.1);
+  hoe.restore();assert.ok(spine.quaternion.angleTo(initial)<1e-6);
+  hoe.update(HOE_TIMING.end);
+  assert.equal(hoe.active,false);
+  assert.ok(spine.quaternion.angleTo(initial)<1e-6);
+  hoe.dispose();
+});

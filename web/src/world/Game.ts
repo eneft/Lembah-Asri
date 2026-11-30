@@ -169,9 +169,10 @@ export class Game {
     if (Math.hypot(plot.x-x,plot.z-z) > .05)
       this.playerMesh.rotation.y = Math.atan2(plot.x-x,plot.z-z);
     const facing = this.playerMesh.rotation.y;
-    const bladeX = x + .82*Math.sin(facing);
-    const bladeZ = z + .82*Math.cos(facing);
-    this.hoe?.start(gardenHeightAt(bladeX,bladeZ)-y);
+    const distance = THREE.MathUtils.clamp(Math.hypot(plot.x-x,plot.z-z),.62,.95);
+    const bladeX = x + distance*Math.sin(facing);
+    const bladeZ = z + distance*Math.cos(facing);
+    this.hoe?.start(gardenHeightAt(bladeX,bladeZ)-y,distance);
     return true;
   }
 
