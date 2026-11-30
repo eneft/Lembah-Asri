@@ -1,5 +1,6 @@
 import { createHomeClouds } from './homeClouds';
 import { JumpVfx } from './jumpVfx';
+import { RunVfx } from './runVfx';
 import { applyPaintedPigment } from './paintedPigment.ts';
 import * as THREE from 'three';
 import { serializeWorldScene } from './worldExport';
@@ -72,6 +73,7 @@ export class Game {
   private creekElapsedSeconds = 0;
   private scene = new THREE.Scene();
   private jumpVfx = new JumpVfx(this.scene);
+  private runVfx = new RunVfx(this.scene);
   private worldExportAssets: Promise<unknown>[] = [];
   private camera = new THREE.PerspectiveCamera(48, 1, 0.1, 500);
   private world!: RAPIER.World;
@@ -1016,6 +1018,7 @@ export class Game {
       } else {
         this.playMotion(desired,0.16);
       }
+      this.runVfx.track(this.playerMesh.position, desired === 'run' && !this.jumpInProgress && !this.hoe?.active && this.onWalkingGround(), dt);
       // Idle is an authored 8.33 s clip with subtle keyframes. Preserve
       // that clip and add a low-amplitude procedural breathing layer so that
       // the idle state is visible without changing the asset or skeleton.
@@ -1057,6 +1060,7 @@ export class Game {
     this.camera.position.copy(keepCameraOutsideGeometry(this.cameraFocus,smoothed,this.cameraObstacles));
     this.camera.lookAt(this.cameraFocus);
     this.jumpVfx.update(dt,this.playerMesh?.position,this.jumpElapsed,this.jumpInProgress && this.jumpLeftGround && this.jumpLandingElapsed<0);
+    this.runVfx.update(dt);
     this.clouds?.update(this.camera, dt);
     updateSpringMeadow(this.scene,this.camera,now/1000);
     this.renderer.render(this.scene,this.camera);
@@ -1103,6 +1107,7 @@ export class Game {
     this.skyDisposed = true;
     disposeSpringMeadow(this.scene);
     this.jumpVfx.dispose();
+    this.runVfx.dispose();
     this.clouds?.dispose();
     this.morningSky?.dispose();
     this.environmentTarget?.dispose();this.characterBaseColor?.dispose();this.renderer.dispose();if(this.renderer.domElement.parentElement===this.host)this.host.removeChild(this.renderer.domElement);this.houseStairs?.dispose();this.world?.free();}
