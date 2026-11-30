@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HOME_LANDSCAPE,homeLandscapeHeight } from './homeLandscape.ts';
 import { carveVisualCreek } from './homeCreek.ts';
-import { WORLD_TERRAIN,worldTerrainUV,sampleWorldTerrain } from './worldTerrainMasks.ts';
+import { WORLD_TERRAIN,worldTerrainUV,sampleWorldTerrain,MEADOW_EDGE } from './worldTerrainMasks.ts';
 import { createWorldTerrainMaterial,loadWorldTerrainAlbedos,type WorldTerrainAlbedos,type WorldTerrainPaint } from './worldTerrainMaterial.ts';
 import { markWorldAtlas } from './worldTerrainAtlas.ts';
 
@@ -42,5 +42,5 @@ export async function loadUnifiedWorldTerrain(){
  */
 export function worldTerrainGrassAllowed(x:number,z:number){
   const w=sampleWorldTerrain(x,z);
-  return w.dirt<.38&&w.roots<.48;
+  return w.dirt<MEADOW_EDGE.grassDirtLimit&&w.roots<.48;
 }

@@ -75,12 +75,12 @@ try {
         get('East bank sculpted meadow terrain'),get('Soft west creek bank'),get('Soft east creek bank')];
       return canvas?.dataset.worldTerrain==='unified-ready' &&
         surfaces.every(m=>m?.visible&&m.material?.userData?.worldTerrainUV==='single-global-atlas' &&
-          m.material.userData.worldReferenceLivePaint==='coordinate-painted-spring-v3') &&
+          m.material.userData.worldReferenceLivePaint==='coordinate-painted-spring-v4-defined-earth') &&
         ground.geometry.getAttribute('uv').count===89*95 &&
         ground.material.map?.isDataTexture===true &&
         [2048,4096].includes(ground.material.map.image.width) &&
         ground.material.map.image.width===ground.material.map.image.height &&
-        ground.material.userData.worldAtlasRevision==='world-albedo-v7-coordinate-spring' &&
+        ground.material.userData.worldAtlasRevision==='world-albedo-v8-defined-earth' &&
         ground.material.userData.worldAtlasSource==='coordinate-mask' &&
         ground.userData.worldGroundCover?.courtyard?.count>0 &&
         ground.userData.worldGroundCover?.exterior?.count>0 &&
@@ -179,7 +179,12 @@ try {
     assert.ok(atlasStats.road.slice(0,3).reduce((s,n)=>s+n,0)>30);
     assert.notDeepEqual(atlasStats.road,atlasStats.meadow,'road and meadow must be distinctly baked');
     assert.ok(atlasStats.meadow[1]>atlasStats.meadow[0]+8 && atlasStats.meadow[2]>65 && atlasStats.road[0]>atlasStats.road[1]+10 && atlasStats.road[2]>95,
-      'soft spring meadow and muted beige road must retain distinct colors: '+JSON.stringify(atlasStats));
+      'green meadow and warm beige road must retain distinct colors: '+JSON.stringify(atlasStats));
+    const value=rgb=>rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
+    assert.ok(value(atlasStats.road)-value(atlasStats.meadow)>20,
+      'bare earth must read distinctly lighter than meadow: '+JSON.stringify(atlasStats));
+    assert.ok(atlasStats.road[0]-atlasStats.road[2]>30,
+      'warm dirt must not receive a green tint');
     const waiting=page.waitForEvent('download',{timeout:150_000});
     await page.getByRole('button',{name:'Export Terrain Atlas PNG',exact:true}).click();
     const dl=await waiting;

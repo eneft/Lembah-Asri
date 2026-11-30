@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_TERRAIN, sampleWorldTerrain } from './worldTerrainMasks.ts';
+import { WORLD_TERRAIN, sampleWorldTerrain, MEADOW_EDGE, meadowFringeWeight } from './worldTerrainMasks.ts';
 import { homeLandscapeHeight } from './homeLandscape.ts';
 import { creekCenterX, creekWidth } from './creekCourse.ts';
 import { isHomeGroundDetailAllowed } from './homeGroundDetails.ts';
@@ -37,7 +37,7 @@ export function springGrassAllowed(x:number,z:number){
   if(Math.abs(x+22)<2.8&&Math.abs(z+10.4)<2.6)return false;
   if(Math.hypot(x+39,z-4)<1.85||Math.hypot(x+29.5,z-7.4)<2.2)return false;
   const w=sampleWorldTerrain(x,z);
-  return w.dirt<.30&&w.roots<.42;
+  return w.dirt<MEADOW_EDGE.grassDirtLimit&&w.roots<.42;
 }
 
 /** Root on the actual 1m triangulation of the visible unified ground, not an
@@ -58,9 +58,11 @@ export function scatterSpringMeadow(mobile:boolean,seed=20261130):MeadowPoint[]{
       if(!springGrassAllowed(px,pz))continue;
       const w=sampleWorldTerrain(px,pz);
       const patch=.5+.24*Math.sin(px*.73+pz*.31)*Math.cos(pz*.54-px*.18)+.20*Math.sin(px*.22-pz*.38);
-      const density=THREE.MathUtils.clamp((.62+.35*patch)*(1-w.dirt*2.1),.12,.95);
+      const fringe=meadowFringeWeight(w.dirt);
+      // Extra clumps on the grass side of the boundary, not the bare track.
+      const density=THREE.MathUtils.clamp((.62+.35*patch)*(1-w.dirt*2.1)+fringe*.29,.12,.97);
       if(rng()>density)continue;
-      const scale=(.72+patch*.60+rng()*.48)*(1-w.dirt*.75);
+      const scale=(.72+patch*.60+rng()*.48)*(1-w.dirt*.75)*(1+fringe*.16);
       result.push({x:px,z:pz,scale,yaw:rng()*Math.PI*2,tint:rng(),rank:rng()});
     }
   }
@@ -74,7 +76,7 @@ export function makeSpringGrassGeometry(variant:number,lod:0|1|2):THREE.BufferGe
   const rng=random(18030+variant*7919);
   const count=lod===0?8+variant%5:lod===1?5:3;
   const positions:number[]=[],colors:number[]=[],indices:number[]=[];
-  const root=new THREE.Color('#587b3e'),mid=new THREE.Color('#83a651'),tip=new THREE.Color('#b4ca79');
+  const root=new THREE.Color('#426f36'),mid=new THREE.Color('#76a64a'),tip=new THREE.Color('#a9cb72');
   const color=new THREE.Color();
   for(let blade=0;blade<count;blade++){
     const theta=blade*2.399963+(rng()-.5)*.65;
@@ -156,7 +158,7 @@ export function createSpringMeadow(mobile:boolean,allowPaintedGround:(x:number,z
       dummy.scale.set(p.scale*profile.width,p.scale*profile.height,p.scale*profile.width);
       dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
       const shade=sampleMeadowShade(p.x,p.z);
-      const tint=(.82+p.tint*.25)*shade;
+      const tint=(.78+p.tint*.29)*shade;
       color.setRGB(tint*(.92+p.tint*.12),tint,Math.min(1,tint*(1.06-p.tint*.14)));mesh.setColorAt(i,color);
     }
     mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;

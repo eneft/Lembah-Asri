@@ -50,6 +50,15 @@ function trail(x:number,z:number,points:readonly Waypoint[]):number {
   }
   return cover;
 }
+export const MEADOW_EDGE=Object.freeze({
+  revision:'defined-earth-fringe-v1',grassDirtLimit:.25,fringeStart:.035,fringeEnd:.25
+});
+export function definedEarthCoverage(raw:number){
+  return smooth(.12,.82,raw);
+}
+export function meadowFringeWeight(dirt:number){
+  return smooth(MEADOW_EDGE.fringeStart,.10,dirt)*(1-smooth(.17,MEADOW_EDGE.fringeEnd,dirt));
+}
 /** All channels are mutually exclusive and add to one. No hard fence mask. */
 export function sampleWorldTerrain(x:number,z:number):TerrainWeights{
   const route=Math.max(trail(x,z,HOME_TO_VILLAGE),
@@ -61,7 +70,10 @@ export function sampleWorldTerrain(x:number,z:number):TerrainWeights{
   // House front wall is at z=-2.45; the entrance and apron share its axis.
   const apron=(1-smooth(4.6,6.1,Math.abs(x+32.5)))*
     smooth(-2.9,-2.1,z)*(1-smooth(.4,2.2,z))*.80;
-  const dirt=clamp(Math.max(route,yardWear,apron));
+  // Regrade only material coverage, preserving every surveyed path and
+  // footprint. A compacted centre is clean earth; only the outer shoulder
+  // blends into meadow. Root/grass scatter and atlas use this same value.
+  const dirt=definedEarthCoverage(Math.max(route,yardWear,apron));
   const rootWear=(1-smooth(.55,2.5,Math.hypot(x+19.5,z-10.8)))*.65;
   const roots=(1-dirt)*rootWear;
   const dryPatch=.5+.23*Math.sin(x*.19+z*.13)*Math.cos(z*.23-x*.08)

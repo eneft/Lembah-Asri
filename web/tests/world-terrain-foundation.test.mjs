@@ -84,7 +84,7 @@ test('ground, garden, shoulder and bank use one shared sampler and global coordi
     const shader={uniforms:{},vertexShader:'void main(){\n#include <begin_vertex>\n}',
       fragmentShader:'void main(){\n#include <map_fragment>\n#include <color_fragment>\n#include <alphamap_fragment>\n}'};
     mat.onBeforeCompile(shader,{});
-    assert.equal(mat.userData.worldReferenceLivePaint,'coordinate-painted-spring-v3');
+    assert.equal(mat.userData.worldReferenceLivePaint,'coordinate-painted-spring-v4-defined-earth');
     assert.equal(shader.uniforms.uTerrainWeights.value,paint.mask);
     assert.equal(shader.uniforms.uWorldGrass.value,paint.grass);
     assert.equal(shader.uniforms.uWorldDirt.value,paint.dirt);
@@ -121,7 +121,7 @@ test('baked atlas resolution and secondary UV preserve authored local mask coord
   assert.equal(secondary.source,atlas.source);
   assert.equal(secondary.channel,1);assert.equal(atlas.channel,0);
   markWorldAtlas(mat,atlas,'shoulder');
-  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v7-coordinate-spring');
+  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v8-defined-earth');
   secondary.dispose();atlas.dispose();mat.dispose();mesh.geometry.dispose();
 });
 
@@ -342,4 +342,20 @@ test('environment depth uses surveyed trees and no changes to ground coordinates
   const group=createSpringUnderstory(true);
   assert.equal(group.children.length,2);
   assert.equal(group.children.reduce((n,m)=>n+m.count,0),points.length);
+});
+
+test('defined earth has a clean core, narrow organic fringe and shared grass cutoff',async()=>{
+  const {definedEarthCoverage,meadowFringeWeight,MEADOW_EDGE}=await import('../src/world/worldTerrainMasks.ts');
+  const {scatterSpringMeadow}=await import('../src/world/springMeadow.ts');
+  assert.equal(definedEarthCoverage(.12),0);
+  assert.equal(definedEarthCoverage(.88),1);
+  assert.ok(definedEarthCoverage(.7)>.9);
+  assert.equal(meadowFringeWeight(0),0);
+  assert.equal(meadowFringeWeight(.12),1);
+  assert.equal(meadowFringeWeight(.5),0);
+  for(const [x,z] of HOME_TO_VILLAGE)assert.equal(sampleWorldTerrain(x,z).dirt,1);
+  const points=scatterSpringMeadow(true);
+  assert.ok(points.every(p=>sampleWorldTerrain(p.x,p.z).dirt<MEADOW_EDGE.grassDirtLimit));
+  assert.ok(points.some(p=>meadowFringeWeight(sampleWorldTerrain(p.x,p.z).dirt)>.2),
+    'real grass clumps populate the transition, not the path core');
 });
