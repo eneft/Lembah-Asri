@@ -19,7 +19,7 @@ export const RIVER_ANCHORS:readonly Point[]=[
 export const VILLAGE_PATH:readonly Point[]=[[-32.5,-2.4],[-32,5],[-30,15],[-30,24.5],[-29,33],[-23,45]];
 export const WELL_PATH:readonly Point[]=[[-40,5],[-36,7],[-32,5]];
 export const GARDEN_PATH:readonly Point[]=[[-32,5],[-25,7],[-17,7]];
-export const HILL_PATH:readonly Point[]=[[-30,15],[-21,13],[-9,11],[-6,2],[-5,-10],[-8,-23],[-1,-33],[7,-46]];
+export const HILL_PATH:readonly Point[]=[[-30,15],[-21,13],[-12,10],[-7.5,10],[-3,10],[-3,-2],[-4,-12],[-8,-23],[-1,-33],[7,-46]];
 export const FENCE_RUNS:readonly (readonly Point[])[]=[
  [[-45,-16],[-47,-7],[-47,4],[-45,12],[-40,17],[-35,20],[-31.5,20.5]],
  [[-28.5,20.5],[-22,20],[-15,18],[-10,15],[-8,12]],
@@ -96,4 +96,29 @@ export function grassZone(x:number,z:number){
  if(futureFarm(x,z))return 'reserve';
  if(TREES.some(([tx,tz])=>Math.hypot(x-tx,z-tz)<.7))return 'none';
  return x>-48&&x<-9&&z>-16&&z<20?'yard':'meadow';
+}
+
+/** Shared crossing and walkable approach surfaces. All dimensions in metres. */
+export const PLAN_WALK=Object.freeze({radius:.28,halfHeight:.56,deckTop:.323,ramp:1.35});
+export function bridgeHeight(x:number,z:number){
+ const b=PLAN.bridge,w=PLAN_WALK,dz=Math.abs(z-b.z),edge=b.length/2;
+ if(Math.abs(x-b.x)>b.width/2||dz>edge+w.ramp)return undefined;
+ if(dz<=edge)return w.deckTop;
+ const endZ=b.z+Math.sign(z-b.z)*(edge+w.ramp);
+ const t=(dz-edge)/w.ramp;
+ return w.deckTop*(1-t)+planHeight(x,endZ)*t;
+}
+export function walkForbidden(x:number,z:number){
+ const b=PLAN.bounds,r=PLAN_WALK.radius,bridge=PLAN.bridge;
+ if(x<b.minX+r||x>b.maxX-r||z<b.minZ+r||z>b.maxZ-r)return true;
+ const channel=riverAt(x,z);
+ const crossing=Math.abs(x-bridge.x)<=bridge.width/2-r && Math.abs(z-bridge.z)<=bridge.length/2+PLAN_WALK.ramp;
+ return channel.distance<channel.half+r&&!crossing;
+}
+/** Swept check prevents stepping across a narrow stream or escaping at the map edge. */
+export function guardWalk(from:Point,to:Point):Point{
+ const dx=to[0]-from[0],dz=to[1]-from[1],n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.08));
+ let last:Point=from;
+ for(let i=1;i<=n;i++){const next:Point=[from[0]+dx*i/n,from[1]+dz*i/n];if(walkForbidden(...next))return last;last=next}
+ return last;
 }

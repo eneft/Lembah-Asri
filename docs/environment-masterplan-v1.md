@@ -9,3 +9,6 @@ Source: user-approved 90% Indonesian homestead concept in the New Lembah Asri pr
 - Preserve live game: preview `?masterplan=1` is a separate Three.js scene, not a replacement for physics, controls, farming or saved positions. Existing terrain and collision remain untouched until the blockout is reviewed. The saung is a reserved point and no approved saung/coop GLB is in the audited asset set. Existing trees are a repeated existing model pending tropical species placement review. Water, fence joins and asset fit require visual QA. No claimed production gameplay migration.
 
 Next integration: update layout authority in gameplay, riverbank and bridge geometry + colliders, fence collisions and path clearance, playable hill heightfield, garden plot IDs/save migration, shadow receiver, vegetation, camera and navigation. Add gameplay tests before default switch.
+
+## v1.1 exploration QA
+Corrected hill opening alignment. Preview adds actual 1.68m FBX with Idle/Walk clips, Rapier trimeshes for ground, garden, house and bridge, fence/trunk/rail collisions, swept river guard, keyboard/touch navigation. This is a layout traversal test, not the full farming/interaction/save loop. Main game remains unchanged.
