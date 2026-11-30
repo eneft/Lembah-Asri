@@ -4,6 +4,7 @@ import { bakeWorldAlbedo,worldAtlasSize,stampWorldAtlasUV,worldAtlasMap,markWorl
 import { loadWorldTerrainAlbedos,createWorldTerrainPaint,bindWorldTerrainPaint,disposeWorldTerrainPaint } from './worldTerrainMaterial.ts';
 import { carveVisualCreek } from './homeCreek.ts';
 import { conformWorldGrass } from './worldTerrainCover.ts';
+import { createSpringMeadow } from './springMeadow.ts';
 import type { HomeStage } from './homeStage.ts';
 
 export const RETIRED_TERRAIN_OVERLAYS=[
@@ -69,6 +70,8 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
     markWorldAtlas(mat,atlas,'shoulder');
     return mat;
   });
+  // Prepare actual grass geometry before retiring any existing terrain.
+  const springMeadow=createSpringMeadow(lowMemory);
   // Commit prepared visual objects together; no frame has missing terrain.
   stampWorldAtlasUV(garden);
   garden.material=gardenMat;
@@ -89,6 +92,6 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
   const exteriorCover=conformWorldGrass(oldGrass,atlas);
   const courtyardCover=yardCover?conformWorldGrass(yardCover,atlas):{count:0,removed:0};
   ground.userData.worldGroundCover={exterior:exteriorCover,courtyard:courtyardCover};
-  scene.add(ground);
+  scene.add(ground,springMeadow);
   return true;
 }
