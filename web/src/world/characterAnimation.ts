@@ -10,10 +10,13 @@
  */
 export type CharacterMotion = 'idle' | 'walk' | 'run' | 'jump';
 
-export const JUMP_UPWARD_SPEED = 5.2;
-export const JUMP_GRAVITY = 9.81;
+// Keep world gravity unchanged; only the player receives stronger gravity during a jump.
+export const WORLD_GRAVITY = 9.81;
+export const JUMP_GRAVITY_SCALE = 1.6;
+export const JUMP_UPWARD_SPEED = 6.3;
+export const JUMP_GRAVITY = WORLD_GRAVITY * JUMP_GRAVITY_SCALE;
 export const JUMP_FLIGHT_SECONDS = 2 * JUMP_UPWARD_SPEED / JUMP_GRAVITY;
-export const JUMP_LANDING_SECONDS = 0.14;
+export const JUMP_LANDING_SECONDS = 0.10;
 const AIRBORNE_POSE_FRACTION = 0.78;
 const processedClips = new WeakSet<object>();
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
