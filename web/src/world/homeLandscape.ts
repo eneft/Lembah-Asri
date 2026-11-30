@@ -70,6 +70,15 @@ export function homeBoundaryTrees(): BoundaryTree[] {
 
 /** Batch the actual existing hand-painted shade GLB, preserving its materials
  * and UV atlas. No new high-poly distant village or individual draw per tree. */
+export function boundaryTreeProfile(seed:number){
+  // Three distinct proportions, plus continuous individual variation.
+  const t=((seed*137)%101)/100;
+  switch(seed%3){
+    case 0:return {x:1.23+t*.19,y:.86+t*.08,z:1.16-t*.12};
+    case 1:return {x:.72+t*.15,y:1.10+t*.12,z:.76+t*.10};
+    default:return {x:.94+t*.16,y:.96+t*.08,z:.91+t*.17};
+  }
+}
 export function createHomeBoundaryGrove(source:THREE.Group): THREE.Group {
   const group=new THREE.Group();
   group.name='Home scene - layered local grove';
@@ -86,13 +95,16 @@ export function createHomeBoundaryGrove(source:THREE.Group): THREE.Group {
     const local=part.matrixWorld;
     for(let i=0;i<placements.length;i++){
       const p=placements[i], scale=p.height/height;
+      const profile=boundaryTreeProfile(p.seed);
       const transform=new THREE.Matrix4().compose(
-        new THREE.Vector3(p.x,homeLandscapeHeight(p.x,p.z)-bounds.min.y*scale,p.z),
+        new THREE.Vector3(p.x,homeLandscapeHeight(p.x,p.z)-bounds.min.y*scale*profile.y,p.z),
         new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),p.yaw),
-        new THREE.Vector3(scale,scale,scale));
+        new THREE.Vector3(scale*profile.x,scale*profile.y,scale*profile.z));
       mesh.setMatrixAt(i,transform.multiply(local));
+      const t=((p.seed*53)%101)/100;
+      mesh.setColorAt(i,new THREE.Color().setRGB(.83+t*.17,.89+t*.11,.78+t*.22));
     }
-    mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();
+    mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();
     group.add(mesh);
   });
   return group;

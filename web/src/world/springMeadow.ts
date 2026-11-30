@@ -4,11 +4,12 @@ import { homeLandscapeHeight } from './homeLandscape.ts';
 import { creekCenterX, creekWidth } from './creekCourse.ts';
 import { isHomeGroundDetailAllowed } from './homeGroundDetails.ts';
 import { isWorkedGarden } from './gardenLayout.ts';
+import {sampleMeadowShade} from './meadowDepth.ts';
 
 export const SPRING_MEADOW = Object.freeze({
   revision: 'spring-meadow-real-blades-v1',
   variants: 8, chunkMetres: 16, desktopSpacing: .43, mobileSpacing: .58,
-  lodNear: 15, lodMid: 35, lodFar: 66, bladeHeight: [.12,.31] as const
+  lodNear: 15, lodMid: 35, lodFar: 66, bladeHeight: [.10,.35] as const
 });
 export const SPRING_MEADOW_NAME = 'Continuous spring meadow — real grass geometry';
 type MeadowPoint = {x:number;z:number;scale:number;yaw:number;tint:number;rank:number};
@@ -73,15 +74,15 @@ export function makeSpringGrassGeometry(variant:number,lod:0|1|2):THREE.BufferGe
   const rng=random(18030+variant*7919);
   const count=lod===0?8+variant%5:lod===1?5:3;
   const positions:number[]=[],colors:number[]=[],indices:number[]=[];
-  const root=new THREE.Color('#849b50'),mid=new THREE.Color('#91ac5c'),tip=new THREE.Color('#afc77c');
+  const root=new THREE.Color('#587b3e'),mid=new THREE.Color('#83a651'),tip=new THREE.Color('#b4ca79');
   const color=new THREE.Color();
   for(let blade=0;blade<count;blade++){
     const theta=blade*2.399963+(rng()-.5)*.65;
     const dx=Math.cos(theta),dz=Math.sin(theta),rx=-dz,rz=dx;
     const radius=.025+rng()*.16,ox=dx*radius,oz=dz*radius;
-    const h=.12+rng()*.155+(variant%3)*.014;
-    const width=(.018+rng()*.016)*(lod===0?1:lod===1?1.22:1.5);
-    const bend=.085+rng()*.155;
+    const h=.105+rng()*.19+(variant%3)*.018;
+    const width=(.012+rng()*.018)*(lod===0?1:lod===1?1.22:1.5);
+    const bend=.07+rng()*.20;
     const base=positions.length/3;
     for(const t of [0,.38,.74,1]){
       const sides=t===1?[0]:[-1,1];
@@ -102,6 +103,12 @@ export function makeSpringGrassGeometry(variant:number,lod:0|1|2):THREE.BufferGe
   g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
   g.userData={springMeadow:SPRING_MEADOW.revision,variant,lod,blades:count};
   return g;
+}
+
+export function meadowTuftProfile(tint:number){
+  return tint<.38?{tier:0,height:.55+tint*.45,width:.88}:
+    tint<.85?{tier:1,height:.85+(tint-.38)*.50,width:1.0}:
+      {tier:2,height:1.30+(tint-.85)*1.0,width:1.18};
 }
 
 export function createSpringMeadow(mobile:boolean,allowPaintedGround:(x:number,z:number)=>boolean=()=>true):THREE.Group{
@@ -145,10 +152,12 @@ export function createSpringMeadow(mobile:boolean,allowPaintedGround:(x:number,z
       const p=local[i];
       dummy.position.set(p.x-x,springGroundHeight(p.x,p.z)-.018,p.z-z);
       dummy.rotation.set(0,p.yaw,0);
-      dummy.scale.setScalar(p.scale);
+      const profile=meadowTuftProfile(p.tint);
+      dummy.scale.set(p.scale*profile.width,p.scale*profile.height,p.scale*profile.width);
       dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
-      const tint=.89+p.tint*.16;
-      color.setRGB(tint,tint,Math.min(1,tint*.97));mesh.setColorAt(i,color);
+      const shade=sampleMeadowShade(p.x,p.z);
+      const tint=(.82+p.tint*.25)*shade;
+      color.setRGB(tint*(.92+p.tint*.12),tint,Math.min(1,tint*(1.06-p.tint*.14)));mesh.setColorAt(i,color);
     }
     mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
     mesh.computeBoundingSphere();

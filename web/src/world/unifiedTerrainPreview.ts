@@ -6,6 +6,7 @@ import { carveVisualCreek } from './homeCreek.ts';
 import { conformWorldGrass } from './worldTerrainCover.ts';
 import { createSpringMeadow,springGrassAllowed } from './springMeadow.ts';
 import { createSpringWildflowers } from './springWildflowers.ts';
+import {createSpringUnderstory} from './springUnderstory.ts';
 import type { HomeStage } from './homeStage.ts';
 
 export const RETIRED_TERRAIN_OVERLAYS=[
@@ -76,6 +77,7 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
   const allowPaintedGround=springGrassAllowed;
   const springMeadow=createSpringMeadow(lowMemory,allowPaintedGround);
   const wildflowers=createSpringWildflowers(lowMemory,allowPaintedGround);
+  const understory=createSpringUnderstory(lowMemory);
   // Commit prepared visual objects together; no frame has missing terrain.
   stampWorldAtlasUV(garden);
   garden.material=gardenMat;
@@ -96,6 +98,6 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
   const exteriorCover=conformWorldGrass(oldGrass,atlas);
   const courtyardCover=yardCover?conformWorldGrass(yardCover,atlas):{count:0,removed:0};
   ground.userData.worldGroundCover={exterior:exteriorCover,courtyard:courtyardCover};
-  scene.add(ground,springMeadow,wildflowers);
+  scene.add(ground,springMeadow,wildflowers,understory);
   return true;
 }
