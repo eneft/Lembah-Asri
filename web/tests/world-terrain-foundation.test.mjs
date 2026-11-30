@@ -84,7 +84,7 @@ test('ground, garden, shoulder and bank use one shared sampler and global coordi
     const shader={uniforms:{},vertexShader:'void main(){\n#include <begin_vertex>\n}',
       fragmentShader:'void main(){\n#include <map_fragment>\n#include <color_fragment>\n#include <alphamap_fragment>\n}'};
     mat.onBeforeCompile(shader,{});
-    assert.equal(mat.userData.worldReferenceLivePaint,'home-front-painterly-live-v1');
+    assert.equal(mat.userData.worldReferenceLivePaint,'home-front-painterly-antitile-v2');
     assert.equal(shader.uniforms.uTerrainWeights.value,paint.mask);
     assert.equal(shader.uniforms.uWorldGrass.value,paint.grass);
     assert.equal(shader.uniforms.uWorldDirt.value,paint.dirt);
@@ -121,7 +121,7 @@ test('baked atlas resolution and secondary UV preserve authored local mask coord
   assert.equal(secondary.source,atlas.source);
   assert.equal(secondary.channel,1);assert.equal(atlas.channel,0);
   markWorldAtlas(mat,atlas,'shoulder');
-  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v3-home-front-reference');
+  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v4-home-front-antitile');
   secondary.dispose();atlas.dispose();mat.dispose();mesh.geometry.dispose();
 });
 
@@ -166,7 +166,15 @@ test('live paint and the baked atlas use the same authored pigment function', as
   assert.equal(HOME_REFERENCE_TERRAIN.grassTileMetres,8);
   assert.equal(HOME_REFERENCE_TERRAIN.dirtTileMetres,8);
   assert.match(WORLD_PIGMENT_GLSL,/xz \* \.125/);
-  assert.match(WORLD_PIGMENT_GLSL,/mix\(meadowA,meadowB,\.19\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/mix\\(meadowA,meadowB,\\.19\\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/vec2 worldGrassPhase\\(vec2 xz\\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/cellUV=mat2\\(\\.965,-\\.262,\\.262,\\.965\\)\\*\\(xz\\/23\\.0\\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/f=f\\*f\\*\\(3\\.0-2\\.0\\*f\\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/grassUV = xz \\* \\.125 \\+ warp \\+ \\.82 \\* worldGrassPhase\\(xz\\)/);
+  assert.equal((WORLD_PIGMENT_GLSL.match(/texture2D\\(uWorldGrass/g)??[]).length,2,
+    'macro de-tiling must retain the original mobile two-grass-sampler budget');
+  assert.equal(HOME_REFERENCE_TERRAIN.macroPhaseMetres,23);
+  assert.equal(HOME_REFERENCE_TERRAIN.macroPhaseAmplitude,.82);
   for (const path of Object.values(WORLD_ALBEDO_FILES)) {
     const bytes = readFileSync(new URL('../public/' + path, import.meta.url));
     assert.equal(bytes.toString('ascii',0,4),'RIFF');
