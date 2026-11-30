@@ -5,7 +5,7 @@ import { createPaintedTerrainPlane } from './terrainMaterials.ts';
 
 export const HOME_LANDSCAPE = Object.freeze({
   x: -35, z: -1, width: 88, depth: 94,
-  fogNear: 32, fogFar: 60, sky: '#b5d8df',
+  sky: '#b5d8df',
   creekStart: -48, creekEnd: 46
 });
 

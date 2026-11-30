@@ -96,3 +96,14 @@ test('outer terrain grows continuously from home collision floor; grass UV is pr
   }
   assert.ok(elevated>5,'real 3D landscape still reaches higher outer hills');
 });
+
+
+test('home scene removes local distance fog without removing sky or meadow LOD',()=>{
+  const src=readFileSync(new URL('../src/world/Game.ts',import.meta.url),'utf8');
+  const setup=src.slice(src.indexOf("this.scene.background = new THREE.Color(HOME_LANDSCAPE.sky)"),src.indexOf("this.scene.userData.sceneArea = 'home'"));
+  assert.match(setup,/this\.scene\.fog\s*=\s*null/);
+  assert.doesNotMatch(setup,/new THREE\.Fog/);
+  assert.ok(src.includes("textures/sky/pekarangan-pagi.webp"));
+  assert.ok(src.includes("textures/sky/awan-berlapis.webp"));
+  assert.ok(src.includes('updateSpringMeadow('));
+});
