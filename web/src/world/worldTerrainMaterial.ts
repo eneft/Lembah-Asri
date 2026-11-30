@@ -36,20 +36,45 @@ export function loadWorldTerrainAlbedos() {
 // Both the atlas baker and the live material sample the same painted marks in metres.
 // Broad, irregular swaths change the scale and direction without cutting the UV at the gate.
 export const HOME_REFERENCE_TERRAIN = Object.freeze({
-  revision: 'home-front-painterly-live-v1',
+  revision: 'home-front-painterly-antitile-v2',
   grassTileMetres: HOME_UNIFIED_GRASS.uvTileMetres,
   dirtTileMetres: HOME_FOOTPATH_PAINT.tileMetres,
   grassReference: './textures/terrain/creek_meadow.webp',
   dirtReference: HOME_FOOTPATH_PAINT.url,
-  broadGrassBlend: .19
+  broadGrassBlend: .19,
+  // Metre-scale, continuously interpolated phase: no per-tile reset at fence.
+  macroPhaseMetres: 23,
+  macroPhaseAmplitude: .82,
+  grassTextureSamples: 2
 });
 
 export const WORLD_PIGMENT_GLSL = WARM_GRASS_GLSL.replace('lembahWarmGrass', 'worldReferenceWarmGrass') + `
+// Stable, non-periodic phase over the whole 88x94m WORLD X/Z domain.
+// Four hashed corner phases are smoothly interpolated in a rotated ~23m
+// lattice, with no hard hash transitions and no extra grass texture reads.
+// Both runtime surfaces and exported atlas use this exact function.
+vec2 worldGrassCellHash(vec2 cell) {
+  return fract(sin(vec2(dot(cell,vec2(127.1,311.7)),
+                        dot(cell,vec2(269.5,183.3))))*43758.5453);
+}
+vec2 worldGrassPhase(vec2 xz) {
+  vec2 cellUV=mat2(.965,-.262,.262,.965)*(xz/23.0);
+  vec2 cell=floor(cellUV);
+  vec2 f=fract(cellUV);
+  f=f*f*(3.0-2.0*f);
+  vec2 lower=mix(worldGrassCellHash(cell),
+                 worldGrassCellHash(cell+vec2(1.0,0.0)),f.x);
+  vec2 upper=mix(worldGrassCellHash(cell+vec2(0.0,1.0)),
+                 worldGrassCellHash(cell+vec2(1.0,1.0)),f.x);
+  return mix(lower,upper,f.y)-vec2(.5);
+}
 vec3 worldTerrainPigment(vec2 xz, vec4 weights) {
   // Preserve the accepted home scene's gentle 8m world UV, not the former
   // 3m rotated swatches. Fine and broad strokes remain in the same frame.
   vec2 warp = .042 * vec2(sin(xz.y*.092+xz.x*.034), sin(xz.x*.078-xz.y*.041));
-  vec2 grassUV = xz * .125 + warp;
+  // Retain the approved eight-metre brush scale while de-phasing repeats
+  // smoothly across the yard, gate, riverbanks, hills and village.
+  vec2 grassUV = xz * .125 + warp + .82 * worldGrassPhase(xz);
   vec2 wideUV = mat2(.73,-.31,.31,.73)*grassUV + vec2(.19,.43);
   vec3 meadowA = texture2D(uWorldGrass,grassUV).rgb;
   vec3 meadowB = texture2D(uWorldGrass,wideUV).rgb;
