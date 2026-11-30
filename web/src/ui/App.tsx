@@ -291,10 +291,6 @@ export default function App() {
           <img src={farmIcons[tool]} alt="" draggable={false}/><small>{toolLabels[tool]}</small><kbd aria-hidden="true">{i+1}</kbd>
         </button>)}
       </div>
-      <button type="button" className="tool-action" aria-label="Action" disabled={inChapter&&!chapter?.hasKit}
-        onClick={()=>gameRef.current?.triggerToolAction()}>
-        <strong>Action</strong><span>{inChapter&&!chapter?.hasKit?'Ambil bekal':toolLabels[equippedTool]}</span><kbd aria-hidden="true">F</kbd>
-      </button>
     </section>}
     <footer className="controls"><b>WASD</b> Bergerak <b>Mouse</b> Kamera <b>Shift</b> Lari <b>Space</b> Lompat <b>1–4</b> Pilih alat <b>F</b> Action</footer>
     <div className="mobile-joystick" ref={joystickRef}
@@ -333,6 +329,11 @@ export default function App() {
         }
       }}
     >JUMP</button>
+    {ready && <button type="button" className="tool-action" aria-label="Action" disabled={inChapter&&!chapter?.hasKit}
+      title={toolLabels[equippedTool]+' — F'}
+      onClick={()=>gameRef.current?.triggerToolAction()}>
+      <strong>ACTION</strong><span>{inChapter&&!chapter?.hasKit?'Ambil bekal':toolLabels[equippedTool]}</span><kbd aria-hidden="true">F</kbd>
+    </button>}
     {developerMode && <div className="crosshair">＋</div>}
   </main>;
 }

@@ -224,8 +224,36 @@ try {
   await page.locator('.game-canvas canvas').click({position:{x:400,y:300}});
   const hud = page.getByRole('region',{name:'Rawat kebun'});
   const toolStrip=page.getByRole('region',{name:'Peralatan aktif'});
-  const actionButton=toolStrip.getByRole('button',{name:'Action',exact:true});
+  const actionButton=page.getByRole('button',{name:'Action',exact:true});
   await toolStrip.waitFor();
+  // Inspect real CSS boxes at the gameplay viewport, not a mockup.
+  const checkToolLayout=async()=>{
+    const layout=await page.evaluate(()=>{
+      const box=selector=>{
+        const el=document.querySelector(selector),r=el.getBoundingClientRect();
+        return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+      };
+      return {width:innerWidth,height:innerHeight,bar:box('.tool-strip'),action:box('.tool-action'),
+        run:box('.mobile-run'),jump:box('.mobile-jump'),stick:box('.mobile-joystick'),
+        nested:!!document.querySelector('.tool-strip .tool-action')};
+    });
+    const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+    assert.equal(layout.nested,false,'Action is separate from the tool belt');
+    assert.ok(layout.height-layout.bar.bottom<=24,'tool belt hugs bottom edge: '+JSON.stringify(layout));
+    assert.ok(layout.bar.top>=layout.height-85,'tool belt stays outside central camera view');
+    assert.ok(layout.action.left>layout.width/2,'Action belongs in right thumb zone');
+    assert.ok(Math.abs(layout.action.bottom-layout.jump.bottom)<3,'Action aligned with Jump');
+    for(const a of ['bar','action','run','jump','stick'])for(const b of ['bar','action','run','jump','stick']){
+      if(a!==b)assert.ok(!overlap(layout[a],layout[b]),'HUD overlap '+a+'/'+b+': '+JSON.stringify(layout));
+    }
+    console.log('Verified separated bottom HUD',layout);
+  };
+  await checkToolLayout();
+  await page.setViewportSize({width:920,height:410});
+  await checkToolLayout();
+  await page.setViewportSize({width:390,height:844});
+  await checkToolLayout();
+  await page.setViewportSize({width:960,height:640});
   assert.equal(await toolStrip.getAttribute('data-equipped-tool'),'hoe');
   await page.keyboard.press('2');
   assert.equal(await toolStrip.getAttribute('data-equipped-tool'),'water','number keys only select a tool');
