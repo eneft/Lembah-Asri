@@ -74,12 +74,12 @@ try {
         get('East bank sculpted meadow terrain'),get('Soft west creek bank'),get('Soft east creek bank')];
       return canvas?.dataset.worldTerrain==='unified-ready' &&
         surfaces.every(m=>m?.visible&&m.material?.userData?.worldTerrainUV==='single-global-atlas' &&
-          m.material.userData.worldReferenceLivePaint==='home-front-painterly-live-v1') &&
+          m.material.userData.worldReferenceLivePaint==='home-front-painterly-antitile-v2') &&
         ground.geometry.getAttribute('uv').count===89*95 &&
         ground.material.map?.isDataTexture===true &&
         [2048,4096].includes(ground.material.map.image.width) &&
         ground.material.map.image.width===ground.material.map.image.height &&
-        ground.material.userData.worldAtlasRevision==='world-albedo-v3-home-front-reference' &&
+        ground.material.userData.worldAtlasRevision==='world-albedo-v4-home-front-antitile' &&
         ground.userData.worldGroundCover?.courtyard?.count>0 &&
         ground.userData.worldGroundCover?.exterior?.count>0 &&
         garden.material.map?.source===ground.material.map.source &&
@@ -556,6 +556,8 @@ try {
     await cameraShot([-50.5,7,3],[-45.5,.2,9],'08-unified-creek-opposite-bank');
     await cameraShot([-35.7,6.5,12.1],[-35,1.0,6.5],'09-unified-house-ground');
     await cameraShot([-21.2,2.9,13.6],[-12,1,7.5],'10-gate-from-shade-tree');
+    // Distant oblique view catches the regular 8m grass bands missed up close.
+    await cameraShot([-54,19,31],[-11,0,15],'11-distance-meadow-repeat-check');
     assert.deepEqual(failures,[],'visual landmarks must not trigger WebGL errors');
     await reviewPage.close();
   }
