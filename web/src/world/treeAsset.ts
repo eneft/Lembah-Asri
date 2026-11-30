@@ -449,11 +449,11 @@ export function loadPaintedTreeSource(kind: TreeAssetKind): Promise<THREE.Group>
               #ifdef USE_MAP
                 vec3 leafWash = texture2D(map, vMapUv, 1.7).rgb;
                 diffuseColor.rgb = mix(diffuseColor.rgb, leafWash, .32)
-                  * mix(vec3(.68,.78,.64),vec3(1.24,1.04,.74),vCanopySun);
+                  * mix(vec3(.78,.87,.73),vec3(1.16,1.13,.89),vCanopySun);
               #endif
             `);
           };
-          material.customProgramCacheKey = () => 'village-canopy-sun-v2';
+          material.customProgramCacheKey = () => 'village-canopy-sun-v3-soft-spring';
           applyGreenPigment(material);
           leafFound = true;
         }

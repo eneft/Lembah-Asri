@@ -298,10 +298,30 @@ test('custom world WebP uses absolute atlas UV and retains procedural fallback',
   const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>'};
   mat.onBeforeCompile(shader,{});
   assert.equal(shader.uniforms.uWorldCustom.value.wrapS,THREE.ClampToEdgeWrapping);
-  assert.match(shader.fragmentShader,/worldCustomPigment\(vWorldTerrainUV\)/);
+  assert.match(shader.fragmentShader,/worldCustomPigment\(vWorldTerrainUV,terrainXZ\)/);
   const atlas=new THREE.DataTexture(new Uint8Array([233,193,92,255]),1,1);
   assert.equal(isCustomAtlasDirt(atlas,-29,6),false);
   atlas.userData.worldAtlasSource='custom-webp';
   assert.equal(isCustomAtlasDirt(atlas,-29,6),true);
   atlas.dispose();mat.dispose();disposeWorldTerrainPaint(paint);tex.dispose();
+});
+
+test('spring wildflowers are small instanced geometry and respect shared exclusions',async()=>{
+  const {createSpringWildflowers}=await import('../src/world/springWildflowers.ts');
+  const {springGrassAllowed}=await import('../src/world/springMeadow.ts');
+  const group=createSpringWildflowers(true,(x,z)=>x<-10);
+  assert.equal(group.children.length,4);
+  const m=new THREE.Matrix4(),p=new THREE.Vector3();
+  let count=0;
+  for(const mesh of group.children){
+    assert.ok(mesh.isInstancedMesh);
+    mesh.geometry.computeBoundingBox();
+    assert.ok(mesh.geometry.boundingBox.max.y<.20);
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,m);p.setFromMatrixPosition(m);
+      assert.ok(p.x<-10&&springGrassAllowed(p.x,p.z));
+    }
+    count+=mesh.count;mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();
+  }
+  assert.ok(count>100&&count<1500);
 });

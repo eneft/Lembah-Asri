@@ -3,7 +3,7 @@ import { WORLD_TERRAIN,worldTerrainUV } from './worldTerrainMasks.ts';
 import {createWorldTerrainPaint,disposeWorldTerrainPaint,WORLD_PIGMENT_GLSL,CUSTOM_WORLD_PIGMENT,type WorldTerrainAlbedos} from './worldTerrainMaterial.ts';
 
 export const WORLD_ATLAS_REVISION='world-albedo-v4-home-front-antitile';
-export const CUSTOM_WORLD_ATLAS_REVISION='world-albedo-v5-custom-courtyard';
+export const CUSTOM_WORLD_ATLAS_REVISION='world-albedo-v6-soft-spring-finish';
 export function worldAtlasSize(maxTextureSize:number,lowMemory:boolean):number {
   const desired=lowMemory?2048:4096;
   return Math.min(desired,2**Math.floor(Math.log2(Math.max(1,maxTextureSize))));
@@ -43,7 +43,7 @@ export function bakeWorldAlbedo(renderer:THREE.WebGLRenderer,albedos:WorldTerrai
       'vec2 xz=uDomain.xy+vAtlasUV*uDomain.zw;',
       'vec4 w=texture2D(uTerrainWeights,vAtlasUV); w/=max(dot(w,vec4(1.)),.0001);',
       'vec3 color=worldTerrainPigment(xz,w);',
-      ...(paint.custom?['color=worldCustomPigment(vAtlasUV);']:[]),
+      ...(paint.custom?['color=worldCustomPigment(vAtlasUV,xz);']:[]),
       'gl_FragColor=vec4(encodeSRGB(color),1.);','}'
     ].join('\n'),
     depthTest:false,depthWrite:false,toneMapped:false

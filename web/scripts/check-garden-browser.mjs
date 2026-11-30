@@ -80,7 +80,7 @@ try {
         ground.material.map?.isDataTexture===true &&
         [2048,4096].includes(ground.material.map.image.width) &&
         ground.material.map.image.width===ground.material.map.image.height &&
-        ground.material.userData.worldAtlasRevision==='world-albedo-v5-custom-courtyard' &&
+        ground.material.userData.worldAtlasRevision==='world-albedo-v6-soft-spring-finish' &&
         ground.material.userData.worldAtlasSource==='custom-webp' &&
         ground.userData.worldGroundCover?.courtyard?.count>0 &&
         ground.userData.worldGroundCover?.exterior?.count>0 &&
@@ -178,8 +178,8 @@ try {
     assert.equal(atlasStats.meadow[3],255);
     assert.ok(atlasStats.road.slice(0,3).reduce((s,n)=>s+n,0)>30);
     assert.notDeepEqual(atlasStats.road,atlasStats.meadow,'road and meadow must be distinctly baked');
-    assert.ok(atlasStats.meadow[1]>atlasStats.meadow[0]+20 && atlasStats.road[0]>atlasStats.road[1]+14,
-      'custom spring meadow and ochre road must retain authored colors: '+JSON.stringify(atlasStats));
+    assert.ok(atlasStats.meadow[1]>atlasStats.meadow[0]+12 && atlasStats.meadow[2]>50 && atlasStats.road[0]>atlasStats.road[1]+14 && atlasStats.road[2]>100,
+      'soft spring meadow and muted beige road must retain distinct colors: '+JSON.stringify(atlasStats));
     const waiting=page.waitForEvent('download',{timeout:150_000});
     await page.getByRole('button',{name:'Export Terrain Atlas PNG',exact:true}).click();
     const dl=await waiting;

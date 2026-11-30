@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sampleWorldTerrain, worldTerrainUV } from './worldTerrainMasks.ts';
 import { isCustomAtlasDirt } from './worldTerrainAtlas.ts';
 
-export const UNIFIED_GRASS_PALETTE=Object.freeze({green:'#8fa65f',dry:'#aaa269'});
+export const UNIFIED_GRASS_PALETTE=Object.freeze({green:'#99ae69',dry:'#b0aa78'});
 /** Both sides of the fence read the same ground paint. Preserve original
  * seeded placements, rejecting only tufts on the new painted walking route.
  * No new draw calls, geometry, foliage shader or colliders. */
@@ -32,7 +32,7 @@ export function conformWorldGrass(root:THREE.Object3D,atlas:THREE.DataTexture){
       // Gentle atlas-driven value variation; retain the authored blade
       // vertex colors and shared olive palette rather than repainting them.
       const value=(.23*data[k]+.65*data[k+1]+.12*data[k+2])/255;
-      const tint=THREE.MathUtils.clamp(.80+value*.24,.80,1);
+      const tint=THREE.MathUtils.clamp(.87+value*.18,.87,1);
       color.setRGB(tint,tint,tint);
       part.setMatrixAt(next,matrix);part.setColorAt(next,color);next++;
     }

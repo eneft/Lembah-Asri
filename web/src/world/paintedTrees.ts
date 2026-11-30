@@ -78,8 +78,8 @@ export function makePaintedLeafAtlas(): THREE.DataTexture {
   if (leavesAtlas) return leavesAtlas;
   const size = 256, pixels = new Uint8Array(size * size * 4);
   const bases = [
-    [124, 177, 84], [100, 159, 81],
-    [74, 131, 74], [141, 186, 101]
+    [137, 184, 98], [114, 164, 88],
+    [87, 139, 79], [152, 192, 110]
   ];
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
