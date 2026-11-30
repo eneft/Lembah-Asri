@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sampleWorldTerrain, worldTerrainUV } from './worldTerrainMasks.ts';
+import { isCustomAtlasDirt } from './worldTerrainAtlas.ts';
 
 export const UNIFIED_GRASS_PALETTE=Object.freeze({green:'#8fa65f',dry:'#aaa269'});
 /** Both sides of the fence read the same ground paint. Preserve original
@@ -23,7 +24,7 @@ export function conformWorldGrass(root:THREE.Object3D,atlas:THREE.DataTexture){
       part.getMatrixAt(i,matrix);
       world.setFromMatrixPosition(matrix).applyMatrix4(part.matrixWorld);
       const weights=sampleWorldTerrain(world.x,world.z);
-      if(weights.dirt>=.38||weights.roots>=.48)continue;
+      if(weights.dirt>=.38||weights.roots>=.48||isCustomAtlasDirt(atlas,world.x,world.z))continue;
       const {u,v}=worldTerrainUV(world.x,world.z);
       if(u<0||u>1||v<0||v>1)continue;
       const ix=Math.min(width-1,Math.floor(u*width)),iy=Math.min(height-1,Math.floor(v*height));

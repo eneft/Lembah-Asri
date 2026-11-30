@@ -4,8 +4,8 @@ import { WARM_GRASS_GLSL } from './grassPalette.ts';
 import { HOME_FOOTPATH_PAINT } from './homeFootpathPaint.ts';
 import { HOME_UNIFIED_GRASS } from './unifiedHomeGrass.ts';
 
-export type WorldTerrainAlbedos={grass:THREE.Texture;dirt:THREE.Texture};
-export type WorldTerrainPaint={mask:THREE.DataTexture;grass:THREE.Texture;dirt:THREE.Texture};
+export type WorldTerrainAlbedos={grass:THREE.Texture;dirt:THREE.Texture;custom?:THREE.Texture};
+export type WorldTerrainPaint={mask:THREE.DataTexture;grass:THREE.Texture;dirt:THREE.Texture;custom?:THREE.Texture};
 type PaintSurface='ground'|'garden'|'shoulder'|'bank';
 
 export const WORLD_ALBEDO_FILES = {
@@ -16,6 +16,10 @@ export const WORLD_ALBEDO_FILES = {
   dirt: HOME_FOOTPATH_PAINT.url
 } as const;
 
+// One authored map for the complete absolute X/Z domain, never repeated.
+export const CUSTOM_WORLD_ALBEDO='./textures/terrain/world_albedo.webp';
+export const CUSTOM_WORLD_PIGMENT='vec3 worldCustomPigment(vec2 uv){return texture2D(uWorldCustom,clamp(uv,vec2(0.),vec2(1.))).rgb;}';
+
 let worldAlbedos: Promise<WorldTerrainAlbedos | undefined> | undefined;
 
 export function loadWorldTerrainAlbedos() {
@@ -23,8 +27,12 @@ export function loadWorldTerrainAlbedos() {
     const loader = new THREE.TextureLoader();
     worldAlbedos = Promise.all([
       loader.loadAsync(WORLD_ALBEDO_FILES.grass),
-      loader.loadAsync(WORLD_ALBEDO_FILES.dirt)
-    ]).then(([grass, dirt]) => ({grass, dirt})).catch(error => {
+      loader.loadAsync(WORLD_ALBEDO_FILES.dirt),
+      loader.loadAsync(CUSTOM_WORLD_ALBEDO).catch(error=>{
+        console.warn('[LembahAsri] Custom world albedo unavailable; using original pigments',error);
+        return undefined;
+      })
+    ]).then(([grass, dirt, custom]) => ({grass, dirt, custom})).catch(error => {
       worldAlbedos = undefined;
       console.warn('[LembahAsri] Could not load the painted world terrain', error);
       return undefined;
@@ -108,10 +116,11 @@ export function createWorldTerrainPaint(albedo:WorldTerrainAlbedos,size:number=W
     t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
     t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;return t;
   };
-  return {mask,grass:tile(albedo.grass,THREE.MirroredRepeatWrapping),dirt:tile(albedo.dirt,THREE.RepeatWrapping)};
+  return {mask,grass:tile(albedo.grass,THREE.MirroredRepeatWrapping),dirt:tile(albedo.dirt,THREE.RepeatWrapping),
+    custom:albedo.custom?tile(albedo.custom,THREE.ClampToEdgeWrapping):undefined};
 }
 export function disposeWorldTerrainPaint(paint:WorldTerrainPaint){
-  paint.mask.dispose();paint.grass.dispose();paint.dirt.dispose();
+  paint.mask.dispose();paint.grass.dispose();paint.dirt.dispose();paint.custom?.dispose();
 }
 
 /** Identical global atlas sampling on sculpted surfaces with different local UV0.
@@ -127,6 +136,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
     shader.uniforms.uTerrainWeights={value:paint.mask};
     shader.uniforms.uWorldGrass={value:paint.grass};
     shader.uniforms.uWorldDirt={value:paint.dirt};
+    if(paint.custom)shader.uniforms.uWorldCustom={value:paint.custom};
     shader.uniforms.uWorldDomain={value:new THREE.Vector4(
       WORLD_TERRAIN.minX,WORLD_TERRAIN.minZ,WORLD_TERRAIN.width,WORLD_TERRAIN.depth)};
     shader.vertexShader='varying vec3 vTerrainWorld;\n'+shader.vertexShader.replace(
@@ -140,6 +150,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
       'vec4 weights=texture2D(uTerrainWeights,vWorldTerrainUV);',
       'weights/=max(dot(weights,vec4(1.)),.0001);',
       'vec3 worldPigment=worldTerrainPigment(terrainXZ,weights);',
+      ...(paint.custom?['worldPigment=worldCustomPigment(vWorldTerrainUV);']:[]),
       surface==='bank'
         ?'diffuseColor.rgb=mix(diffuseColor.rgb,worldPigment,smoothstep(-.15,.055,vTerrainWorld.y));'
         :'diffuseColor.rgb=worldPigment;'
@@ -151,6 +162,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
       'uniform sampler2D uWorldDirt;',
       'uniform vec4 uWorldDomain;',
       WORLD_PIGMENT_GLSL,
+      ...(paint.custom?['uniform sampler2D uWorldCustom;',CUSTOM_WORLD_PIGMENT]:[]),
       shader.fragmentShader.replace(hook,hook+'\n{\n'+sample+'\n}')
     ].join('\n');
     if(surface==='garden'){
@@ -160,7 +172,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
         '#include <alphamap_fragment>\nif(vPlotPaint.z<=.00001)discard;');
     }
   };
-  material.customProgramCacheKey=()=>priorKey+'|'+WORLD_TERRAIN.revision+'|'+HOME_REFERENCE_TERRAIN.revision+'|'+surface;
+  material.customProgramCacheKey=()=>priorKey+'|'+WORLD_TERRAIN.revision+'|'+HOME_REFERENCE_TERRAIN.revision+'|'+surface+'|'+(paint.custom?'custom-atlas':'original-pigments');
   material.userData.worldReferenceLivePaint=HOME_REFERENCE_TERRAIN.revision;
   material.userData.worldTerrainUV='single-global-atlas';
   material.userData.worldTerrainRevision=WORLD_TERRAIN.revision;

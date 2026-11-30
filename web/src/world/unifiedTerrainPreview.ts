@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createUnifiedWorldTerrain } from './worldTerrain.ts';
-import { bakeWorldAlbedo,worldAtlasSize,stampWorldAtlasUV,worldAtlasMap,markWorldAtlas } from './worldTerrainAtlas.ts';
+import { bakeWorldAlbedo,worldAtlasSize,stampWorldAtlasUV,worldAtlasMap,markWorldAtlas,isCustomAtlasDirt } from './worldTerrainAtlas.ts';
 import { loadWorldTerrainAlbedos,createWorldTerrainPaint,bindWorldTerrainPaint,disposeWorldTerrainPaint } from './worldTerrainMaterial.ts';
 import { carveVisualCreek } from './homeCreek.ts';
 import { conformWorldGrass } from './worldTerrainCover.ts';
@@ -71,7 +71,7 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
     return mat;
   });
   // Prepare actual grass geometry before retiring any existing terrain.
-  const springMeadow=createSpringMeadow(lowMemory);
+  const springMeadow=createSpringMeadow(lowMemory,(x,z)=>!isCustomAtlasDirt(atlas,x,z));
   // Commit prepared visual objects together; no frame has missing terrain.
   stampWorldAtlasUV(garden);
   garden.material=gardenMat;
