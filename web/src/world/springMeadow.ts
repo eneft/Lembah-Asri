@@ -8,7 +8,7 @@ import { isWorkedGarden } from './gardenLayout.ts';
 export const SPRING_MEADOW = Object.freeze({
   revision: 'spring-meadow-real-blades-v1',
   variants: 8, chunkMetres: 16, desktopSpacing: .43, mobileSpacing: .58,
-  lodNear: 15, lodMid: 35, lodFar: 66, bladeHeight: [.14,.38] as const
+  lodNear: 15, lodMid: 35, lodFar: 66, bladeHeight: [.12,.31] as const
 });
 export const SPRING_MEADOW_NAME = 'Continuous spring meadow — real grass geometry';
 type MeadowPoint = {x:number;z:number;scale:number;yaw:number;tint:number;rank:number};
@@ -73,15 +73,15 @@ export function makeSpringGrassGeometry(variant:number,lod:0|1|2):THREE.BufferGe
   const rng=random(18030+variant*7919);
   const count=lod===0?8+variant%5:lod===1?5:3;
   const positions:number[]=[],colors:number[]=[],indices:number[]=[];
-  const root=new THREE.Color('#648b36'),mid=new THREE.Color('#8bb648'),tip=new THREE.Color('#bad875');
+  const root=new THREE.Color('#849b50'),mid=new THREE.Color('#91ac5c'),tip=new THREE.Color('#afc77c');
   const color=new THREE.Color();
   for(let blade=0;blade<count;blade++){
     const theta=blade*2.399963+(rng()-.5)*.65;
     const dx=Math.cos(theta),dz=Math.sin(theta),rx=-dz,rz=dx;
-    const radius=.025+rng()*.14,ox=dx*radius,oz=dz*radius;
-    const h=.14+rng()*.20+(variant%3)*.018;
-    const width=(.012+rng()*.012)*(lod===0?1:lod===1?1.22:1.5);
-    const bend=.055+rng()*.135;
+    const radius=.025+rng()*.16,ox=dx*radius,oz=dz*radius;
+    const h=.12+rng()*.155+(variant%3)*.014;
+    const width=(.018+rng()*.016)*(lod===0?1:lod===1?1.22:1.5);
+    const bend=.085+rng()*.155;
     const base=positions.length/3;
     for(const t of [0,.38,.74,1]){
       const sides=t===1?[0]:[-1,1];
@@ -147,7 +147,7 @@ export function createSpringMeadow(mobile:boolean,allowPaintedGround:(x:number,z
       dummy.rotation.set(0,p.yaw,0);
       dummy.scale.setScalar(p.scale);
       dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
-      const tint=.79+p.tint*.27;
+      const tint=.89+p.tint*.16;
       color.setRGB(tint,tint,Math.min(1,tint*.97));mesh.setColorAt(i,color);
     }
     mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;

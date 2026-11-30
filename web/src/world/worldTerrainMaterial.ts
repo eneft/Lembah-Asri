@@ -18,7 +18,23 @@ export const WORLD_ALBEDO_FILES = {
 
 // One authored map for the complete absolute X/Z domain, never repeated.
 export const CUSTOM_WORLD_ALBEDO='./textures/terrain/world_albedo.webp';
-export const CUSTOM_WORLD_PIGMENT='vec3 worldCustomPigment(vec2 uv){return texture2D(uWorldCustom,clamp(uv,vec2(0.),vec2(1.))).rgb;}';
+// The global map owns layout; only neutral, metre-scale detail is repeated.
+export const CUSTOM_WORLD_PIGMENT=`
+vec3 worldCustomPigment(vec2 uv,vec2 xz){
+  vec3 base=texture2D(uWorldCustom,clamp(uv,vec2(0.),vec2(1.))).rgb;
+  float earth=smoothstep(.018,.095,base.r-base.g);
+  vec2 phase=worldGrassPhase(xz);
+  vec2 local=xz*.62+phase*.55;
+  vec3 fineA=texture2D(uWorldGrass,local).rgb;
+  vec3 fineB=texture2D(uWorldGrass,mat2(.71,-.48,.48,.71)*local+vec2(.37,.19)).rgb;
+  float meadowDetail=dot(mix(fineA,fineB,.36),vec3(.26,.65,.09));
+  float soilDetail=dot(texture2D(uWorldDirt,xz*.72+phase*.38).rgb,vec3(.26,.65,.09));
+  // Multiplicative value detail cannot create a second road or new color band.
+  float fine=mix(clamp((meadowDetail-.28)*.26,-.075,.075),
+    clamp((soilDetail-.30)*.22,-.065,.065),earth);
+  float softLight=.012*sin(xz.x*.24+xz.y*.13)*cos(xz.y*.18-xz.x*.09);
+  return clamp(base*(1.+fine+softLight),0.,1.);
+}`;
 
 let worldAlbedos: Promise<WorldTerrainAlbedos | undefined> | undefined;
 
@@ -150,7 +166,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
       'vec4 weights=texture2D(uTerrainWeights,vWorldTerrainUV);',
       'weights/=max(dot(weights,vec4(1.)),.0001);',
       'vec3 worldPigment=worldTerrainPigment(terrainXZ,weights);',
-      ...(paint.custom?['worldPigment=worldCustomPigment(vWorldTerrainUV);']:[]),
+      ...(paint.custom?['worldPigment=worldCustomPigment(vWorldTerrainUV,terrainXZ);']:[]),
       surface==='bank'
         ?'diffuseColor.rgb=mix(diffuseColor.rgb,worldPigment,smoothstep(-.15,.055,vTerrainWorld.y));'
         :'diffuseColor.rgb=worldPigment;'
@@ -172,7 +188,7 @@ export function bindWorldTerrainPaint(material:THREE.MeshBasicMaterial,paint:Wor
         '#include <alphamap_fragment>\nif(vPlotPaint.z<=.00001)discard;');
     }
   };
-  material.customProgramCacheKey=()=>priorKey+'|'+WORLD_TERRAIN.revision+'|'+HOME_REFERENCE_TERRAIN.revision+'|'+surface+'|'+(paint.custom?'custom-atlas':'original-pigments');
+  material.customProgramCacheKey=()=>priorKey+'|'+WORLD_TERRAIN.revision+'|'+HOME_REFERENCE_TERRAIN.revision+'|'+surface+'|'+(paint.custom?'custom-atlas-fine-detail-v2':'original-pigments');
   material.userData.worldReferenceLivePaint=HOME_REFERENCE_TERRAIN.revision;
   material.userData.worldTerrainUV='single-global-atlas';
   material.userData.worldTerrainRevision=WORLD_TERRAIN.revision;
