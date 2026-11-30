@@ -286,3 +286,22 @@ test('spring meadow uses dense real curved blades across the shared terrain',asy
   disposeSpringMeadow(scene);
   assert.equal(scene.children.length,0);
 });
+
+
+test('custom world WebP uses absolute atlas UV and retains procedural fallback',async()=>{
+  const {CUSTOM_WORLD_ALBEDO,createWorldTerrainPaint,bindWorldTerrainPaint,disposeWorldTerrainPaint}=await import('../src/world/worldTerrainMaterial.ts');
+  const {isCustomAtlasDirt}=await import('../src/world/worldTerrainAtlas.ts');
+  assert.equal(CUSTOM_WORLD_ALBEDO,'./textures/terrain/world_albedo.webp');
+  const tex=new THREE.Texture();
+  const paint=createWorldTerrainPaint({grass:tex,dirt:tex,custom:tex},16);
+  const mat=new THREE.MeshBasicMaterial();bindWorldTerrainPaint(mat,paint,'ground');
+  const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>'};
+  mat.onBeforeCompile(shader,{});
+  assert.equal(shader.uniforms.uWorldCustom.value.wrapS,THREE.ClampToEdgeWrapping);
+  assert.match(shader.fragmentShader,/worldCustomPigment\(vWorldTerrainUV\)/);
+  const atlas=new THREE.DataTexture(new Uint8Array([233,193,92,255]),1,1);
+  assert.equal(isCustomAtlasDirt(atlas,-29,6),false);
+  atlas.userData.worldAtlasSource='custom-webp';
+  assert.equal(isCustomAtlasDirt(atlas,-29,6),true);
+  atlas.dispose();mat.dispose();disposeWorldTerrainPaint(paint);tex.dispose();
+});

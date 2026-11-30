@@ -104,9 +104,9 @@ export function makeSpringGrassGeometry(variant:number,lod:0|1|2):THREE.BufferGe
   return g;
 }
 
-export function createSpringMeadow(mobile:boolean):THREE.Group{
+export function createSpringMeadow(mobile:boolean,allowPaintedGround:(x:number,z:number)=>boolean=()=>true):THREE.Group{
   const group=new THREE.Group();group.name=SPRING_MEADOW_NAME;
-  const points=scatterSpringMeadow(mobile);
+  const points=scatterSpringMeadow(mobile).filter(p=>allowPaintedGround(p.x,p.z));
   const geometries=Array.from({length:SPRING_MEADOW.variants},(_,v)=>
     ([0,1,2] as const).map(lod=>makeSpringGrassGeometry(v,lod)));
   const wind={value:0};
