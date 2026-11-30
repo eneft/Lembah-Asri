@@ -9,7 +9,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { createPaintedStoryTree } from './paintedTrees';
 import { loadPaintedTreeSource, instantiatePaintedTree } from './treeAsset';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { PLAYER_BODY_GROUND_Y, JUMP_UPWARD_SPEED, isPlayerGrounded, jumpMayFinish, jumpPoseTime, steerAirVelocity, followJumpCameraHeight, removeBakedHipTravel, resolveLocomotion } from './characterAnimation';
+import { PLAYER_BODY_GROUND_Y, WORLD_GRAVITY, JUMP_GRAVITY_SCALE, JUMP_UPWARD_SPEED, isPlayerGrounded, jumpMayFinish, jumpPoseTime, steerAirVelocity, followJumpCameraHeight, removeBakedHipTravel, resolveLocomotion } from './characterAnimation';
 import { applyHandPaintedMaterials } from './handPaintedMaterials';
 import { keepCameraOutsideGeometry } from './cameraOcclusion';
 import { activateCharacterMotion } from './animationState';
@@ -337,7 +337,7 @@ export class Game {
   static async create(host: HTMLElement) {
     await RAPIER.init();
     const game = new Game(host);
-    game.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    game.world = new RAPIER.World({ x: 0, y: -WORLD_GRAVITY, z: 0 });
     const floor = game.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     if (game.area === 'home') {
       const { minX, maxX, minZ, maxZ } = HOME_AREA;
@@ -927,6 +927,7 @@ export class Game {
       this.player.setLinvel({x:air.x,y:vel.y,z:air.z},true);
       // Jump only from a resting capsule; never restart or cut it midair.
       if(this.jumpRequested && !this.hoe?.active && !this.jumpInProgress && this.onWalkingGround()){
+        this.player.setGravityScale(JUMP_GRAVITY_SCALE,true);
         this.player.setLinvel({x:dir.x*speed,y:JUMP_UPWARD_SPEED,z:dir.z*speed},true);
         this.jumpInProgress=true;
         this.jumpLeftGround=false;
@@ -993,9 +994,12 @@ export class Game {
         if(!onGround) this.jumpLeftGround=true;
         // Reserve the final 22% of Jump for actual touchdown, never mid-air.
         if(this.jumpLeftGround && onGround){
+          // Restore normal gravity at real contact, before the landing pose finishes.
+          if(this.jumpLandingElapsed<0) this.player.setGravityScale(1,true);
           this.jumpVfx.land({x:p.x,y:p.y-PLAYER_BODY_GROUND_Y,z:p.z});
           this.jumpLandingElapsed=Math.max(0,this.jumpLandingElapsed)+dt;
         } else {
+          if(this.jumpLandingElapsed>=0) this.player.setGravityScale(JUMP_GRAVITY_SCALE,true);
           this.jumpLandingElapsed=-1;
         }
         this.playMotion('jump',0.08);
@@ -1009,6 +1013,7 @@ export class Game {
           );
         }
         if(jumpMayFinish(this.jumpLeftGround,onGround,this.jumpLandingElapsed)){
+          this.player.setGravityScale(1,true);
           this.jumpInProgress=false;
           this.jumpLeftGround=false;
           this.jumpLandingElapsed=-1;

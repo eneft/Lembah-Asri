@@ -7,6 +7,10 @@ import {
   jumpPoseTime,
   JUMP_LANDING_SECONDS,
   JUMP_FLIGHT_SECONDS,
+  JUMP_UPWARD_SPEED,
+  JUMP_GRAVITY_SCALE,
+  JUMP_GRAVITY,
+  WORLD_GRAVITY,
   steerAirVelocity,
   followJumpCameraHeight,
   resolveLocomotion
@@ -141,16 +145,23 @@ test('camera follows walking heights but dampens jump bob above takeoff', () => 
   assert.ok(followJumpCameraHeight(0,2,0,true,0)===0);
 });
 
-test('physical jump arc takes about 1 second before touchdown', () => {
-  assert.ok(JUMP_FLIGHT_SECONDS>1.05 && JUMP_FLIGHT_SECONDS<1.07);
-  const dt=1/60, g=9.81;
-  let y=0,v=5.2,frame=0;
+test('jump has a snappy ~0.8s flight and preserves most of the previous clearance', () => {
+  assert.equal(WORLD_GRAVITY, 9.81);
+  assert.equal(JUMP_GRAVITY, WORLD_GRAVITY * JUMP_GRAVITY_SCALE);
+  assert.ok(JUMP_FLIGHT_SECONDS > .79 && JUMP_FLIGHT_SECONDS < .82);
+  const dt=1/60;
+  let y=0,v=JUMP_UPWARD_SPEED,frame=0,peak=0,nearApexFrames=0;
   for(;frame<120;frame++){
+    v-=JUMP_GRAVITY*dt;
     y+=v*dt;
-    v-=g*dt;
+    peak=Math.max(peak,y);
+    if(Math.abs(v)<.5) nearApexFrames++;
     if(y<=0)break;
   }
-  assert.ok(frame*dt>0.99 && frame*dt<1.12);
+  assert.ok(frame*dt>.75 && frame*dt<.85);
+  assert.ok(peak>1.15 && peak<1.32, 'retain practical obstacle clearance');
+  assert.ok(nearApexFrames<=4, 'no prolonged hover around the apex');
+  assert.ok(JUMP_LANDING_SECONDS<=.10);
   assert.ok(jumpPoseTime(1.4,frame*dt,-1)<=1.4*.78+1e-5);
 });
 
