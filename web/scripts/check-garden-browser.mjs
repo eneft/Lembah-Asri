@@ -65,6 +65,7 @@ try {
       const canvas=document.querySelector('.game-canvas');
       const ground=get('Unified home world terrain');
       const garden=get('Painted childhood courtyard');
+      const spring=get('Continuous spring meadow — real grass geometry');
       const retired=[
         'World painted grass UV terrain','Childhood courtyard - earth clearing',
         'Worn central courtyard','House entrance footpath',
@@ -82,6 +83,9 @@ try {
         ground.material.userData.worldAtlasRevision==='world-albedo-v4-home-front-antitile' &&
         ground.userData.worldGroundCover?.courtyard?.count>0 &&
         ground.userData.worldGroundCover?.exterior?.count>0 &&
+        spring?.userData?.springMeadow==='spring-meadow-real-blades-v1' &&
+        spring.userData.instances>9000 && spring.children.length>=20 &&
+        spring.children.some(m=>m.isInstancedMesh&&m.visible&&m.geometry.userData.blades>=5) &&
         garden.material.map?.source===ground.material.map.source &&
         surfaces.slice(2,4).every(m=>m.material.map?.source===ground.material.map.source) &&
         !!garden.geometry.getAttribute('gardenPaint') &&
@@ -556,6 +560,7 @@ try {
     await cameraShot([-50.5,7,3],[-45.5,.2,9],'08-unified-creek-opposite-bank');
     await cameraShot([-35.7,6.5,12.1],[-35,1.0,6.5],'09-unified-house-ground');
     await cameraShot([-21.2,2.9,13.6],[-12,1,7.5],'10-gate-from-shade-tree');
+    await cameraShot([-19,1.7,13.2],[-10,.18,15],'12-real-blade-silhouette');
     // Distant oblique view catches the regular 8m grass bands missed up close.
     await cameraShot([-54,19,31],[-11,0,15],'11-distance-meadow-repeat-check');
     assert.deepEqual(failures,[],'visual landmarks must not trigger WebGL errors');

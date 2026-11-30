@@ -30,6 +30,7 @@ import { loadUnifiedHomeGrass, applyUnifiedExteriorGrass, applyUnifiedCourtyardG
 import { loadHomeFootpathPaint, paintHomeWalkingEarth } from './homeFootpathPaint';
 import { activateUnifiedHomeTerrain, isUnifiedTerrainPreview } from './unifiedTerrainPreview';
 import { worldAtlasPNG } from './worldTerrainAtlas';
+import { updateSpringMeadow, disposeSpringMeadow } from './springMeadow';
 import { createPaintedTerrainPlane, loadPaintedTerrainTextures } from './terrainMaterials';
 import { scatterVillageVerge } from './villageVerge';
 import { createInstancedGrass } from './lowPolyGrass';
@@ -1051,6 +1052,7 @@ export class Game {
     this.camera.position.copy(keepCameraOutsideGeometry(this.cameraFocus,smoothed,this.cameraObstacles));
     this.camera.lookAt(this.cameraFocus);
     this.clouds?.update(this.camera, dt);
+    updateSpringMeadow(this.scene,this.camera,now/1000);
     this.renderer.render(this.scene,this.camera);
     // Diagnostic HUD is opt-in and samples at most once per second to avoid
     // the per-frame React rerenders that previously made mobile input janky.
@@ -1093,6 +1095,7 @@ export class Game {
       this.panorama.geometry.dispose();
     }
     this.skyDisposed = true;
+    disposeSpringMeadow(this.scene);
     this.clouds?.dispose();
     this.morningSky?.dispose();
     this.environmentTarget?.dispose();this.characterBaseColor?.dispose();this.renderer.dispose();if(this.renderer.domElement.parentElement===this.host)this.host.removeChild(this.renderer.domElement);this.houseStairs?.dispose();this.world?.free();}
