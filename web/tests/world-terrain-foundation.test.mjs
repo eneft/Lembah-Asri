@@ -166,12 +166,12 @@ test('live paint and the baked atlas use the same authored pigment function', as
   assert.equal(HOME_REFERENCE_TERRAIN.grassTileMetres,8);
   assert.equal(HOME_REFERENCE_TERRAIN.dirtTileMetres,8);
   assert.match(WORLD_PIGMENT_GLSL,/xz \* \.125/);
-  assert.match(WORLD_PIGMENT_GLSL,/mix\\(meadowA,meadowB,\\.19\\)/);
-  assert.match(WORLD_PIGMENT_GLSL,/vec2 worldGrassPhase\\(vec2 xz\\)/);
-  assert.match(WORLD_PIGMENT_GLSL,/cellUV=mat2\\(\\.965,-\\.262,\\.262,\\.965\\)\\*\\(xz\\/23\\.0\\)/);
-  assert.match(WORLD_PIGMENT_GLSL,/f=f\\*f\\*\\(3\\.0-2\\.0\\*f\\)/);
-  assert.match(WORLD_PIGMENT_GLSL,/grassUV = xz \\* \\.125 \\+ warp \\+ \\.82 \\* worldGrassPhase\\(xz\\)/);
-  assert.equal((WORLD_PIGMENT_GLSL.match(/texture2D\\(uWorldGrass/g)??[]).length,2,
+  assert.match(WORLD_PIGMENT_GLSL,/mix\(meadowA,meadowB,\.19\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/vec2 worldGrassPhase\(vec2 xz\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/cellUV=mat2\(\.965,-\.262,\.262,\.965\)\*\(xz\/23\.0\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/f=f\*f\*\(3\.0-2\.0\*f\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/grassUV = xz \* \.125 \+ warp \+ \.82 \* worldGrassPhase\(xz\)/);
+  assert.equal((WORLD_PIGMENT_GLSL.match(/texture2D\(uWorldGrass/g)??[]).length,2,
     'macro de-tiling must retain the original mobile two-grass-sampler budget');
   assert.equal(HOME_REFERENCE_TERRAIN.macroPhaseMetres,23);
   assert.equal(HOME_REFERENCE_TERRAIN.macroPhaseAmplitude,.82);
