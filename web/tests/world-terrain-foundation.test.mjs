@@ -84,7 +84,7 @@ test('ground, garden, shoulder and bank use one shared sampler and global coordi
     const shader={uniforms:{},vertexShader:'void main(){\n#include <begin_vertex>\n}',
       fragmentShader:'void main(){\n#include <map_fragment>\n#include <color_fragment>\n#include <alphamap_fragment>\n}'};
     mat.onBeforeCompile(shader,{});
-    assert.equal(mat.userData.worldReferenceLivePaint,'home-front-painterly-antitile-v2');
+    assert.equal(mat.userData.worldReferenceLivePaint,'coordinate-painted-spring-v3');
     assert.equal(shader.uniforms.uTerrainWeights.value,paint.mask);
     assert.equal(shader.uniforms.uWorldGrass.value,paint.grass);
     assert.equal(shader.uniforms.uWorldDirt.value,paint.dirt);
@@ -121,7 +121,7 @@ test('baked atlas resolution and secondary UV preserve authored local mask coord
   assert.equal(secondary.source,atlas.source);
   assert.equal(secondary.channel,1);assert.equal(atlas.channel,0);
   markWorldAtlas(mat,atlas,'shoulder');
-  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v4-home-front-antitile');
+  assert.equal(mat.userData.worldAtlasRevision,'world-albedo-v7-coordinate-spring');
   secondary.dispose();atlas.dispose();mat.dispose();mesh.geometry.dispose();
 });
 
@@ -161,16 +161,16 @@ test('live paint and the baked atlas use the same authored pigment function', as
   const shader = {uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <map_fragment>'};
   ground.material.onBeforeCompile(shader, {});
   assert.ok(shader.fragmentShader.includes(WORLD_PIGMENT_GLSL));
-  assert.equal(WORLD_ALBEDO_FILES.grass,'./textures/terrain/creek_meadow.webp');
-  assert.equal(WORLD_ALBEDO_FILES.dirt,'./textures/terrain/home_dirt_path_painterly.webp');
-  assert.equal(HOME_REFERENCE_TERRAIN.grassTileMetres,8);
-  assert.equal(HOME_REFERENCE_TERRAIN.dirtTileMetres,8);
-  assert.match(WORLD_PIGMENT_GLSL,/xz \* \.125/);
-  assert.match(WORLD_PIGMENT_GLSL,/mix\(meadowA,meadowB,\.19\)/);
+  assert.equal(WORLD_ALBEDO_FILES.grass,'./textures/terrain/spring_meadow_ground.webp');
+  assert.equal(WORLD_ALBEDO_FILES.dirt,'./textures/terrain/spring_earth_ground.webp');
+  assert.equal(HOME_REFERENCE_TERRAIN.grassTileMetres,4);
+  assert.equal(HOME_REFERENCE_TERRAIN.dirtTileMetres,2.5);
+  assert.match(WORLD_PIGMENT_GLSL,/xz \* \.25/);
+  assert.match(WORLD_PIGMENT_GLSL,/mix\(meadowA,meadowB,\.36\)/);
   assert.match(WORLD_PIGMENT_GLSL,/vec2 worldGrassPhase\(vec2 xz\)/);
   assert.match(WORLD_PIGMENT_GLSL,/cellUV=mat2\(\.965,-\.262,\.262,\.965\)\*\(xz\/23\.0\)/);
   assert.match(WORLD_PIGMENT_GLSL,/f=f\*f\*\(3\.0-2\.0\*f\)/);
-  assert.match(WORLD_PIGMENT_GLSL,/grassUV = xz \* \.125 \+ warp \+ \.82 \* worldGrassPhase\(xz\)/);
+  assert.match(WORLD_PIGMENT_GLSL,/grassUV = xz \* \.25 \+ warp \+ \.82 \* worldGrassPhase\(xz\)/);
   assert.equal((WORLD_PIGMENT_GLSL.match(/texture2D\(uWorldGrass/g)??[]).length,2,
     'macro de-tiling must retain the original mobile two-grass-sampler budget');
   assert.equal(HOME_REFERENCE_TERRAIN.macroPhaseMetres,23);
@@ -288,22 +288,19 @@ test('spring meadow uses dense real curved blades across the shared terrain',asy
 });
 
 
-test('custom world WebP uses absolute atlas UV and retains procedural fallback',async()=>{
-  const {CUSTOM_WORLD_ALBEDO,createWorldTerrainPaint,bindWorldTerrainPaint,disposeWorldTerrainPaint}=await import('../src/world/worldTerrainMaterial.ts');
-  const {isCustomAtlasDirt}=await import('../src/world/worldTerrainAtlas.ts');
-  assert.equal(CUSTOM_WORLD_ALBEDO,'./textures/terrain/world_albedo.webp');
-  const tex=new THREE.Texture();
-  const paint=createWorldTerrainPaint({grass:tex,dirt:tex,custom:tex},16);
-  const mat=new THREE.MeshBasicMaterial();bindWorldTerrainPaint(mat,paint,'ground');
-  const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>'};
-  mat.onBeforeCompile(shader,{});
-  assert.equal(shader.uniforms.uWorldCustom.value.wrapS,THREE.ClampToEdgeWrapping);
-  assert.match(shader.fragmentShader,/worldCustomPigment\(vWorldTerrainUV,terrainXZ\)/);
-  const atlas=new THREE.DataTexture(new Uint8Array([233,193,92,255]),1,1);
-  assert.equal(isCustomAtlasDirt(atlas,-29,6),false);
-  atlas.userData.worldAtlasSource='custom-webp';
-  assert.equal(isCustomAtlasDirt(atlas,-29,6),true);
-  atlas.dispose();mat.dispose();disposeWorldTerrainPaint(paint);tex.dispose();
+test('coordinate-authored courtyard stays clear and the garden stays independent',async()=>{
+  const {springGrassAllowed}=await import('../src/world/springMeadow.ts');
+  const {isWorkedGarden}=await import('../src/world/gardenLayout.ts');
+  const {WORLD_PIGMENT_GLSL,ORIGINAL_WORLD_ALBEDO_FILES}=await import('../src/world/worldTerrainMaterial.ts');
+  for(const [x,z] of [[-32.5,-1],[-34,5],[-29.5,7.4],[-16.5,9],[-39,4],[-43.4,8.6]]){
+    assert.ok(sampleWorldTerrain(x,z).dirt>.65,'bare walking area '+x+','+z);
+    assert.equal(springGrassAllowed(x,z),false);
+  }
+  assert.ok(isWorkedGarden(-22.05,-.58));
+  assert.ok(sampleWorldTerrain(-22.05,-.58).dirt<.1);
+  assert.ok(sampleWorldTerrain(-60,20).grass>.65);
+  assert.ok(!WORLD_PIGMENT_GLSL.includes('uWorldCustom'));
+  assert.equal(ORIGINAL_WORLD_ALBEDO_FILES.grass,'./textures/terrain/creek_meadow.webp');
 });
 
 test('spring wildflowers are small instanced geometry and respect shared exclusions',async()=>{

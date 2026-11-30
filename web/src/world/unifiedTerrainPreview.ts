@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { createUnifiedWorldTerrain } from './worldTerrain.ts';
-import { bakeWorldAlbedo,worldAtlasSize,stampWorldAtlasUV,worldAtlasMap,markWorldAtlas,isCustomAtlasDirt } from './worldTerrainAtlas.ts';
+import { bakeWorldAlbedo,worldAtlasSize,stampWorldAtlasUV,worldAtlasMap,markWorldAtlas } from './worldTerrainAtlas.ts';
 import { loadWorldTerrainAlbedos,createWorldTerrainPaint,bindWorldTerrainPaint,disposeWorldTerrainPaint } from './worldTerrainMaterial.ts';
 import { carveVisualCreek } from './homeCreek.ts';
 import { conformWorldGrass } from './worldTerrainCover.ts';
-import { createSpringMeadow } from './springMeadow.ts';
+import { createSpringMeadow,springGrassAllowed } from './springMeadow.ts';
 import { createSpringWildflowers } from './springWildflowers.ts';
 import type { HomeStage } from './homeStage.ts';
 
@@ -72,7 +72,8 @@ export async function activateUnifiedHomeTerrain(scene:THREE.Scene,home:HomeStag
     return mat;
   });
   // Prepare actual grass geometry before retiring any existing terrain.
-  const allowPaintedGround=(x:number,z:number)=>!isCustomAtlasDirt(atlas,x,z);
+  // The same coordinate mask defines visual paint and every grass/flower root.
+  const allowPaintedGround=springGrassAllowed;
   const springMeadow=createSpringMeadow(lowMemory,allowPaintedGround);
   const wildflowers=createSpringWildflowers(lowMemory,allowPaintedGround);
   // Commit prepared visual objects together; no frame has missing terrain.
