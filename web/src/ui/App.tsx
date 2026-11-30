@@ -131,6 +131,22 @@ export default function App() {
     }finally{setExporting(false);}
   };
 
+  const exportBlender = async () => {
+    const game = gameRef.current;
+    if (!game || exporting) return;
+    setExporting(true);
+    setExportNotice('Menyiapkan GLB Blender dan tekstur...');
+    try {
+      await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+      const { downloadWorldGLB } = await import('../world/worldGlbExport');
+      downloadWorldGLB(await game.exportWorldGLB());
+      setExportNotice('File World GLB disiapkan. Buka melalui Blender → Import glTF 2.0.');
+    } catch (reason) {
+      console.error('[LembahAsri] World GLB export failed', reason);
+      setExportNotice('Export gagal: ' + (reason instanceof Error ? reason.message : String(reason)));
+    } finally { setExporting(false); }
+  };
+
   const exportWorld = async () => {
     const game = gameRef.current;
     if (!game || exporting) return;
@@ -183,6 +199,10 @@ export default function App() {
           <option value="tablet">Tablet</option>
         </select>
       </div>
+      {ready && <button type="button" className="perf-toggle" disabled={exporting}
+        onClick={() => void exportBlender()} title="Unduh environment GLB untuk Blender">
+        Export World GLB — Blender
+      </button>}
       {ready && <button type="button" className="perf-toggle" disabled={exporting}
         onClick={() => void exportWorld()} title="Unduh scene visual untuk Three.js Editor">
         {exporting ? 'Exporting...' : 'Export World JSON'}
