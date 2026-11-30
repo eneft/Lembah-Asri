@@ -435,6 +435,13 @@ try {
       '?view=sungai',{waitUntil:'domcontentloaded'});
     await reviewPage.locator('.game-shell[data-game-ready="true"]').waitFor({timeout:150_000});
     assert.equal(await reviewPage.getByRole('region',{name:'Developer Mode'}).count(),0,'normal player HUD must hide developer tools');
+    const hudFrame=await reviewPage.locator('.calendar-hud').evaluate(el=>getComputedStyle(el).borderImageSource);
+    assert.match(hudFrame,/panel-compact[^/]*\.webp/,'player HUD must use the painted WebP frame');
+    const frameURL=hudFrame.match(/url\(["']?(.*?)["']?\)/)?.[1];
+    assert.ok(frameURL);
+    const imageReady=await reviewPage.evaluate(async url=>{const image=new Image();image.src=url;await image.decode();return image.naturalWidth>0;},frameURL);
+    assert.ok(imageReady,'painted WebP frame must decode');
+
     assert.equal(await reviewPage.getByRole('button',{name:'Export World GLB — Blender',exact:true}).count(),0);
     await reviewPage.getByRole('button',{name:'Pengaturan',exact:true}).click();
     await reviewPage.getByRole('button',{name:/Developer Mode/}).click();

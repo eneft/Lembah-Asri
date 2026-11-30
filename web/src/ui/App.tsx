@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Game, type PerformanceStats } from '../world/Game';
-import { Sun, BookOpen, Settings, Sprout, Droplets, Shovel, Wheat, Wrench, ChevronDown } from 'lucide-react';
+import { Sun, BookOpen, Settings, Sprout, Droplets, Wheat, Wrench, ChevronDown } from 'lucide-react';
 
-const farmIcons = { hoe: Shovel, water: Droplets, sow: Sprout, harvest: Wheat };
+const farmIcons = {
+  hoe: new URL('./assets/tile-hoe.webp', import.meta.url).href,
+  water: new URL('./assets/tile-water.webp', import.meta.url).href,
+  sow: new URL('./assets/tile-seed.webp', import.meta.url).href,
+  harvest: new URL('./assets/tile-crop.webp', import.meta.url).href
+};
 import { downloadWorldJSON } from '../world/worldExport';
 import { isUnifiedTerrainPreview } from '../world/unifiedTerrainPreview';
 import type { FarmHUD } from '../world/homeFarm';
@@ -208,10 +213,10 @@ export default function App() {
       <strong aria-live="polite">{farm.description}</strong>
       {farm.actions.length > 0 && <div className="farm-actions">
         {farm.actions.map(action => {
-          const Icon = farmIcons[action];
+          const icon = farmIcons[action];
           return <button type="button" key={action}
             onClick={() => gameRef.current?.useFarmAction(action, farm.id)}>
-            <Icon size={20} aria-hidden="true"/>
+            <img className="farm-item-art" src={icon} alt="" aria-hidden="true" draggable={false}/>
             <span>{farm.chapter && action === 'sow' ? 'Tanam kangkung' : farmLabels[action]}</span>
             <kbd aria-hidden="true">{farmKeys.indexOf(action) + 1}</kbd>
           </button>;

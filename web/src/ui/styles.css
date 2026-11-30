@@ -154,3 +154,41 @@
   .game-shell[data-control-mode="tablet"] .farm-panel{left:50%;bottom:8px;transform:translateX(-50%);max-width:calc(100% - 290px)}
   .player-status,.player-journal{top:8px}.settings-panel,.developer-panel{max-height:calc(45vh - 30px)}
 }
+
+
+/* HUD kit v0.1: extracted illustrated WebP, native-resolution crops.
+   CSS nine-slice preserves the hand-painted corners and ornaments.
+   Keep live text/action logic separate from the raster skin. */
+.game-shell .journal-toggle,.game-shell .calendar-hud,.game-shell .journal-content,
+.game-shell .settings-panel,.game-shell .chapter-supplies,.game-shell .farm-panel {
+  background-color:transparent;
+  border:10px solid transparent;
+  border-image:url('./assets/panel-compact.webp') 10 fill / 10px stretch;
+  border-radius:0;
+  box-shadow:none;
+  padding:5px 7px;
+  filter:drop-shadow(0 2px 3px #29351c35);
+}
+.game-shell .journal-content,.game-shell .settings-panel,.game-shell .farm-panel {padding:8px 10px}
+.game-shell .farm-actions button {
+  border:7px solid transparent;
+  border-image:url('./assets/button-green.webp') 7 fill / 7px stretch;
+  background:transparent;
+  border-radius:0;
+  box-shadow:none;
+  padding:3px 7px;
+  min-height:44px;
+  text-shadow:0 1px 2px #304514;
+}
+@media(hover:hover){.game-shell .farm-actions button:hover{
+  border-image-source:url('./assets/button-hover.webp');
+  color:#344514;text-shadow:none;
+}}
+.game-shell .farm-actions button:active {border-image-source:url('./assets/button-pressed.webp');color:#fff4db}
+.farm-item-art{width:28px;height:30px;object-fit:contain;flex:none;pointer-events:none;user-select:none}
+@media(max-width:700px){
+  .game-shell .journal-toggle,.game-shell .calendar-hud {border-width:8px;border-image-width:8px;padding:3px 2px;gap:4px}
+  .game-shell .farm-actions button {padding:2px 4px}
+  .farm-item-art{width:24px;height:26px}
+  .game-shell .chapter-supplies{border-width:7px;border-image-width:7px;padding:3px}
+}
