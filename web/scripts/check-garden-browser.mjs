@@ -353,7 +353,7 @@ try {
           hand.getWorldPosition(a);tool.localToWorld(b);
           return a.distanceTo(b);
         });
-        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors,weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
+        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors,weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
       }
       if((started&&!tool?.visible)||performance.now()-begin>60_000){
         window.hoeReview.finished=started&&!tool?.visible;return;
@@ -380,6 +380,18 @@ try {
     assert.ok(moved(name),'full-body hoe must animate '+name);
   }
   assert.ok(contact.some(s=>s.body?.shift>.07),'weight transfers forward at contact');
+  const arms=hoeReview.samples.filter(s=>s.weight>.99).flatMap(s=>s.arms??[]);
+  assert.ok(arms.length>=4,'anatomical solver must report both real arms');
+  assert.ok(arms.every(a=>a.finite&&a.flex>=.15&&a.flex<=2.63&&a.wristDelta<=.25),
+    'elbow and wrist must stay inside anatomical envelope: '+JSON.stringify(arms));
+  for(const side of [-1,1]){
+    const samples=arms.filter(a=>a.side===side);
+    assert.ok(samples.length>0);
+    for(const key of ['upperLength','foreLength']){
+      const lengths=samples.map(a=>a[key]);
+      assert.ok(Math.max(...lengths)-Math.min(...lengths)<.002,'bone length must not change during IK');
+    }
+  }
   await button('Siram').tap();
   await hud.getByText('Tanah gembur dan basah').waitFor();
   await button('Tanam sawi').tap();
