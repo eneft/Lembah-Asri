@@ -4,7 +4,7 @@
  */
 export const WORLD_TERRAIN = Object.freeze({
   minX: -79, maxX: 9, minZ: -48, maxZ: 46,
-  width: 88, depth: 94, maskSize: 512, revision: 'world-terrain-foundation-v1'
+  width: 88, depth: 94, maskSize: 512, revision: 'world-terrain-coordinate-mask-v2'
 });
 export type TerrainWeights = { grass:number; dirt:number; dry:number; roots:number };
 type Waypoint = readonly [x:number,z:number,halfWidth:number];
@@ -24,16 +24,16 @@ export function worldTerrainXZ(u:number,v:number){
 // Authoring proposal based on existing house, gate and road coordinates.
 // Keep the existing actual gate at (-16.5,9). No road crosses the garden.
 export const HOME_TO_VILLAGE:readonly Waypoint[]= [
-  [-32.5,-2.4,.8],[-32.3,1.5,.9],[-31.6,4.9,1.0],
-  [-28.8,7.6,1.1],[-24.1,8.7,1.05],[-20.5,9.0,1.1],
+  [-32.5,-2.4,1.55],[-32.3,1.5,1.75],[-31.6,4.9,1.85],
+  [-28.8,7.6,1.75],[-24.1,8.7,1.45],[-20.5,9.0,1.25],
   [-16.5,9,1.15],[-12,9,1.25],[-7,9.2,1.4],
   [-3,9.7,1.45],[1,10.5,1.55],[9,12.1,1.55]
 ];
 const BRIDGE_TO_YARD:readonly Waypoint[]=[
-  [-43.4,8.6,.65],[-40.4,9.5,.7],[-36.5,9.4,.8],[-32.5,7.8,.9],[-28.8,7.6,.9]
+  [-43.4,8.6,1.0],[-40.4,9.5,1.05],[-36.5,9.4,1.20],[-32.5,7.8,1.45],[-28.8,7.6,1.45]
 ];
 const WELL_TO_YARD:readonly Waypoint[]=[
-  [-39,4,.65],[-37.2,5.8,.65],[-34.2,7.4,.7],[-32.5,7.8,.8]
+  [-39,4,.9],[-37.2,5.8,1.0],[-34.2,7.4,1.1],[-32.5,7.8,1.25]
 ];
 function trail(x:number,z:number,points:readonly Waypoint[]):number {
   let cover=0;
@@ -53,9 +53,15 @@ function trail(x:number,z:number,points:readonly Waypoint[]):number {
 /** All channels are mutually exclusive and add to one. No hard fence mask. */
 export function sampleWorldTerrain(x:number,z:number):TerrainWeights{
   const route=Math.max(trail(x,z,HOME_TO_VILLAGE),
-    trail(x,z,BRIDGE_TO_YARD)*.88,trail(x,z,WELL_TO_YARD)*.66);
-  const yardWear=(1-smooth(.24,1,Math.hypot((x+29)/10.7,(z-6.1)/6.7)))*.32;
-  const dirt=clamp(Math.max(route,yardWear));
+    trail(x,z,BRIDGE_TO_YARD)*.96,trail(x,z,WELL_TO_YARD)*.90);
+  // Broader, worn playable apron between the actual house front, well and
+  // gate. Do not paint through the cultivated plot to its east or the fence.
+  const gardenGuard=1-smooth(-28,-26.4,x)*(1-smooth(3.6,5.1,z));
+  const yardWear=(1-smooth(.48,1,Math.hypot((x+30.3)/8.3,(z-5.8)/5.8)))*.88*gardenGuard;
+  // House front wall is at z=-2.45; the entrance and apron share its axis.
+  const apron=(1-smooth(4.6,6.1,Math.abs(x+32.5)))*
+    smooth(-2.9,-2.1,z)*(1-smooth(.4,2.2,z))*.80;
+  const dirt=clamp(Math.max(route,yardWear,apron));
   const rootWear=(1-smooth(.55,2.5,Math.hypot(x+19.5,z-10.8)))*.65;
   const roots=(1-dirt)*rootWear;
   const dryPatch=.5+.23*Math.sin(x*.19+z*.13)*Math.cos(z*.23-x*.08)

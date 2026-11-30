@@ -75,13 +75,13 @@ try {
         get('East bank sculpted meadow terrain'),get('Soft west creek bank'),get('Soft east creek bank')];
       return canvas?.dataset.worldTerrain==='unified-ready' &&
         surfaces.every(m=>m?.visible&&m.material?.userData?.worldTerrainUV==='single-global-atlas' &&
-          m.material.userData.worldReferenceLivePaint==='home-front-painterly-antitile-v2') &&
+          m.material.userData.worldReferenceLivePaint==='coordinate-painted-spring-v3') &&
         ground.geometry.getAttribute('uv').count===89*95 &&
         ground.material.map?.isDataTexture===true &&
         [2048,4096].includes(ground.material.map.image.width) &&
         ground.material.map.image.width===ground.material.map.image.height &&
-        ground.material.userData.worldAtlasRevision==='world-albedo-v6-soft-spring-finish' &&
-        ground.material.userData.worldAtlasSource==='custom-webp' &&
+        ground.material.userData.worldAtlasRevision==='world-albedo-v7-coordinate-spring' &&
+        ground.material.userData.worldAtlasSource==='coordinate-mask' &&
         ground.userData.worldGroundCover?.courtyard?.count>0 &&
         ground.userData.worldGroundCover?.exterior?.count>0 &&
         spring?.userData?.springMeadow==='spring-meadow-real-blades-v1' &&
@@ -93,8 +93,8 @@ try {
         retired.every(name=>get(name)?.visible===false) &&
         !!get('Shallow stream west of childhood home');
     },null,{timeout:150_000});
-    assert.ok(art.has(prefix+'textures/terrain/creek_meadow.webp'));
-    assert.ok(art.has(prefix+'textures/terrain/world_albedo.webp'),'custom authored global WebP must load');
+    assert.ok(art.has(prefix+'textures/terrain/spring_meadow_ground.webp'),'coordinate meadow pigment loaded');
+    assert.ok(art.has(prefix+'textures/terrain/spring_earth_ground.webp'),'coordinate earth pigment loaded');
     assert.ok(art.has(prefix+'textures/terrain/home_dirt_path_painterly.webp'));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.deepEqual(failures,[],'unified scene must compile and render without WebGL shader errors');
@@ -178,7 +178,7 @@ try {
     assert.equal(atlasStats.meadow[3],255);
     assert.ok(atlasStats.road.slice(0,3).reduce((s,n)=>s+n,0)>30);
     assert.notDeepEqual(atlasStats.road,atlasStats.meadow,'road and meadow must be distinctly baked');
-    assert.ok(atlasStats.meadow[1]>atlasStats.meadow[0]+12 && atlasStats.meadow[2]>50 && atlasStats.road[0]>atlasStats.road[1]+14 && atlasStats.road[2]>100,
+    assert.ok(atlasStats.meadow[1]>atlasStats.meadow[0]+8 && atlasStats.meadow[2]>65 && atlasStats.road[0]>atlasStats.road[1]+10 && atlasStats.road[2]>95,
       'soft spring meadow and muted beige road must retain distinct colors: '+JSON.stringify(atlasStats));
     const waiting=page.waitForEvent('download',{timeout:150_000});
     await page.getByRole('button',{name:'Export Terrain Atlas PNG',exact:true}).click();
