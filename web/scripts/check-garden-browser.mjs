@@ -279,7 +279,41 @@ try {
   await twoFrames();
   await mkdir(gardenArtifacts,{recursive:true});
   await page.screenshot({path:gardenArtifacts+'/01-kebun-kosong.jpg',type:'jpeg',quality:87});
+  // Observe the real rig and tool during the same farming action. Collect
+  // before tapping so fast browsers cannot skip the windup/contact samples.
+  await page.evaluate(()=>{
+    window.hoeReview={samples:[],finished:false};
+    const begin=performance.now();
+    let started=false;
+    const tick=()=>{
+      const actor=window.testScenes?.map(s=>s.getObjectByName('LembahAsri_PlayerRoot')).find(Boolean);
+      const tool=actor?.getObjectByName('Cangkul');
+      if(tool?.visible){
+        started=true;
+        const hands=['Left','Right'].map(side=>actor.getObjectByName('mixamorig'+side+'Hand'));
+        const errors=hands.map((hand,i)=>{
+          if(!hand)return null;
+          const a=hand.position.clone(),b=hand.position.clone().set(0,i===0?.29:.055,0);
+          hand.getWorldPosition(a);tool.localToWorld(b);
+          return a.distanceTo(b);
+        });
+        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors});
+      }
+      if((started&&!tool?.visible)||performance.now()-begin>60_000){
+        window.hoeReview.finished=started&&!tool?.visible;return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await button('Cangkul').tap();
+  await page.waitForFunction(()=>window.hoeReview?.finished,{timeout:70_000});
+  const hoeReview=await page.evaluate(()=>window.hoeReview);
+  assert.ok(hoeReview.samples.some(s=>s.phase==='windup'),'real hoe windup is visible');
+  assert.ok(hoeReview.samples.some(s=>s.phase==='strike'||s.phase==='contact'),'real hoe strikes soil');
+  assert.ok(hoeReview.samples.some(s=>s.phase==='pull'||s.phase==='recover'),'real hoe recovers');
+  assert.ok(hoeReview.samples.every(s=>s.errors.every(e=>typeof e==='number'&&Number.isFinite(e))),'both actual rig hands participate');
+  console.log('Real hoe animation samples',JSON.stringify(hoeReview.samples));
   await button('Siram').tap();
   await hud.getByText('Tanah gembur dan basah').waitFor();
   await button('Tanam sawi').tap();
