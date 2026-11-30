@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Game, type PerformanceStats } from '../world/Game';
+import { Sun, BookOpen, Settings, Sprout, Droplets, Wheat, Wrench, ChevronDown } from 'lucide-react';
+
+const farmIcons = {
+  hoe: new URL('./assets/tile-hoe.webp', import.meta.url).href,
+  water: new URL('./assets/tile-water.webp', import.meta.url).href,
+  sow: new URL('./assets/tile-seed.webp', import.meta.url).href,
+  harvest: new URL('./assets/tile-crop.webp', import.meta.url).href
+};
 import { downloadWorldJSON } from '../world/worldExport';
 import { isUnifiedTerrainPreview } from '../world/unifiedTerrainPreview';
 import type { FarmHUD } from '../world/homeFarm';
@@ -20,6 +28,12 @@ export default function App() {
   const [showPerformance, setShowPerformance] = useState(false);
   const [performanceSample, setPerformanceSample] = useState<PerformanceStats>();
   const [error, setError] = useState('');
+  const [developerMode, setDeveloperMode] = useState(() => new URLSearchParams(window.location.search).get('dev') === '1');
+  const [settingsOpen, setSettingsOpen] = useState(developerMode);
+  const [journalOpen, setJournalOpen] = useState(false);
+  const chapter = farm?.chapter;
+  const showInteraction = !!farm && (farm.id >= 0 || !!chapter?.task);
+  const inChapter = new URLSearchParams(window.location.search).get('bab') === 'pulang';
   const [controlPreference, setControlPreference] = useState<ControlPreference>(() => {
     try { return parseControlPreference(window.localStorage.getItem(CONTROL_MODE_KEY)); }
     catch { return 'auto'; }
@@ -96,6 +110,15 @@ export default function App() {
     if (!next) setPerformanceSample(undefined);
   };
 
+  const toggleDeveloperMode = () => {
+    if (developerMode) {
+      gameRef.current?.setPerformanceMonitor(undefined);
+      setShowPerformance(false);
+      setPerformanceSample(undefined);
+    }
+    setDeveloperMode(!developerMode);
+  };
+
   const chooseControlMode = (next: ControlPreference) => {
     // Changing modes mid-play must not leave the avatar walking or sprinting.
     releaseStick();
@@ -163,11 +186,23 @@ export default function App() {
     } finally { setExporting(false); }
   };
 
-  return <main className="game-shell" data-control-mode={controlMode}>
+  return <main className="game-shell" data-control-mode={controlMode} data-game-ready={ready ? 'true' : 'false'} data-developer-mode={developerMode ? 'true' : 'false'}>
     <div className="game-canvas" ref={host} />
-    <header className="brand"><span className="brand-mark">LA</span><div><strong>Lembah Asri</strong><small>RUMAH MASA KECIL · PLAYABLE 0.2</small></div></header>
-    {!farm && <section className="objective"><b>Kembali ke Lembah Asri</b><span>Jelajahi rumah masa kecil</span><span>Dekati bedeng untuk berkebun</span><span>Ikuti jalan menuju desa</span>{ready && <a href="?bab=pulang">Mainkan bab Pulang ke Rumah</a>}</section>}
-    {farm && <section className="farm-panel" aria-label="Rawat kebun">
+    <div className="player-journal">
+      <button type="button" className="journal-toggle" aria-expanded={journalOpen} aria-controls="player-journal-content"
+        onClick={() => setJournalOpen(open => !open)}>
+        <BookOpen size={19} aria-hidden="true"/>
+        <span><small>CATATAN PERJALANAN</small><b>{inChapter ? 'Pulang ke Rumah' : 'Rumah Masa Kecil'}</b></span>
+        <ChevronDown size={15} aria-hidden="true"/>
+      </button>
+      {journalOpen && <section id="player-journal-content" className="journal-content" aria-label="Catatan perjalanan">
+        <p>{chapter?.goal ?? 'Jelajahi rumah masa kecil dan dekati bedeng untuk mulai berkebun.'}</p>
+        {!inChapter && ready && <a href="?bab=pulang">Mulai bab Pulang ke Rumah</a>}
+        {inChapter && <a href="?">Kembali ke eksplorasi bebas</a>}
+        {!ready && <small>{error ? 'Gagal memuat dunia' : 'Memuat dunia...'}</small>}
+      </section>}
+    </div>
+    {farm && showInteraction && <section className="farm-panel" aria-label="Rawat kebun">
       <div className="farm-location">{farm.chapter && <>Hari {farm.chapter.day} · {farm.chapter.location} </>}
         {farm.id >= 0 && <>Bedeng {farm.row} · Titik {farm.spot}</>}</div>
       {farm.chapter && <>
@@ -177,18 +212,35 @@ export default function App() {
       </>}
       <strong aria-live="polite">{farm.description}</strong>
       {farm.actions.length > 0 && <div className="farm-actions">
-        {farm.actions.map(action => <button type="button" key={action}
-          onClick={() => gameRef.current?.useFarmAction(action, farm.id)}>
-          {farm.chapter && action === 'sow' ? 'Tanam kangkung' : farmLabels[action]} <kbd aria-hidden="true">{farmKeys.indexOf(action) + 1}</kbd>
-        </button>)}
+        {farm.actions.map(action => {
+          const icon = farmIcons[action];
+          return <button type="button" key={action}
+            onClick={() => gameRef.current?.useFarmAction(action, farm.id)}>
+            <img className="farm-item-art" src={icon} alt="" aria-hidden="true" draggable={false}/>
+            <span>{farm.chapter && action === 'sow' ? 'Tanam kangkung' : farmLabels[action]}</span>
+            <kbd aria-hidden="true">{farmKeys.indexOf(action) + 1}</kbd>
+          </button>;
+        })}
       </div>}
       {!farm.chapter && farm.harvests > 0 && <small>Hasil panen · {farm.harvests} sawi</small>}
       {farm.chapter && farm.id >= 0 && <small>{farm.chapter.goal}</small>}
       {!farm.saved && <small>Progres tersimpan selama sesi ini.</small>}
     </section>}
-    <aside className="status">
-      <span>☀ Musim Kemarau</span><strong>08:20</strong>
-      <small>{ready ? '3D WORLD READY' : error ? 'ENGINE ERROR' : 'LOADING 3D CHARACTER'}</small>
+    <aside className="player-status" aria-label="Status hari">
+      <div className="calendar-hud">
+        <Sun size={30} strokeWidth={1.7} aria-hidden="true"/>
+        <div><small>Musim Kemarau{chapter ? ' · Hari ' + chapter.day : ''}</small><strong>Pagi</strong></div>
+        <button type="button" className="hud-settings" aria-label="Pengaturan" aria-expanded={settingsOpen}
+          aria-controls="player-settings" onClick={() => setSettingsOpen(open => !open)}><Settings size={19} aria-hidden="true"/></button>
+      </div>
+      {chapter && <div className="chapter-supplies" aria-label="Bekal hari ini">
+        <span title="Benih"><Sprout size={17} aria-hidden="true"/><b>{chapter.seeds}</b></span>
+        <span title="Air"><Droplets size={17} aria-hidden="true"/><b>{chapter.water}/4</b></span>
+        <span title="Hasil panen"><Wheat size={17} aria-hidden="true"/><b>{farm?.harvests ?? 0}</b></span>
+      </div>}
+      {!ready && <small className="load-indicator" role="status">{error ? 'Dunia gagal dimuat' : 'Memuat dunia...'}</small>}
+      {settingsOpen && <section id="player-settings" className="settings-panel" aria-label="Pengaturan permainan">
+      <b>Pengaturan</b>
       <div className="control-mode-picker">
         <label htmlFor="lembah-control-mode">Kontrol</label>
         <select id="lembah-control-mode" aria-label="Mode kontrol"
@@ -199,6 +251,13 @@ export default function App() {
           <option value="tablet">Tablet</option>
         </select>
       </div>
+      <button type="button" className="dev-mode-toggle" aria-pressed={developerMode} onClick={toggleDeveloperMode}>
+        <Wrench size={15} aria-hidden="true"/> Developer Mode <span>{developerMode ? 'ON' : 'OFF'}</span>
+      </button>
+      </section>}
+      {developerMode && <section className="developer-panel" aria-label="Developer Mode">
+      <b>Developer Mode</b>
+      <small>{ready ? '3D WORLD READY' : error ? 'ENGINE ERROR' : 'LOADING 3D CHARACTER'}</small>
       {ready && <button type="button" className="perf-toggle" disabled={exporting}
         onClick={() => void exportBlender()} title="Unduh environment GLB untuk Blender">
         Export World GLB — Blender
@@ -217,9 +276,10 @@ export default function App() {
       >{showPerformance ? 'FPS ON' : 'FPS'}</button>
       {showPerformance && performanceSample &&
         <small className="perf-reading">{performanceSample.fps} FPS · {performanceSample.drawCalls} draw · {performanceSample.triangles.toLocaleString('id-ID')} tris</small>}
+      </section>}
     </aside>
     {error && <div className="error">{error}</div>}
-    <footer className="controls"><b>WASD</b> Bergerak <b>Mouse</b> Putar kamera <b>Shift</b> Lari <b>Space</b> Lompat</footer>
+    <footer className="controls"><b>WASD</b> Bergerak <b>Mouse</b> Kamera <b>Shift</b> Lari <b>Space</b> Lompat</footer>
     <div className="mobile-joystick" ref={joystickRef}
       onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); moveStick(event); }}
       onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) moveStick(event); }}
@@ -256,6 +316,6 @@ export default function App() {
         }
       }}
     >JUMP</button>
-    <div className="crosshair">＋</div>
+    {developerMode && <div className="crosshair">＋</div>}
   </main>;
 }

@@ -47,7 +47,7 @@ try {
   page.on('console', m => { if (/House GLB unavailable/.test(m.text())) console.error(m.text()); if (m.type() === 'error' && /Shader Error|VALIDATE_STATUS|Could not initialise WebGL|World export failed/i.test(m.text()) && !(unifiedPreview && /World export failed.*Ekspor atlas terrain preview belum tersedia/.test(m.text()))) { failures.push(m.text()); console.error(m.text()); } });
   page.on('response', res => { if (res.ok()) art.add(new URL(res.url()).pathname); });
   await page.route('https://fonts.googleapis.com/**',route=>route.abort());
-  const url = 'http://127.0.0.1:' + server.address().port + prefix + (unifiedPreview?'':'?terrain=legacy');
+  const url = 'http://127.0.0.1:' + server.address().port + prefix + (unifiedPreview?'?dev=1':'?terrain=legacy&dev=1');
   await page.goto(url, {waitUntil:'domcontentloaded'});
   const ready = page.getByText('3D WORLD READY',{exact:true});
   const verifyHouse = async () => {
@@ -434,7 +434,22 @@ try {
     await page.close();
     await reviewPage.goto('http://127.0.0.1:'+server.address().port+prefix+
       '?view=sungai',{waitUntil:'domcontentloaded'});
-    await reviewPage.getByText('3D WORLD READY',{exact:true}).waitFor({timeout:150_000});
+    await reviewPage.locator('.game-shell[data-game-ready="true"]').waitFor({timeout:150_000});
+    assert.equal(await reviewPage.getByRole('region',{name:'Developer Mode'}).count(),0,'normal player HUD must hide developer tools');
+    const hudFrame=await reviewPage.locator('.calendar-hud').evaluate(el=>getComputedStyle(el).borderImageSource);
+    assert.match(hudFrame,/(?:panel-compact[^/]*\.webp|data:image\/webp;base64,)/,'player HUD must use the painted WebP frame');
+    const frameURL=hudFrame.match(/url\(["']?(.*?)["']?\)/)?.[1];
+    assert.ok(frameURL);
+    const imageReady=await reviewPage.evaluate(async url=>{const image=new Image();image.src=url;await image.decode();return image.naturalWidth>0;},frameURL);
+    assert.ok(imageReady,'painted WebP frame must decode');
+
+    assert.equal(await reviewPage.getByRole('button',{name:'Export World GLB — Blender',exact:true}).count(),0);
+    await reviewPage.getByRole('button',{name:'Pengaturan',exact:true}).click();
+    await reviewPage.getByRole('button',{name:/Developer Mode/}).click();
+    assert.equal(await reviewPage.getByRole('button',{name:'Export World GLB — Blender',exact:true}).count(),1,'developer tools remain accessible');
+    await reviewPage.getByRole('button',{name:/Developer Mode/}).click();
+    await reviewPage.getByRole('button',{name:'Pengaturan',exact:true}).click();
+    assert.equal(await reviewPage.getByRole('button',{name:'Export World GLB — Blender',exact:true}).count(),0);
     await reviewPage.locator('.game-canvas[data-world-terrain="unified-ready"]').waitFor({timeout:150_000});
     // Existing first shot and farming screenshots only view the house/bed.
     // Capture the SAME landmark camera angles that previously revealed the
