@@ -222,6 +222,28 @@ try {
   // to gameplay just as a player would, before issuing movement keys.
   await page.locator('.game-canvas canvas').click({position:{x:400,y:300}});
   const hud = page.getByRole('region',{name:'Rawat kebun'});
+  const toolStrip=page.getByRole('region',{name:'Peralatan aktif'});
+  const actionButton=toolStrip.getByRole('button',{name:'Action',exact:true});
+  await toolStrip.waitFor();
+  assert.equal(await toolStrip.getAttribute('data-equipped-tool'),'hoe');
+  await page.keyboard.press('2');
+  assert.equal(await toolStrip.getAttribute('data-equipped-tool'),'water','number keys only select a tool');
+  await toolStrip.getByRole('button',{name:'Pilih Cangkul',exact:true}).tap();
+  assert.equal(await toolStrip.getAttribute('data-equipped-tool'),'hoe');
+  await page.locator('.game-canvas canvas').click({position:{x:400,y:300}});
+  const hoeVisible=()=>page.evaluate(()=>{
+    const actor=window.testScenes?.map(s=>s.getObjectByName('LembahAsri_PlayerRoot')).find(Boolean);
+    return {swing:!!actor?.getObjectByName('Cangkul')?.visible,carry:!!actor?.getObjectByName('EquippedCangkul')?.visible};
+  });
+  await page.waitForFunction(()=>window.testScenes?.some(s=>s.getObjectByName('EquippedCangkul')?.visible));
+  assert.equal((await hoeVisible()).swing,false,'equipping must not trigger a swing');
+  if(unifiedPreview){
+    const before=await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('lembah-asri:home-garden:v1:')));
+    await page.keyboard.press('f');
+    await page.waitForFunction(()=>window.testScenes?.some(s=>s.getObjectByName('Cangkul')?.visible),{timeout:30_000});
+    await page.waitForFunction(()=>window.testScenes?.some(s=>s.getObjectByName('EquippedCangkul')?.visible&&!s.getObjectByName('Cangkul')?.visible),{timeout:70_000});
+    assert.deepEqual(await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('lembah-asri:home-garden:v1:'))),before,'practice swing away from a bed must not write a plot');
+  }
   // Walk diagonally across the open courtyard from the normal spawn until a
   // place actually comes within reach (independent of software renderer FPS).
   const position = () => page.evaluate(() => {
@@ -311,7 +333,7 @@ try {
     };
     requestAnimationFrame(tick);
   });
-  await button('Cangkul').tap();
+  await actionButton.tap();
   await page.waitForFunction(()=>window.hoeReview?.finished,{timeout:70_000});
   const hoeReview=await page.evaluate(()=>window.hoeReview);
   assert.ok(hoeReview.samples.some(s=>s.phase==='windup'),'real hoe windup is visible');

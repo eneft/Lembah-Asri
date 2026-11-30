@@ -8,6 +8,7 @@ import { chapterActions, chapterKey, chapterLabels, chapterPlots, newChapter, re
 
 export class ChapterFarm {
   private state = newChapter(plantingPlaces.length);
+  get hasKit() { return this.state.kit; }
   private storage?: Storage;
   private surface: GardenSurface;
   private listener?: (hud: FarmHUD | null) => void;
@@ -75,7 +76,7 @@ export class ChapterFarm {
       description:b ? (!b.tilled ? 'Tanah belum dicangkul' : b.age<0 ? 'Tanah gembur' :
         ['Benih kangkung','Kecambah kangkung','Siap panen'][b.age])+(b.wet?' · basah':'') : goal,
       actions:chapterActions(s,this.id), harvests:s.bunch, saved:!!this.storage,
-      chapter:{location:this.station || (p ? 'Kebun' : 'Pekarangan'),goal,day:s.day,seeds:s.seeds,water:s.water,
+      chapter:{location:this.station || (p ? 'Kebun' : 'Pekarangan'),goal,day:s.day,seeds:s.seeds,water:s.water,hasKit:s.kit,
         task,label:task ? chapterLabels[task] : ''} });
   }
   dispose() { window.removeEventListener('storage',this.onStorage); this.listener=undefined; this.surface.dispose(); }

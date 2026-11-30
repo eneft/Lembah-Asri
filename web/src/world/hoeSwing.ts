@@ -109,6 +109,9 @@ function grip(limb: Limb, target: THREE.Vector3, pole: THREE.Vector3, weight: nu
 
 export class HoeSwing {
   private readonly tool = new THREE.Group();
+  private readonly carry: THREE.Group;
+  private readonly carryingHand?: THREE.Bone;
+  private contactSoil=true;
   private readonly joints = new Map<THREE.Bone, THREE.Quaternion>();
   private readonly positions = new Map<THREE.Bone, THREE.Vector3>();
   private readonly arms: Limb[] = [];
@@ -169,6 +172,13 @@ export class HoeSwing {
     this.tool.visible = false;
     this.tool.add(handle,blade);
     root.add(this.tool);
+    // Separate carried representation shares the swing geometry/materials.
+    // The active flag remains tied only to the actual swing for locomotion.
+    this.carry=this.tool.clone();
+    this.carry.name='EquippedCangkul';
+    this.carry.visible=false;
+    this.carryingHand=bone('RightHand')??bone('LeftHand');
+    root.add(this.carry);
     // Small stylized earth crumbs mark the actual contact, not the windup.
     this.dust = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.024,0),
       new THREE.MeshBasicMaterial({color:0x9a7045}),9);
@@ -178,7 +188,9 @@ export class HoeSwing {
     root.add(this.dust);
   }
 
-  start(groundOffset: number,distance=.82) {
+  start(groundOffset: number,distance=.82,contactSoil=true) {
+    this.contactSoil=contactSoil;
+    this.carry.visible=false;
     this.restore();
     this.elapsed = 0;
     this.plantedFeet=this.legs.map(leg=>({leg,target:this.root.worldToLocal(leg.hand.getWorldPosition(vec())),
@@ -189,6 +201,16 @@ export class HoeSwing {
     this.tool.visible = true;
     this.dust.visible=false;
     this.update(0);
+  }
+
+  updateCarry(equipped:boolean) {
+    this.carry.visible=equipped&&!this.active&&!!this.carryingHand;
+    if(!this.carry.visible||!this.carryingHand)return;
+    // Position the shaft through the animated hand, off the body, in actor
+    // space so it follows walk/run/idle without disturbing the original clips.
+    this.carry.rotation.set(.20,0,-.15);
+    const grip=vec().set(0,.24,0).applyQuaternion(this.carry.quaternion);
+    this.carry.position.copy(this.root.worldToLocal(this.carryingHand.getWorldPosition(vec()))).sub(grip);
   }
 
   // Undo every procedural joint change before the locomotion mixer runs.
@@ -244,7 +266,7 @@ export class HoeSwing {
 
   private soilCrumbs() {
     const age=this.elapsed-HOE_TIMING.impact;
-    this.dust.visible=age>=0&&age<.48;
+    this.dust.visible=this.contactSoil&&age>=0&&age<.48;
     if(!this.dust.visible)return;
     for(let i=0;i<this.dust.count;i++){
       const theta=i*2.399963;
@@ -350,6 +372,7 @@ export class HoeSwing {
       part.material.dispose();
     }
     this.tool.removeFromParent();
+    this.carry.removeFromParent();
     this.dust.geometry.dispose();
     (this.dust.material as THREE.Material).dispose();
     this.dust.removeFromParent();

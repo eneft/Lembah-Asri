@@ -11,7 +11,8 @@ const farmIcons = {
 import { downloadWorldJSON } from '../world/worldExport';
 import { isUnifiedTerrainPreview } from '../world/unifiedTerrainPreview';
 import type { FarmHUD } from '../world/homeFarm';
-import { farmKeys, farmLabels } from '../world/farmPlots';
+import { farmKeys, farmLabels, type FarmAction } from '../world/farmPlots';
+const toolLabels: Record<FarmAction,string> = {hoe:'Cangkul',water:'Gembor',sow:'Benih',harvest:'Panen'};
 import { CONTROL_MODE_KEY, parseControlPreference, resolveControlMode, type ControlPreference } from './controlMode';
 
 export default function App() {
@@ -25,6 +26,7 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState('');
   const [farm, setFarm] = useState<FarmHUD | null>(null);
+  const [equippedTool,setEquippedTool]=useState<FarmAction>('hoe');
   const [showPerformance, setShowPerformance] = useState(false);
   const [performanceSample, setPerformanceSample] = useState<PerformanceStats>();
   const [error, setError] = useState('');
@@ -75,6 +77,7 @@ export default function App() {
       gameRef.current = instance;
       instance.setTouchRun(runActiveRef.current);
       instance.setFarmListener(setFarm);
+      instance.setToolListener(setEquippedTool);
       setReady(true);
     }).catch(reason => setError(String(reason)));
     return () => { active = false; gameRef.current = undefined; game?.dispose(); };
@@ -215,10 +218,10 @@ export default function App() {
         {farm.actions.map(action => {
           const icon = farmIcons[action];
           return <button type="button" key={action}
-            onClick={() => gameRef.current?.useFarmAction(action, farm.id)}>
+            onClick={() => { gameRef.current?.selectTool(action); gameRef.current?.useFarmAction(action, farm.id); }}>
             <img className="farm-item-art" src={icon} alt="" aria-hidden="true" draggable={false}/>
             <span>{farm.chapter && action === 'sow' ? 'Tanam kangkung' : farmLabels[action]}</span>
-            <kbd aria-hidden="true">{farmKeys.indexOf(action) + 1}</kbd>
+
           </button>;
         })}
       </div>}
@@ -279,7 +282,21 @@ export default function App() {
       </section>}
     </aside>
     {error && <div className="error">{error}</div>}
-    <footer className="controls"><b>WASD</b> Bergerak <b>Mouse</b> Kamera <b>Shift</b> Lari <b>Space</b> Lompat</footer>
+    {ready && <section className="tool-strip" aria-label="Peralatan aktif" data-equipped-tool={equippedTool}>
+      <div className="tool-slots" role="group" aria-label="Pilih alat">
+        {farmKeys.map((tool,i)=><button type="button" className="tool-slot" key={tool}
+          aria-label={'Pilih '+toolLabels[tool]} title={toolLabels[tool]+' ('+(i+1)+')'}
+          aria-pressed={equippedTool===tool} disabled={inChapter&&!chapter?.hasKit}
+          onClick={()=>gameRef.current?.selectTool(tool)}>
+          <img src={farmIcons[tool]} alt="" draggable={false}/><small>{toolLabels[tool]}</small><kbd aria-hidden="true">{i+1}</kbd>
+        </button>)}
+      </div>
+      <button type="button" className="tool-action" aria-label="Action" disabled={inChapter&&!chapter?.hasKit}
+        onClick={()=>gameRef.current?.triggerToolAction()}>
+        <strong>Action</strong><span>{inChapter&&!chapter?.hasKit?'Ambil bekal':toolLabels[equippedTool]}</span><kbd aria-hidden="true">F</kbd>
+      </button>
+    </section>}
+    <footer className="controls"><b>WASD</b> Bergerak <b>Mouse</b> Kamera <b>Shift</b> Lari <b>Space</b> Lompat <b>1–4</b> Pilih alat <b>F</b> Action</footer>
     <div className="mobile-joystick" ref={joystickRef}
       onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); moveStick(event); }}
       onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) moveStick(event); }}
