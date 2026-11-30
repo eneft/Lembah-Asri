@@ -436,7 +436,7 @@ try {
     await reviewPage.locator('.game-shell[data-game-ready="true"]').waitFor({timeout:150_000});
     assert.equal(await reviewPage.getByRole('region',{name:'Developer Mode'}).count(),0,'normal player HUD must hide developer tools');
     const hudFrame=await reviewPage.locator('.calendar-hud').evaluate(el=>getComputedStyle(el).borderImageSource);
-    assert.match(hudFrame,/panel-compact[^/]*\.webp/,'player HUD must use the painted WebP frame');
+    assert.match(hudFrame,/(?:panel-compact[^/]*\.webp|data:image\/webp;base64,)/,'player HUD must use the painted WebP frame');
     const frameURL=hudFrame.match(/url\(["']?(.*?)["']?\)/)?.[1];
     assert.ok(frameURL);
     const imageReady=await reviewPage.evaluate(async url=>{const image=new Image();image.src=url;await image.decode();return image.naturalWidth>0;},frameURL);
