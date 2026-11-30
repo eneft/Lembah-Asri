@@ -234,3 +234,55 @@ test('verge colonies populate both sides of the gate and use the existing grass 
     assert.ok(Math.abs(matrix.elements[13] - (homeLandscapeHeight(p.x, p.z) - .025)) < 1e-5);
   });
 });
+
+test('spring meadow uses dense real curved blades across the shared terrain',async()=>{
+  const {SPRING_MEADOW,scatterSpringMeadow,springGrassAllowed,springGroundHeight,
+    makeSpringGrassGeometry,createSpringMeadow,updateSpringMeadow,disposeSpringMeadow}=await import('../src/world/springMeadow.ts');
+  const {isWorkedGarden}=await import('../src/world/gardenLayout.ts');
+  const {creekCenterX,creekWidth}=await import('../src/world/creekCourse.ts');
+  const mobile=scatterSpringMeadow(true),desktop=scatterSpringMeadow(false);
+  assert.deepEqual(mobile,scatterSpringMeadow(true));
+  assert.ok(mobile.length>9000&&mobile.length<25000,'mobile density budget '+mobile.length);
+  assert.ok(desktop.length>mobile.length&&desktop.length<40000,'desktop density budget '+desktop.length);
+  for(const p of mobile){
+    assert.ok(springGrassAllowed(p.x,p.z));
+    assert.ok(!isWorkedGarden(p.x,p.z));
+    assert.ok(Math.abs(p.x-creekCenterX(p.z))>=creekWidth(p.z)/2+4.3);
+    assert.ok(sampleWorldTerrain(p.x,p.z).dirt<.30);
+    assert.ok(Number.isFinite(springGroundHeight(p.x,p.z)));
+  }
+  for(const [x,z] of HOME_TO_VILLAGE)assert.equal(springGrassAllowed(x,z),false);
+  for(const [name,filter] of [
+    ['courtyard',p=>p.x>-41&&p.x<-18&&p.z>-14&&p.z<14],
+    ['gate exterior',p=>p.x>-16&&p.x<0&&p.z>10&&p.z<20],
+    ['far hills',p=>p.x<-60||p.z>32||p.z<-32]
+  ])assert.ok(mobile.filter(filter).length>100,name+' must have actual grass coverage');
+  for(let v=0;v<SPRING_MEADOW.variants;v++){
+    for(const lod of [0,1,2]){
+      const g=makeSpringGrassGeometry(v,lod),n=g.userData.blades;
+      assert.equal(g.getAttribute('position').count,n*7);
+      assert.equal(g.index.count,n*15);
+      assert.equal(g.getAttribute('color').count,n*7);
+      assert.ok(g.getAttribute('position').array.some(y=>y>.14));
+      g.dispose();
+    }
+  }
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+  const group=createSpringMeadow(true);scene.add(group);
+  assert.equal(group.userData.instances,mobile.length);
+  assert.ok(group.children.length>=20&&group.children.length<=36);
+  const chunk=group.children[0];
+  const initial=chunk.count;
+  camera.position.copy(chunk.position);updateSpringMeadow(scene,camera,1);
+  assert.equal(chunk.geometry.userData.lod,0);
+  assert.equal(chunk.count,initial);
+  camera.position.x+=45;updateSpringMeadow(scene,camera,2);
+  assert.equal(chunk.geometry.userData.lod,2);
+  assert.ok(chunk.count<initial&&chunk.visible);
+  const shader={uniforms:{},vertexShader:'#include <begin_vertex>'};
+  chunk.material.onBeforeCompile(shader,{});
+  assert.ok(shader.vertexShader.includes('meadowSway'));
+  assert.equal(shader.uniforms.uSpringWind.value,2);
+  disposeSpringMeadow(scene);
+  assert.equal(scene.children.length,0);
+});
