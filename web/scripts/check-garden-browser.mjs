@@ -381,6 +381,37 @@ try {
         'texture source must be embedded, not a remote or blob URL');
     }
   }
+  if (unifiedPreview) {
+    // Exercise the actual binary Blender download, not a mocked converter.
+    const pending = page.waitForEvent('download',{timeout:180_000});
+    const error = page.getByText(/^Export gagal:/).waitFor({timeout:180_000})
+      .then(async()=>{throw new Error(await page.getByText(/^Export gagal:/).textContent());});
+    const result = Promise.race([pending,error]); void result.catch(()=>{});
+    await page.getByRole('button',{name:'Export World GLB — Blender',exact:true}).click();
+    const download = await result;
+    assert.equal(download.suggestedFilename(),'Lembah-Asri-World.glb');
+    const glbPath='artifacts/world/Lembah-Asri-World.glb';
+    await download.saveAs(glbPath);
+    const glb=await readFile(glbPath);
+    assert.equal(glb.readUInt32LE(0),0x46546c67);
+    assert.equal(glb.readUInt32LE(4),2);
+    assert.equal(glb.readUInt32LE(8),glb.length);
+    assert.equal(glb.readUInt32LE(16),0x4e4f534a);
+    const document=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
+    const names=new Set(document.nodes.map(n=>n.name));
+    for(const name of ['Unified home world terrain','Rumah utama - Red Roof Cottage',
+      'Continuous spring meadow — real grass geometry','Home scene - layered local grove',
+      'Shallow stream west of childhood home']) assert.ok(names.has(name),'missing GLB node: '+name);
+    assert.ok(document.extensionsUsed.includes('EXT_mesh_gpu_instancing'));
+    const chunks=document.nodes.filter(n=>n.name?.startsWith('Spring meadow geometry chunk'));
+    const grassCount=chunks.reduce((n,c)=>n+document.accessors[c.extensions.EXT_mesh_gpu_instancing.attributes.TRANSLATION].count,0);
+    assert.ok(grassCount>9000,'GLB must export all grass chunks, not only current camera LOD');
+    assert.ok(document.images.length>5 && document.images.every(i=>Number.isInteger(i.bufferView)));
+    const ground=document.nodes.find(n=>n.name==='Unified home world terrain');
+    const primitive=document.meshes[ground.mesh].primitives[0];
+    assert.ok(Number.isInteger(primitive.attributes.TEXCOORD_0));
+    assert.ok(Number.isInteger(document.materials[primitive.material].pbrMetallicRoughness.baseColorTexture.index));
+  }
   for (const clip of ['Walking','Running','Jump']) {
     assert.ok(art.has(prefix + 'models/character/clips/' + clip + '.json'), 'missing clip ' + clip);
     assert.ok(!art.has(prefix + 'models/character/' + clip + '.fbx'), 'downloaded duplicate mesh ' + clip);

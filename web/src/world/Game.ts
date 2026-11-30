@@ -136,6 +136,26 @@ export class Game {
     }
   }
 
+  async exportWorldGLB(): Promise<ArrayBuffer> {
+    if (this.exportingScene) throw new Error('Scene export already running');
+    this.exportingScene = true;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        Promise.all(this.worldExportAssets),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Scene assets did not finish loading')), 90_000);
+        })
+      ]);
+      const { exportWorldGLB } = await import('./worldGlbExport');
+      return await exportWorldGLB(this.scene, new Set([this.playerMesh, this.characterContactShadow]));
+    } finally {
+      if (timeout !== undefined) clearTimeout(timeout);
+      this.exportingScene = false;
+      this.last = performance.now();
+    }
+  }
+
   setFarmListener(fn?: (hud: FarmHUD | null) => void) { this.farm.setListener(fn); }
 
   useFarmAction(action: FarmAction, id?: number) {

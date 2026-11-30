@@ -6,10 +6,11 @@ import * as THREE from 'three';
  * embedded image sources and actual buffer attributes (including sculpted
  * parametric meshes whose original constructor parameters are no longer valid).
  */
-export function serializeWorldScene(
+export function createWorldExportSnapshot(
   scene: THREE.Scene,
-  excluded: ReadonlySet<THREE.Object3D> = new Set()
-): string {
+  excluded: ReadonlySet<THREE.Object3D> = new Set(),
+  forGLB = false
+): { snapshot: THREE.Scene; textures: Map<string, THREE.Texture> } {
   const snapshot = new THREE.Scene();
   snapshot.name = 'Lembah Asri - World';
   snapshot.background = scene.background instanceof THREE.Color ? scene.background.clone() : null;
@@ -62,8 +63,21 @@ export function serializeWorldScene(
   };
 
   const visit = (source: THREE.Object3D, parent: THREE.Object3D) => {
-    if (excluded.has(source) || !source.visible) return;
+    const spring = forGLB && source instanceof THREE.InstancedMesh &&
+      typeof source.userData.capacity === 'number' && typeof source.userData.springMeadow === 'string';
+    if (excluded.has(source) || (!source.visible && !spring)) return;
+    // GLB is editable world geometry, not runtime screen/lighting helpers.
+    if (forGLB && (source instanceof THREE.Sprite || source instanceof THREE.Camera ||
+      source.name === 'Awan pekarangan' || source instanceof THREE.HemisphereLight ||
+      source instanceof THREE.AmbientLight)) return;
+    if (forGLB && source instanceof THREE.Mesh &&
+      (Array.isArray(source.material) ? source.material : [source.material]).some(m =>
+        m instanceof THREE.ShadowMaterial || m instanceof THREE.ShaderMaterial)) return;
     const copy = source.clone(false);
+    if (spring && copy instanceof THREE.InstancedMesh) {
+      copy.visible = true;
+      copy.count = Math.min(source.userData.capacity, copy.instanceMatrix.count);
+    }
     // Shader injection callbacks are deliberately not transferred to editor JSON.
     if (copy instanceof THREE.Mesh) {
       const original = copy.geometry;
@@ -117,6 +131,12 @@ export function serializeWorldScene(
     exportFormat: 'lembah-asri-world-v1',
     notes: 'Visual scene snapshot; runtime physics, gameplay and onBeforeCompile shaders are not included.'
   };
+  return { snapshot, textures };
+}
+
+export function serializeWorldScene(scene: THREE.Scene,
+  excluded: ReadonlySet<THREE.Object3D> = new Set()): string {
+  const { snapshot, textures } = createWorldExportSnapshot(scene, excluded);
   const json = snapshot.toJSON() as ReturnType<THREE.Scene['toJSON']> & {
     images?: Array<{ uuid: string; url: unknown }>;
   };
