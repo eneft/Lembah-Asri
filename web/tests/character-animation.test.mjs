@@ -242,3 +242,31 @@ test('hoe body transfers weight before strike and overlaps shoulder and neck fol
   assert.ok(hit.heel>.2&&end.heel===0,'rear heel returns to floor');
   assert.ok(Object.values(end).every(n=>n===0),'all secondary channels recover');
 });
+
+
+test('arm IK shares a hinge plane, preserves authored segment lengths and avoids elbow lock',async()=>{
+  const {solveAnatomicalArm}=await import('../src/world/hoeSwing.ts');
+  const THREE=await import('three');
+  const root=new THREE.Group(), upper=new THREE.Bone(), fore=new THREE.Bone(), hand=new THREE.Bone();
+  root.add(upper);upper.add(fore);fore.add(hand);
+  fore.position.set(.31,0,0);hand.position.set(.27,0,0);
+  fore.rotation.z=.48;
+  const initialUpper=upper.quaternion.clone(),initialFore=fore.quaternion.clone(),initialHand=hand.quaternion.clone();
+  const normal=new THREE.Vector3(0,0,1);
+  for(let i=0;i<=40;i++){
+    upper.quaternion.copy(initialUpper);fore.quaternion.copy(initialFore);hand.quaternion.copy(initialHand);
+    const angle=-.8+i*.04;
+    const target=new THREE.Vector3(.44*Math.cos(angle),.44*Math.sin(angle),.08);
+    solveAnatomicalArm(upper,fore,hand,target,new THREE.Vector3(.08,.3,-.1),1,normal);
+    const a=fore.getWorldPosition(new THREE.Vector3()).sub(upper.getWorldPosition(new THREE.Vector3()));
+    const b=hand.getWorldPosition(new THREE.Vector3()).sub(fore.getWorldPosition(new THREE.Vector3()));
+    assert.ok(Math.abs(a.length()-.31)<1e-6&&Math.abs(b.length()-.27)<1e-6);
+    assert.ok(a.angleTo(b)>=.159&&a.angleTo(b)<=2.621);
+    assert.ok(hand.getWorldPosition(new THREE.Vector3()).distanceTo(target)<1e-5);
+    assert.ok(hand.quaternion.angleTo(initialHand)<1e-6,'solver does not twist wrist or fingers');
+    const delta=initialFore.clone().invert().multiply(fore.quaternion);
+    assert.ok(Math.abs(delta.x)<1e-5&&Math.abs(delta.y)<1e-5,'forearm changes only about authored hinge');
+    assert.deepEqual(fore.position.toArray(),[.31,0,0]);
+    assert.deepEqual(hand.position.toArray(),[.27,0,0]);
+  }
+});

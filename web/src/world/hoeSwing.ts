@@ -107,6 +107,67 @@ function grip(limb: Limb, target: THREE.Vector3, pole: THREE.Vector3, weight: nu
   aim(limb.fore, limb.hand, target, weight);
 }
 
+/** Build a proper right-handed joint frame: x along the segment, z along
+ * the elbow hinge normal. Map the complete frame, not merely its direction.
+ * This preserves the authored axial roll and makes elbow motion a hinge. */
+function segmentFrame(direction:THREE.Vector3,normal:THREE.Vector3) {
+  const x=direction.clone().normalize();
+  const z=normal.clone().addScaledVector(x,-normal.dot(x)).normalize();
+  const y=z.clone().cross(x).normalize();
+  return quat().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z));
+}
+
+/** Analytic two-bone arm IK with a shared anatomical plane. Bone translations,
+ * scales, inverse bind matrices, skin weights and finger joints are untouched. */
+export function solveAnatomicalArm(upper:THREE.Bone,fore:THREE.Bone,hand:THREE.Bone,
+  target:THREE.Vector3,pole:THREE.Vector3,weight:number,referenceNormal?:THREE.Vector3) {
+  if(!upper.parent||!fore.parent||weight<=0)return;
+  const origin=upper.getWorldPosition(vec());
+  const e=fore.getWorldPosition(vec()),h=hand.getWorldPosition(vec());
+  const u=e.clone().sub(origin),l=h.clone().sub(e);
+  const a=u.length(),b=l.length();
+  if(a<.002||b<.002)return;
+  u.divideScalar(a);l.divideScalar(b);
+  const axis=target.clone().sub(origin);
+  if(axis.lengthSq()<1e-10)return;
+  const distance=axis.length();axis.divideScalar(distance);
+  const reference=u.clone().cross(l);
+  // Straight arms do not define a numerically stable elbow plane. Reuse a
+  // rig-calibrated local normal in that case instead of inventing axial roll.
+  if(reference.lengthSq()<.0025&&referenceNormal){
+    reference.copy(referenceNormal).applyQuaternion(upper.getWorldQuaternion(quat()));
+  }
+  if(reference.lengthSq()<1e-8)reference.copy(u).cross(vec().set(0,0,1));
+  if(reference.lengthSq()<1e-8)reference.copy(u).cross(vec().set(1,0,0));
+  reference.normalize();
+  const bend=pole.clone().sub(origin);
+  bend.addScaledVector(axis,-bend.dot(axis));
+  if(bend.lengthSq()<1e-6)bend.copy(axis).cross(reference);
+  if(bend.lengthSq()<1e-8)bend.copy(axis).cross(vec().set(0,1,0));
+  if(bend.lengthSq()<1e-8)bend.copy(axis).cross(vec().set(1,0,0));
+  bend.normalize();
+  // Do not lock straight or fold the elbow backwards. Reach is constrained
+  // by the actual segment lengths and a 9–150 degree flexion envelope.
+  const reachFor=(flex:number)=>Math.sqrt(a*a+b*b+2*a*b*Math.cos(flex));
+  const reach=THREE.MathUtils.clamp(distance,reachFor(2.62),reachFor(.16));
+  const along=(reach*reach+a*a-b*b)/(2*reach);
+  const elbow=origin.clone().addScaledVector(axis,along)
+    .addScaledVector(bend,Math.sqrt(Math.max(0,a*a-along*along)));
+  const wrist=origin.clone().addScaledVector(axis,reach);
+  const newU=elbow.clone().sub(origin).normalize(),newL=wrist.clone().sub(elbow).normalize();
+  const normal=newU.clone().cross(newL).normalize();
+  const upperWorld=segmentFrame(newU,normal).multiply(segmentFrame(u,reference).invert())
+    .multiply(upper.getWorldQuaternion(quat()));
+  const foreWorld=segmentFrame(newL,normal).multiply(segmentFrame(l,reference).invert())
+    .multiply(fore.getWorldQuaternion(quat()));
+  // Both desired transforms are computed from the SAME unmodified reference
+  // pose. The forearm local delta therefore cannot gain independent twist.
+  const upperLocal=upper.parent.getWorldQuaternion(quat()).invert().multiply(upperWorld);
+  const foreLocal=upperWorld.clone().invert().multiply(foreWorld);
+  upper.quaternion.slerp(upperLocal,weight).normalize();
+  fore.quaternion.slerp(foreLocal,weight).normalize();
+}
+
 export class HoeSwing {
   private readonly tool = new THREE.Group();
   private readonly carry: THREE.Group;
@@ -123,6 +184,7 @@ export class HoeSwing {
   private readonly neck?: THREE.Bone;
   private readonly upperChest?: THREE.Bone;
   private readonly shoulders: Array<{bone:THREE.Bone;side:number}>=[];
+  private readonly armNormals = new Map<THREE.Bone,THREE.Vector3>();
   private readonly fingers = new Map<THREE.Bone,THREE.Bone>();
   private readonly toes = new Map<THREE.Bone,THREE.Bone>();
   private plantedFeet: Array<{leg:Limb;target:THREE.Vector3;rotation:THREE.Quaternion;toe?:THREE.Vector3}>=[];
@@ -150,6 +212,12 @@ export class HoeSwing {
       const upper = bone(name+'Arm'), fore = bone(name+'ForeArm'), hand = bone(name+'Hand');
       if (upper && fore && hand) {
         this.arms.push({upper,fore,hand,side});
+        const u=fore.getWorldPosition(vec()).sub(upper.getWorldPosition(vec())).normalize();
+        const l=hand.getWorldPosition(vec()).sub(fore.getWorldPosition(vec())).normalize();
+        const normal=u.clone().cross(l);
+        if(normal.lengthSq()<.0025)normal.copy(u).cross(vec().set(0,0,1).applyQuaternion(root.getWorldQuaternion(quat())));
+        if(normal.lengthSq()<1e-8)normal.copy(u).cross(vec().set(0,1,0));
+        this.armNormals.set(upper,normal.normalize().applyQuaternion(upper.getWorldQuaternion(quat()).invert()));
         const finger=bone(name+'HandMiddle1')??bone(name+'HandIndex1');
         if(finger)this.fingers.set(hand,finger);
       }
@@ -338,7 +406,7 @@ export class HoeSwing {
       this.remember(arm.upper);this.remember(arm.fore);
       const target = this.tool.localToWorld(vec().set(0,arm.side===1?offsets.upper:offsets.lower,0));
       const pole=root.localToWorld(vec().set(arm.side*(.48+.06*Math.abs(beat.shoulder)),.84-beat.shoulder*.30,.17+beat.shift));
-      grip(arm,target,pole,pose.grip);
+      solveAnatomicalArm(arm.upper,arm.fore,arm.hand,target,pole,pose.grip,this.armNormals.get(arm.upper));
       // Turn the wrist so the palm follows the shaft. The finger axis is
       // derived from the rig rather than assuming a Mixamo local-axis convention.
       this.remember(arm.hand);
@@ -352,14 +420,21 @@ export class HoeSwing {
         if(across.lengthSq()>.01){
           across.normalize();
           const turn=quat().setFromUnitVectors(direction,across);
-          const limited=quat().slerp(turn,Math.min(1,.55/Math.max(.001,turn.angleTo(quat())))*pose.grip);
+          const limited=quat().slerp(turn,Math.min(1,.24/Math.max(.001,turn.angleTo(quat())))*pose.grip);
           const world=limited.multiply(arm.hand.getWorldQuaternion(quat()));
           if(arm.hand.parent)arm.hand.quaternion.copy(arm.hand.parent.getWorldQuaternion(quat()).invert().multiply(world));
         }
       }else{
-        this.turn(arm.hand,beat.shoulder*.30,arm.side*beat.shoulder*.20);
+        this.turn(arm.hand,beat.shoulder*.20,arm.side*beat.shoulder*.12);
       }
     }
+    this.tool.userData.hoeArmAudit=this.arms.map(arm=>{
+      const a=arm.fore.getWorldPosition(vec()).sub(arm.upper.getWorldPosition(vec()));
+      const b=arm.hand.getWorldPosition(vec()).sub(arm.fore.getWorldPosition(vec()));
+      return {side:arm.side,upperLength:a.length(),foreLength:b.length(),flex:a.angleTo(b),
+        wristDelta:arm.hand.quaternion.angleTo(this.joints.get(arm.hand)!),
+        finite:[arm.upper,arm.fore,arm.hand].every(bone=>bone.quaternion.toArray().every(Number.isFinite))};
+    });
     this.tool.userData.hoeBody=beat;
     this.tool.userData.hoeRigDeltas=Object.fromEntries([...this.joints].map(([bone,base])=>[bone.name,bone.quaternion.angleTo(base)]));
     this.soilCrumbs();
