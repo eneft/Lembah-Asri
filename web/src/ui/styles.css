@@ -194,24 +194,43 @@
 }
 
 
-/* Equipped tool bar: selection never executes an action. One shared Action
-   button is always reachable even when the contextual garden HUD is absent. */
-.tool-strip{position:absolute;z-index:7;left:50%;bottom:42px;transform:translateX(-50%);display:flex;align-items:stretch;gap:6px;max-width:calc(100% - 16px);padding:5px 6px;color:var(--hud-ink);background:#f5e7c6;border:1px solid #b69a65;border-radius:13px;box-shadow:0 3px 8px #29351c44;touch-action:manipulation}
-.tool-slots{display:flex;gap:4px}
-.tool-slot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:56px;min-height:60px;padding:3px 2px;border:1px solid #c0a675;border-radius:8px;background:#e9d5aa;color:#54462d;font:800 10px Nunito,system-ui,sans-serif;cursor:pointer}
-.tool-slot img{width:31px;height:32px;object-fit:contain;pointer-events:none}
-.tool-slot small{font-size:10px;line-height:1.15}
-.tool-slot kbd{position:absolute;top:2px;left:4px;font-size:9px;color:#73613d}
+/* Persistent, low-profile tool belt. Keep the center of the gameplay
+   camera clear: Action is an independent control next to RUN and JUMP. */
+.tool-strip{position:absolute;z-index:7;left:50%;bottom:38px;transform:translateX(-50%);display:flex;align-items:center;padding:4px;color:var(--hud-ink);background:#f5e7c6e8;border:1px solid #b69a65;border-radius:10px;box-shadow:0 2px 6px #29351c33;touch-action:manipulation}
+.tool-slots{display:flex;gap:3px}
+.tool-slot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:48px;height:49px;padding:2px;border:1px solid #c0a675;border-radius:7px;background:#e9d5aa;color:#54462d;font:800 9px Nunito,system-ui,sans-serif;cursor:pointer}
+.tool-slot img{width:27px;height:27px;object-fit:contain;pointer-events:none}
+.tool-slot small{font-size:9px;line-height:1.15}
+.tool-slot kbd{position:absolute;top:2px;left:3px;font-size:9px;color:#73613d}
 .tool-slot[aria-pressed=true]{background:#fff0ce;border:2px solid #758c49;box-shadow:inset 0 0 0 1px #b7c27d}
-.tool-action{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:90px;padding:3px 9px;border:7px solid transparent;border-image:url('./assets/button-green.webp') 7 fill / 7px stretch;color:#fff9e4;background:transparent;text-shadow:0 1px 2px #304514;cursor:pointer;font:800 12px Nunito,system-ui,sans-serif}
-.tool-action strong{font-size:16px;line-height:1.15}.tool-action span{font-size:11px}.tool-action kbd{font-size:10px;line-height:1.1}
-.tool-action:active{border-image-source:url('./assets/button-pressed.webp')}.tool-action:disabled,.tool-slot:disabled{opacity:.6;cursor:not-allowed}
-.game-shell .farm-panel{bottom:128px}
-.game-shell[data-control-mode="tablet"] .tool-strip{bottom:max(184px,calc(env(safe-area-inset-bottom) + 164px))}
-.game-shell[data-control-mode="tablet"] .tool-strip kbd{display:none}
-.game-shell[data-control-mode="tablet"] .farm-panel{bottom:max(270px,calc(env(safe-area-inset-bottom) + 248px));max-width:calc(100% - 28px)}
-@media(max-width:700px){.tool-slot{width:47px;min-height:53px}.tool-slot img{width:27px;height:28px}.tool-action{min-width:78px;padding:2px 5px}.tool-strip{gap:4px;padding:4px}.tool-slots{gap:3px}.tool-action strong{font-size:14px}.tool-slot small{font-size:9px}.game-shell .controls{white-space:normal;width:max-content;max-width:calc(100% - 12px);text-align:center}.game-shell:not([data-control-mode="tablet"]) .tool-strip{bottom:52px}}
-@media(max-height:500px) and (orientation:landscape){
-  .game-shell[data-control-mode="tablet"] .tool-strip{bottom:8px;max-width:calc(100% - 260px)}
-  .game-shell[data-control-mode="tablet"] .farm-panel{bottom:88px;max-width:calc(100% - 290px)}
+.tool-action{position:absolute;z-index:6;right:max(24px,env(safe-area-inset-right));bottom:24px;width:76px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;border:2px solid #f4e7bf;border-radius:50%;background:linear-gradient(145deg,#829b54,#4c6738);color:#fff8e7;box-shadow:0 5px 15px #18271988;text-shadow:0 1px 2px #304514;cursor:pointer;font:800 12px Nunito,system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.tool-action strong{font-size:11px;line-height:1.15;letter-spacing:.4px}.tool-action span{font-size:10px;line-height:1.15}.tool-action kbd{font-size:10px;line-height:1.1}
+.tool-action:active{background:#4c6738;box-shadow:inset 0 2px 5px #29351c88}.tool-action:disabled,.tool-slot:disabled{opacity:.6;cursor:not-allowed}
+.game-shell .farm-panel{bottom:104px}
+.game-shell[data-control-mode="tablet"] .tool-strip{bottom:max(8px,calc(env(safe-area-inset-bottom) + 5px))}
+.game-shell[data-control-mode="tablet"] .tool-strip kbd,.game-shell[data-control-mode="tablet"] .tool-action kbd{display:none}
+.game-shell[data-control-mode="tablet"] .tool-action{right:max(114px,calc(env(safe-area-inset-right) + 88px));bottom:max(52px,env(safe-area-inset-bottom));width:76px;height:76px}
+.game-shell[data-control-mode="tablet"] .farm-panel{left:max(14px,env(safe-area-inset-left));bottom:max(184px,calc(env(safe-area-inset-bottom) + 160px));transform:none;max-width:min(360px,calc(100% - 225px))}
+@media(max-width:700px){
+  .game-shell .controls{white-space:normal;width:max-content;max-width:calc(100% - 12px);text-align:center}
+  .game-shell:not([data-control-mode="tablet"]) .tool-strip{bottom:52px}
+  .game-shell:not([data-control-mode="tablet"]) .tool-action{right:8px;bottom:54px;width:64px;height:64px}
+  .tool-slot{width:43px;height:45px}.tool-slot img{width:24px;height:24px}
+  .game-shell:not([data-control-mode="tablet"]) .farm-panel{bottom:112px}
+}
+/* Narrow/portrait displays: reserve a dedicated bottom row, move the
+   thumb controls up just enough to prevent physical overlap with the belt. */
+@media(max-width:680px){
+  .game-shell[data-control-mode="tablet"] .mobile-joystick{bottom:max(66px,calc(env(safe-area-inset-bottom) + 62px));width:124px;height:124px;left:max(10px,env(safe-area-inset-left))}
+  .game-shell[data-control-mode="tablet"] .mobile-jump{right:max(12px,env(safe-area-inset-right));bottom:max(66px,calc(env(safe-area-inset-bottom) + 62px));width:62px;height:62px}
+  .game-shell[data-control-mode="tablet"] .mobile-run{right:max(16px,calc(env(safe-area-inset-right) + 4px));bottom:max(137px,calc(env(safe-area-inset-bottom) + 133px));width:54px;height:54px}
+  .game-shell[data-control-mode="tablet"] .tool-action{right:max(82px,calc(env(safe-area-inset-right) + 70px));bottom:max(66px,calc(env(safe-area-inset-bottom) + 62px));width:62px;height:62px}
+  .game-shell[data-control-mode="tablet"] .farm-panel{bottom:max(202px,calc(env(safe-area-inset-bottom) + 198px));max-width:min(300px,calc(100% - 28px))}
+}
+@media(max-height:500px) and (orientation:landscape) and (min-width:681px){
+  .game-shell[data-control-mode="tablet"] .mobile-joystick{width:124px;height:124px;bottom:max(12px,env(safe-area-inset-bottom))}
+  .game-shell[data-control-mode="tablet"] .mobile-jump{bottom:max(14px,env(safe-area-inset-bottom));width:64px;height:64px;right:max(15px,env(safe-area-inset-right))}
+  .game-shell[data-control-mode="tablet"] .mobile-run{bottom:max(86px,calc(env(safe-area-inset-bottom) + 72px));width:56px;height:56px;right:max(19px,calc(env(safe-area-inset-right) + 4px))}
+  .game-shell[data-control-mode="tablet"] .tool-action{right:max(89px,calc(env(safe-area-inset-right) + 74px));bottom:max(14px,env(safe-area-inset-bottom));width:64px;height:64px}
+  .game-shell[data-control-mode="tablet"] .farm-panel{bottom:max(146px,calc(env(safe-area-inset-bottom) + 134px));max-width:min(290px,calc(100% - 225px))}
 }
