@@ -8,6 +8,33 @@ export const HOE_TIMING = Object.freeze({ windup: .68, impact: .98, hold: 1.22, 
 // Lower cutting edge of the existing angled hoe blade, in tool space.
 export const HOE_EDGE = new THREE.Vector3(0,1.14,.21);
 type Pose = { angle:number; y:number; z:number; bend:number; crouch:number; twist:number; grip:number };
+type BodyBeat = { shift:number; lateral:number; pelvisYaw:number; pelvisRoll:number; shoulder:number; neck:number; heel:number };
+/** Force originates in the stance and pelvis before the tool accelerates.
+ * Separate channels give clavicles, neck and rear heel overlapping timing. */
+export function sampleHoeBody(time:number):BodyBeat {
+  const frames: Array<[number,BodyBeat]> = [
+    [0,{shift:0,lateral:0,pelvisYaw:0,pelvisRoll:0,shoulder:0,neck:0,heel:0}],
+    [.32,{shift:-.045,lateral:-.026,pelvisYaw:-.10,pelvisRoll:-.055,shoulder:-.09,neck:-.045,heel:0}],
+    [.61,{shift:-.070,lateral:-.040,pelvisYaw:-.18,pelvisRoll:-.075,shoulder:-.16,neck:-.085,heel:0}],
+    [.79,{shift:.035,lateral:.018,pelvisYaw:.07,pelvisRoll:.025,shoulder:-.04,neck:.02,heel:.12}],
+    [HOE_TIMING.impact,{shift:.085,lateral:.032,pelvisYaw:.16,pelvisRoll:.065,shoulder:.17,neck:.16,heel:.25}],
+    [1.10,{shift:.095,lateral:.035,pelvisYaw:.18,pelvisRoll:.075,shoulder:.23,neck:.24,heel:.19}],
+    [HOE_TIMING.hold,{shift:.075,lateral:.025,pelvisYaw:.12,pelvisRoll:.04,shoulder:.16,neck:.19,heel:.13}],
+    [HOE_TIMING.pull,{shift:.015,lateral:.012,pelvisYaw:.06,pelvisRoll:.015,shoulder:.08,neck:.11,heel:.035}],
+    [1.85,{shift:0,lateral:0,pelvisYaw:0,pelvisRoll:0,shoulder:.015,neck:.025,heel:0}],
+    [HOE_TIMING.end,{shift:0,lateral:0,pelvisYaw:0,pelvisRoll:0,shoulder:0,neck:0,heel:0}]
+  ];
+  for(let i=1;i<frames.length;i++){
+    const [end,b]=frames[i],[start,a]=frames[i-1];
+    if(time<=end){
+      const u=smooth(THREE.MathUtils.clamp((time-start)/(end-start),0,1),0,1);
+      return {shift:THREE.MathUtils.lerp(a.shift,b.shift,u),lateral:THREE.MathUtils.lerp(a.lateral,b.lateral,u),
+        pelvisYaw:THREE.MathUtils.lerp(a.pelvisYaw,b.pelvisYaw,u),pelvisRoll:THREE.MathUtils.lerp(a.pelvisRoll,b.pelvisRoll,u),
+        shoulder:THREE.MathUtils.lerp(a.shoulder,b.shoulder,u),neck:THREE.MathUtils.lerp(a.neck,b.neck,u),heel:THREE.MathUtils.lerp(a.heel,b.heel,u)};
+    }
+  }
+  return frames[frames.length-1][1];
+}
 
 function blend(a:Pose,b:Pose,u:number):Pose {
   return {angle:THREE.MathUtils.lerp(a.angle,b.angle,u),y:THREE.MathUtils.lerp(a.y,b.y,u),
@@ -90,6 +117,12 @@ export class HoeSwing {
   private readonly chest?: THREE.Bone;
   private readonly hips?: THREE.Bone;
   private readonly head?: THREE.Bone;
+  private readonly neck?: THREE.Bone;
+  private readonly upperChest?: THREE.Bone;
+  private readonly shoulders: Array<{bone:THREE.Bone;side:number}>=[];
+  private readonly fingers = new Map<THREE.Bone,THREE.Bone>();
+  private readonly toes = new Map<THREE.Bone,THREE.Bone>();
+  private plantedFeet: Array<{leg:Limb;target:THREE.Vector3;rotation:THREE.Quaternion;toe?:THREE.Vector3}>=[];
   private readonly root: THREE.Group;
   private elapsed = 0;
   private ground = 0;
@@ -108,11 +141,22 @@ export class HoeSwing {
     this.chest = bone('Spine1');
     this.hips = bone('Hips');
     this.head = bone('Head');
+    this.neck = bone('Neck');
+    this.upperChest = bone('Spine2');
     for (const [name, side] of [['Left',1], ['Right',-1]] as const) {
       const upper = bone(name+'Arm'), fore = bone(name+'ForeArm'), hand = bone(name+'Hand');
-      if (upper && fore && hand) this.arms.push({upper,fore,hand,side});
+      if (upper && fore && hand) {
+        this.arms.push({upper,fore,hand,side});
+        const finger=bone(name+'HandMiddle1')??bone(name+'HandIndex1');
+        if(finger)this.fingers.set(hand,finger);
+      }
+      const shoulder=bone(name+'Shoulder');
+      if(shoulder)this.shoulders.push({bone:shoulder,side});
       const thigh=bone(name+'UpLeg'), shin=bone(name+'Leg'), foot=bone(name+'Foot');
-      if(thigh&&shin&&foot)this.legs.push({upper:thigh,fore:shin,hand:foot,side});
+      if(thigh&&shin&&foot){
+        this.legs.push({upper:thigh,fore:shin,hand:foot,side});
+        const toe=bone(name+'ToeBase');if(toe)this.toes.set(foot,toe);
+      }
     }
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(.019,.025,1.15,10),
       new THREE.MeshBasicMaterial({color:0x976737}));
@@ -135,7 +179,11 @@ export class HoeSwing {
   }
 
   start(groundOffset: number,distance=.82) {
+    this.restore();
     this.elapsed = 0;
+    this.plantedFeet=this.legs.map(leg=>({leg,target:this.root.worldToLocal(leg.hand.getWorldPosition(vec())),
+      rotation:this.root.getWorldQuaternion(quat()).invert().multiply(leg.hand.getWorldQuaternion(quat())),
+      toe:this.toes.has(leg.hand)?this.root.worldToLocal(this.toes.get(leg.hand)!.getWorldPosition(vec())):undefined}));
     this.ground = groundOffset;
     this.distance = THREE.MathUtils.clamp(distance,.62,.95);
     this.tool.visible = true;
@@ -155,14 +203,16 @@ export class HoeSwing {
     if(!this.joints.has(joint))this.joints.set(joint,joint.quaternion.clone());
   }
 
-  private turn(joint:THREE.Bone|undefined,x:number,y=0) {
+  private turn(joint:THREE.Bone|undefined,x:number,y=0,z=0) {
     if(!joint?.parent)return;
     this.remember(joint);
     const inverse=joint.parent.getWorldQuaternion(quat()).invert();
     const rootRotation=this.root.getWorldQuaternion(quat());
     const axisX=vec().set(1,0,0).applyQuaternion(rootRotation).applyQuaternion(inverse);
     const axisY=vec().set(0,1,0).applyQuaternion(rootRotation).applyQuaternion(inverse);
+    const axisZ=vec().set(0,0,1).applyQuaternion(rootRotation).applyQuaternion(inverse);
     joint.quaternion.premultiply(quat().setFromAxisAngle(axisY,y))
+      .premultiply(quat().setFromAxisAngle(axisZ,z))
       .premultiply(quat().setFromAxisAngle(axisX,x));
   }
 
@@ -219,26 +269,39 @@ export class HoeSwing {
     if (this.elapsed >= HOE_TIMING.end) { this.tool.visible = false; this.dust.visible=false; return; }
     const pose=sampleHoePose(this.elapsed,this.ground,this.distance);
     const root=this.root;
-    const feet=this.legs.map(leg=>({leg,target:leg.hand.getWorldPosition(vec()),
-      rotation:leg.hand.getWorldQuaternion(quat())}));
+    const beat=sampleHoeBody(this.elapsed);
+    const feet=this.plantedFeet;
+    const rootQ=root.getWorldQuaternion(quat());
     // Lower the center of mass, then solve the legs to the original planted
     // foot targets. This keeps the visible feet from sinking with the hips.
     if(this.hips?.parent && feet.length===2){
       this.positions.set(this.hips,this.hips.position.clone());
       const p=root.worldToLocal(this.hips.getWorldPosition(vec()));
-      p.y-=pose.crouch;p.z-=pose.crouch*.32;
+      p.y-=pose.crouch;p.z+=beat.shift;p.x+=beat.lateral;
       this.hips.position.copy(this.hips.parent.worldToLocal(root.localToWorld(p)));
-      for(const {leg,target,rotation} of feet){
+      this.turn(this.hips,pose.bend*.12,beat.pelvisYaw,beat.pelvisRoll);
+      // Front foot stays planted; rear heel rolls around its toe, not the ankle.
+      // Both targets are cached at action start rather than following idle drift.
+      for(const {leg,target,rotation,toe} of feet){
         this.remember(leg.upper);this.remember(leg.fore);this.remember(leg.hand);
-        const pole=root.worldToLocal(target.clone());
+        const roll=leg.side===-1&&toe?beat.heel:0;
+        const heelQ=quat().setFromAxisAngle(vec().set(1,0,0),roll);
+        const localTarget=toe&&roll?target.clone().sub(toe).applyQuaternion(heelQ).add(toe):target.clone();
+        const pole=localTarget.clone();
         pole.y+=.40;pole.z+=.65;pole.x+=leg.side*.07;
-        grip(leg,target,root.localToWorld(pole),1);
-        if(leg.hand.parent)leg.hand.quaternion.copy(leg.hand.parent.getWorldQuaternion(quat()).invert().multiply(rotation));
+        grip(leg,root.localToWorld(localTarget),root.localToWorld(pole),1);
+        const desired=rootQ.clone().multiply(heelQ).multiply(rotation);
+        if(leg.hand.parent)leg.hand.quaternion.copy(leg.hand.parent.getWorldQuaternion(quat()).invert().multiply(desired));
       }
     }
-    this.turn(this.spine,pose.bend*.72,pose.twist*.65);
-    this.turn(this.chest,pose.bend*.28,pose.twist*.35);
-    this.turn(this.head,-pose.bend*.23);
+    this.turn(this.spine,pose.bend*.52,pose.twist*.45,-beat.pelvisRoll*.5);
+    this.turn(this.chest,pose.bend*.24,pose.twist*.35);
+    this.turn(this.upperChest,pose.bend*.12,pose.twist*.20);
+    this.turn(this.neck,beat.neck*.42,-beat.pelvisYaw*.15);
+    this.turn(this.head,beat.neck*.58-pose.bend*.20,-beat.pelvisYaw*.24);
+    for(const {bone,side} of this.shoulders){
+      this.turn(bone,beat.shoulder*(side===1?1:.72),side*beat.shoulder*.42,side*beat.shoulder*.31);
+    }
     this.tool.rotation.set(pose.angle,0,0);
     this.tool.position.set(-.035,pose.y,pose.z);
     this.tool.userData.hoePhase=this.elapsed<HOE_TIMING.windup?'windup':
@@ -252,8 +315,31 @@ export class HoeSwing {
     for (const arm of this.arms) {
       this.remember(arm.upper);this.remember(arm.fore);
       const target = this.tool.localToWorld(vec().set(0,arm.side===1?offsets.upper:offsets.lower,0));
-      grip(arm,target,root.localToWorld(vec().set(arm.side*.48,.84,.17)),pose.grip);
+      const pole=root.localToWorld(vec().set(arm.side*(.48+.06*Math.abs(beat.shoulder)),.84-beat.shoulder*.30,.17+beat.shift));
+      grip(arm,target,pole,pose.grip);
+      // Turn the wrist so the palm follows the shaft. The finger axis is
+      // derived from the rig rather than assuming a Mixamo local-axis convention.
+      this.remember(arm.hand);
+      const finger=this.fingers.get(arm.hand);
+      if(finger){
+        const hand=arm.hand.getWorldPosition(vec());
+        const direction=finger.getWorldPosition(vec()).sub(hand).normalize();
+        const shaft=this.tool.getWorldQuaternion(quat());
+        const shaftAxis=vec().set(0,1,0).applyQuaternion(shaft);
+        const across=direction.clone().addScaledVector(shaftAxis,-direction.dot(shaftAxis));
+        if(across.lengthSq()>.01){
+          across.normalize();
+          const turn=quat().setFromUnitVectors(direction,across);
+          const limited=quat().slerp(turn,Math.min(1,.55/Math.max(.001,turn.angleTo(quat())))*pose.grip);
+          const world=limited.multiply(arm.hand.getWorldQuaternion(quat()));
+          if(arm.hand.parent)arm.hand.quaternion.copy(arm.hand.parent.getWorldQuaternion(quat()).invert().multiply(world));
+        }
+      }else{
+        this.turn(arm.hand,beat.shoulder*.30,arm.side*beat.shoulder*.20);
+      }
     }
+    this.tool.userData.hoeBody=beat;
+    this.tool.userData.hoeRigDeltas=Object.fromEntries([...this.joints].map(([bone,base])=>[bone.name,bone.quaternion.angleTo(base)]));
     this.soilCrumbs();
   }
 

@@ -230,3 +230,15 @@ test('hoe restores the rig and releases movement lock after a complete swing',as
   assert.ok(spine.quaternion.angleTo(initial)<1e-6);
   hoe.dispose();
 });
+
+
+test('hoe body transfers weight before strike and overlaps shoulder and neck follow-through',async()=>{
+  const {sampleHoeBody,HOE_TIMING}=await import('../src/world/hoeSwing.ts');
+  const back=sampleHoeBody(.61),drive=sampleHoeBody(.79),hit=sampleHoeBody(HOE_TIMING.impact);
+  const follow=sampleHoeBody(1.10),end=sampleHoeBody(HOE_TIMING.end);
+  assert.ok(back.shift<-.05&&drive.shift>0&&hit.shift>.07,'rear-to-front weight transfer');
+  assert.ok(back.pelvisYaw<0&&drive.pelvisYaw>0,'pelvis initiates downswing');
+  assert.ok(follow.shoulder>hit.shoulder&&follow.neck>hit.neck,'overlapping follow-through');
+  assert.ok(hit.heel>.2&&end.heel===0,'rear heel returns to floor');
+  assert.ok(Object.values(end).every(n=>n===0),'all secondary channels recover');
+});

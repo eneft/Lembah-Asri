@@ -302,7 +302,7 @@ try {
           hand.getWorldPosition(a);tool.localToWorld(b);
           return a.distanceTo(b);
         });
-        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors,weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
+        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors,weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
       }
       if((started&&!tool?.visible)||performance.now()-begin>60_000){
         window.hoeReview.finished=started&&!tool?.visible;return;
@@ -323,6 +323,12 @@ try {
   assert.ok(hoeReview.samples.some(s=>s.phase==='windup'&&s.angle<-.85),'clearly raised overhead windup');
   assert.ok(contact.length>0&&contact.every(s=>s.bend>=.8&&s.dust),'deep bend and visible soil contact');
   assert.ok(contact.every(s=>Math.max(...s.errors)<.13),'both hands remain within 13 cm of shaft at impact: '+JSON.stringify(contact));
+  // Test actual bone rotations, not just the pose-channel numbers.
+  const moved=(name)=>hoeReview.samples.some(s=>(s.rig?.['mixamorig'+name]??0)>.025);
+  for(const name of ['Hips','Spine','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftShoulder','RightShoulder','LeftArm','RightArm','LeftForeArm','RightForeArm','LeftHand','RightHand','Neck','Head']){
+    assert.ok(moved(name),'full-body hoe must animate '+name);
+  }
+  assert.ok(contact.some(s=>s.body?.shift>.07),'weight transfers forward at contact');
   await button('Siram').tap();
   await hud.getByText('Tanah gembur dan basah').waitFor();
   await button('Tanam sawi').tap();
