@@ -80,6 +80,8 @@ export class Game {
   private player!: RAPIER.RigidBody;
   private playerMesh!: THREE.Group;
   private hoe?: HoeSwing;
+  private equippedTool: FarmAction = 'hoe';
+  private toolListener?: (tool: FarmAction) => void;
   private mixer?: THREE.AnimationMixer;
   private actions: Partial<Record<Motion, THREE.AnimationAction>> = {};
   private jumpInProgress = false;
@@ -157,6 +159,39 @@ export class Game {
   }
 
   setFarmListener(fn?: (hud: FarmHUD | null) => void) { this.farm.setListener(fn); }
+
+  setToolListener(fn?: (tool: FarmAction) => void) {
+    this.toolListener=fn;
+    fn?.(this.equippedTool);
+  }
+
+  selectTool(tool: FarmAction) {
+    if(!farmKeys.includes(tool))return;
+    this.equippedTool=tool;
+    this.toolListener?.(tool);
+    this.hoe?.updateCarry(tool==='hoe' && this.hasTools());
+  }
+
+  private hasTools() {
+    return !(this.farm instanceof ChapterFarm) || this.farm.hasKit;
+  }
+
+  /** One shared action entry point for keyboard and touch. A free hoe swing
+   * has no authority to create or mutate a plot. Existing farm validators do. */
+  triggerToolAction() {
+    if(!this.playerMesh || !this.hoe || this.exportingScene || !this.hasTools() ||
+      this.jumpInProgress || this.hoe.active || !this.onWalkingGround())return false;
+    if(this.useFarmAction(this.equippedTool))return true;
+    if(this.equippedTool!=='hoe')return false;
+    // Repeat/practice swings are intentionally possible on already-worked
+    // ground or away from a bed, without advancing saves or story progress.
+    const {x,y,z}=this.playerMesh.position;
+    const facing=this.playerMesh.rotation.y,distance=.82;
+    const gx=x+distance*Math.sin(facing),gz=z+distance*Math.cos(facing);
+    const delta=gardenHeightAt(gx,gz)-y;
+    this.hoe.start(THREE.MathUtils.clamp(delta,-.18,.30),distance,false);
+    return true;
+  }
 
   useFarmAction(action: FarmAction, id?: number) {
     if (!this.playerMesh) return false;
@@ -245,7 +280,13 @@ export class Game {
       return;
     }
     if (/^[1-4]$/.test(key)) {
-      if (!e.repeat) this.useFarmAction(farmKeys[Number(key) - 1]);
+      e.preventDefault();
+      if (!e.repeat) this.selectTool(farmKeys[Number(key) - 1]);
+      return;
+    }
+    if (key==='f') {
+      e.preventDefault();
+      if(!e.repeat)this.triggerToolAction();
       return;
     }
     if (key === ' ' && e.target instanceof HTMLElement && e.target.closest('button')) return;
@@ -1064,6 +1105,7 @@ export class Game {
       this.idleSpineOffset = this.idleBlend * Math.sin(this.idleSeconds * 1.9) * 0.025;
       if (this.idleSpine) this.idleSpine.rotation.x += this.idleSpineOffset;
       this.hoe?.update(dt);
+      this.hoe?.updateCarry(this.equippedTool==='hoe' && this.hasTools());
     }
     const target=this.playerMesh?.position??new THREE.Vector3();
     if (this.playerMesh) {

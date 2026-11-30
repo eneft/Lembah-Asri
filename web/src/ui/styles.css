@@ -192,3 +192,26 @@
   .farm-item-art{width:24px;height:26px}
   .game-shell .chapter-supplies{border-width:7px;border-image-width:7px;padding:3px}
 }
+
+
+/* Equipped tool bar: selection never executes an action. One shared Action
+   button is always reachable even when the contextual garden HUD is absent. */
+.tool-strip{position:absolute;z-index:7;left:50%;bottom:42px;transform:translateX(-50%);display:flex;align-items:stretch;gap:6px;max-width:calc(100% - 16px);padding:5px 6px;color:var(--hud-ink);background:#f5e7c6;border:1px solid #b69a65;border-radius:13px;box-shadow:0 3px 8px #29351c44;touch-action:manipulation}
+.tool-slots{display:flex;gap:4px}
+.tool-slot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:56px;min-height:60px;padding:3px 2px;border:1px solid #c0a675;border-radius:8px;background:#e9d5aa;color:#54462d;font:800 10px Nunito,system-ui,sans-serif;cursor:pointer}
+.tool-slot img{width:31px;height:32px;object-fit:contain;pointer-events:none}
+.tool-slot small{font-size:10px;line-height:1.15}
+.tool-slot kbd{position:absolute;top:2px;left:4px;font-size:9px;color:#73613d}
+.tool-slot[aria-pressed=true]{background:#fff0ce;border:2px solid #758c49;box-shadow:inset 0 0 0 1px #b7c27d}
+.tool-action{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:90px;padding:3px 9px;border:7px solid transparent;border-image:url('./assets/button-green.webp') 7 fill / 7px stretch;color:#fff9e4;background:transparent;text-shadow:0 1px 2px #304514;cursor:pointer;font:800 12px Nunito,system-ui,sans-serif}
+.tool-action strong{font-size:16px;line-height:1.15}.tool-action span{font-size:11px}.tool-action kbd{font-size:10px;line-height:1.1}
+.tool-action:active{border-image-source:url('./assets/button-pressed.webp')}.tool-action:disabled,.tool-slot:disabled{opacity:.6;cursor:not-allowed}
+.game-shell .farm-panel{bottom:128px}
+.game-shell[data-control-mode="tablet"] .tool-strip{bottom:max(184px,calc(env(safe-area-inset-bottom) + 164px))}
+.game-shell[data-control-mode="tablet"] .tool-strip kbd{display:none}
+.game-shell[data-control-mode="tablet"] .farm-panel{bottom:max(270px,calc(env(safe-area-inset-bottom) + 248px));max-width:calc(100% - 28px)}
+@media(max-width:700px){.tool-slot{width:47px;min-height:53px}.tool-slot img{width:27px;height:28px}.tool-action{min-width:78px;padding:2px 5px}.tool-strip{gap:4px;padding:4px}.tool-slots{gap:3px}.tool-action strong{font-size:14px}.tool-slot small{font-size:9px}.game-shell .controls{white-space:normal;width:max-content;max-width:calc(100% - 12px);text-align:center}.game-shell:not([data-control-mode="tablet"]) .tool-strip{bottom:52px}}
+@media(max-height:500px) and (orientation:landscape){
+  .game-shell[data-control-mode="tablet"] .tool-strip{bottom:8px;max-width:calc(100% - 260px)}
+  .game-shell[data-control-mode="tablet"] .farm-panel{bottom:88px;max-width:calc(100% - 290px)}
+}
