@@ -11,7 +11,11 @@ test('all 24 relocated plots retain IDs, UV, terrain and reachability',()=>{
   assert.ok(Math.abs(q.x-old.x)<1e-8&&Math.abs(q.z-old.z)<1e-8);
   assert.ok(Math.abs(q.y-old.height)<1e-8);
   assert.ok(Math.abs(uv.u-p.u)<1e-8&&Math.abs(1-uv.t-p.v)<1e-8);
-  assert.equal(reachablePlot(q.x,q.z,0),p.id);
+  // Existing reach scores favor a point ahead of the actor, not the nearest centre.
+  for(const facing of [0,Math.PI/2,Math.PI, -Math.PI/2]){
+   assert.equal(reachablePlot(q.x,q.z,facing),reachablePlot(old.x,old.z,facing));
+   assert.equal(reachablePlot(q.x-.58*Math.sin(facing),q.z-.58*Math.cos(facing),facing),p.id);
+  }
   assert.ok(Math.abs(masterplanFarmHeight(p.x,p.z)-p.height)<1e-8);
   assert.ok(!futureFarm(p.x,p.z));assert.ok(Math.abs(planHeight(p.x,p.z))<1e-8);
  }

@@ -119,7 +119,7 @@ export class GardenSurface {
             '}'
           ].join('\n'));
     };
-    material.customProgramCacheKey = () => previousKey + '|home-garden-field-v1-'+groundNormal;
+    material.customProgramCacheKey = () => previousKey + '|home-garden-field-v1'+(groundNormal==='y'?'-y':'');
     material.needsUpdate = true;
   }
 

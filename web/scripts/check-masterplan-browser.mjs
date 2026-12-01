@@ -8,7 +8,7 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json
 const server=createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');const file=path.resolve(root,url.pathname.slice(prefix.length)||'index.html');
  if(!url.pathname.startsWith(prefix)||!file.startsWith(root+path.sep)){res.writeHead(404).end();return}
- try{res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(await readFile(file))}catch{res.end()}
+ try{const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(data)}catch{res.writeHead(404).end()}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
@@ -34,6 +34,22 @@ try{
  await page.waitForFunction(()=>document.querySelector('[data-swinging="true"]'),null,{timeout:20000});
  assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('lembah-asri:home-garden:v1:')).length),0,'free swing never modifies farm');
  await page.screenshot({path:'artifacts/masterplan/character.jpg'});
+ await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:30000});
+ // Navigate across the actual yard with keyboard; no teleport or save injection.
+ async function hold(keys,axis,target){for(const k of keys)await page.keyboard.down(k);try{await page.waitForFunction(({axis,target})=>Number(document.querySelector('[data-walk-position]').dataset.walkPosition.split(',')[axis])*(axis===0?1:-1)>target*(axis===0?1:-1),{axis,target},{timeout:120000})}finally{for(const k of keys)await page.keyboard.up(k)}}
+ await hold(['d','s'],0,-20.8);await hold(['w','d'],2,5.1);
+ await page.waitForFunction(()=>document.querySelector('[data-farm-plot]')?.dataset.farmPlot!=='',null,{timeout:20000});
+ const id=await host.getAttribute('data-farm-plot');assert.ok(id!==null&&id!=='');
+ await page.getByRole('button',{name:'Action',exact:true}).click();
+ await page.waitForFunction(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)||'null')?.tilled,id,{timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:30000});
+ await page.getByRole('button',{name:'Siram',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
+ await page.getByRole('button',{name:'Tanam sawi',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
+ const saved=await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id);
+ assert.ok(saved.tilled&&saved.wateredAt>0&&saved.plantedAt>0,'actual relocated farm plot worked, watered and planted');
+ await page.screenshot({path:'artifacts/masterplan/farm.jpg'});
+ await page.reload({waitUntil:'domcontentloaded'});await page.locator('[data-masterplan="ready"]').waitFor({timeout:150000});
+ assert.deepEqual(await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id),saved);
  assert.deepEqual(failures,[]);
  console.log('Masterplan real GLB loading, WebGL compilation, keyboard movement and safe free hoe action verified');
 }finally{await browser?.close();server.close()}
