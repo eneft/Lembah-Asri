@@ -7,6 +7,7 @@ import { gardenProfile } from './gardenLayout.ts';
 import { makeSpringGrassGeometry } from './springMeadow.ts';
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
 import { createHousePainterlyMaterial } from './housePainterlyMaterial.ts';
+import {createMasterplanWalk,masterplanRampGeometry} from './masterplanWalk.ts';
 
 const MODELS='./models/environment/';
 const TEX='./textures/terrain/';
@@ -85,7 +86,7 @@ export async function mountMasterplan(root:HTMLElement){
  ]);
  const missing:string[]=[];const names=['rumah','sumur','gudang','pohon','pagar','jembatan'];
  const asset=(i:number)=>{const a=loaded[i];if(a.status==='fulfilled')return a.value;missing.push(names[i]);console.error(a.reason);return undefined};
- const h=asset(0);if(h)place(h,'Rumah utama existing',PLAN.house.x,PLAN.house.z,12,12,7.3125);
+ const h=asset(0);const houseAnchor=h?place(h,'Rumah utama existing',PLAN.house.x,PLAN.house.z,12,12,7.3125):undefined;
  const well=asset(1);if(well)place(well,'Sumur existing',PLAN.well.x,PLAN.well.z,3,3,3.3,-1.24);
  const shed=asset(2);if(shed)place(shed,'Gudang existing',PLAN.shed.x,PLAN.shed.z,4.5,3.5,2.65);
  const tree=asset(3);if(tree)TREES.forEach(([x,z,h],i)=>place(tree,'Existing tropical tree '+i,x,z,h*1.1,h*1.1,h,i*2.399));
@@ -97,9 +98,42 @@ export async function mountMasterplan(root:HTMLElement){
   const sx=PLAN.bridge.width/size.x,sz=PLAN.bridge.length/size.z;bridge.scale.set(sx,1.4,sz);bridge.position.set(PLAN.bridge.x-center.x*sx,.323-.42*1.4,PLAN.bridge.z-center.z*sz);bridge.name='Existing bridge — new sole village crossing';scene.add(bridge)}
  // Placeholder marker, not a claimed existing Indonesian saung asset.
  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,2,8),basic('#806044'));pole.position.set(PLAN.hill.x,planHeight(PLAN.hill.x,PLAN.hill.z)+1,PLAN.hill.z);pole.name='Saung reserved point — placeholder';scene.add(pole);
+ // Actual bridge deck collision shares these ramps; render only the two approaches.
+ const ramp=masterplanRampGeometry();
+ const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
+ const wood=new THREE.Mesh(approach,basic('#956d48'));wood.name='Bridge approach ramps';scene.add(wood);
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(points.length);
+ let walking=false;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;
+ const walkButton=document.createElement('button');walkButton.textContent='Memuat karakter…';walkButton.disabled=true;buttons.append(walkButton);
+ const pad=document.createElement('div');pad.style.cssText='position:absolute;z-index:3;bottom:22px;left:22px;display:none;grid-template-columns:repeat(3,54px);gap:5px;touch-action:none';
+ const keys=new Set<string>();const keymap:Record<string,string>={w:'w',arrowup:'w',a:'a',arrowleft:'a',s:'s',arrowdown:'s',d:'d',arrowright:'d'};
+ for(const [key,label,col,row] of [['w','↑',2,1],['a','←',1,2],['s','↓',2,2],['d','→',3,2]] as const){
+  const b=document.createElement('button');b.textContent=label;b.style.cssText='height:54px;font-size:25px;border-radius:12px;background:#fff0d5;color:#513f2b;touch-action:none;grid-column:'+col+';grid-row:'+row;
+  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(key)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(key);pad.append(b);
+ }host.append(pad);
+ window.addEventListener('keydown',e=>{const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
+ window.addEventListener('keyup',e=>{const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
+ window.addEventListener('blur',()=>keys.clear());
+ walkButton.onclick=()=>{if(!walk)return;walking=!walking;keys.clear();walk.actor.visible=walking;pad.style.display=walking?'grid':'none';walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
+  if(walking){controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView('overview');
+ };
+ if(!missing.length&&houseAnchor){
+  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter'}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
+ }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
+
  status.textContent='Lembah Asri — Masterplan 3D v1 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | Preview tata ruang, belum gameplay';
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
- renderer.setAnimationLoop(()=>{water.material.uniforms.time.value=clock.getElapsedTime();controls.update();renderer.render(scene,camera)});
+ let elapsed=0;
+ renderer.setAnimationLoop(()=>{
+  const dt=Math.min(.05,clock.getDelta());elapsed+=dt;water.material.uniforms.time.value=elapsed;
+  if(walking&&walk){const forward=Number(keys.has('w'))-Number(keys.has('s')),side=Number(keys.has('d'))-Number(keys.has('a'));
+   const heading=new THREE.Vector3();camera.getWorldDirection(heading);heading.y=0;heading.normalize();
+   const right=new THREE.Vector3(-heading.z,0,heading.x),before=walk.actor.position.clone();
+   const dir=heading.multiplyScalar(forward).addScaledVector(right,side);walk.move(dir.x,dir.z,dt);
+   const delta=walk.actor.position.clone().sub(before);camera.position.add(delta);controls.target.add(delta);
+   host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
+  }
+  controls.update();renderer.render(scene,camera)
+ });
 }
