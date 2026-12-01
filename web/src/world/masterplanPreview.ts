@@ -124,6 +124,11 @@ export async function mountMasterplan(root:HTMLElement){
  const farmInfo=document.createElement('div');farmInfo.style.cssText='margin-bottom:5px';farmPanel.append(farmInfo);
  const toolRow=document.createElement('div');toolRow.style.cssText='display:flex;flex-wrap:wrap;gap:4px';farmPanel.append(toolRow);
  let selection:FarmHUD|null=null;let equipped:FarmAction='hoe';
+ let farmTarget:{id:number;x:number;z:number}|undefined;
+ function updateFarm(){if(!walk)return;const p=walk.actor.position;
+  if(farmTarget&&Math.hypot(p.x-farmTarget.x,p.z-farmTarget.z)>.24)farmTarget=undefined;
+  const q=legacyFarmPosition(p.x,p.y,p.z);farm.update(q.x,q.y,q.z,walk.actor.rotation.y,farmTarget?.id);
+ }
  const toolButtons=new Map<FarmAction,HTMLButtonElement>();
  for(const tool of farmKeys){const b=document.createElement('button');b.textContent=farmLabels[tool];b.style.cssText='padding:6px;border:1px solid #b99a68;border-radius:5px;background:#fff8e8';b.onclick=()=>{equipped=tool;walk?.equip(tool==='hoe');refreshFarm()};toolButtons.set(tool,b);toolRow.append(b)}
  const action=document.createElement('button');action.textContent='Action';action.style.cssText='margin-top:6px;padding:9px;width:100%;background:#527c40;color:white;border:0;border-radius:6px;font-weight:bold';farmPanel.append(action);
@@ -134,15 +139,16 @@ export async function mountMasterplan(root:HTMLElement){
  }
  farm.setListener(hud=>{selection=hud;refreshFarm()});
  function trigger(){if(!walking||!walk||walk.swinging)return;const p=walk.actor.position;
-  const q=legacyFarmPosition(p.x,p.y,p.z);farm.update(q.x,q.y,q.z,walk.actor.rotation.y);
+  updateFarm();
   if(equipped==='hoe'){
    const plot=selection&&selection.actions.includes('hoe')?masterplanPlots[selection.id]:undefined;
    const worked=!!plot&&farm.act('hoe',plot.id);
+   if(worked&&plot)farmTarget={id:plot.id,x:p.x,z:p.z};
    if(worked&&plot&&Math.hypot(plot.x-p.x,plot.z-p.z)>.05)walk.actor.rotation.y=Math.atan2(plot.x-p.x,plot.z-p.z);
    const d=worked&&plot?THREE.MathUtils.clamp(Math.hypot(plot.x-p.x,plot.z-p.z),.62,.95):.82;
    const x=p.x+d*Math.sin(walk.actor.rotation.y),z=p.z+d*Math.cos(walk.actor.rotation.y);
    walk.swing(masterplanFarmHeight(x,z)-p.y,d,worked);
-  }else if(selection&&selection.actions.includes(equipped))farm.act(equipped,selection.id);
+  }else if(selection&&selection.actions.includes(equipped)){const id=selection.id;if(farm.act(equipped,id))farmTarget={id,x:p.x,z:p.z};}
   refreshFarm();
  }
  action.onclick=trigger;
@@ -166,7 +172,7 @@ export async function mountMasterplan(root:HTMLElement){
    const heading=new THREE.Vector3();camera.getWorldDirection(heading);heading.y=0;heading.normalize();
    const right=new THREE.Vector3(-heading.z,0,heading.x),before=walk.actor.position.clone();
    const dir=heading.multiplyScalar(forward).addScaledVector(right,side);walk.move(dir.x,dir.z,dt);
-   const p=walk.actor.position,q=legacyFarmPosition(p.x,p.y,p.z);farm.update(q.x,q.y,q.z,walk.actor.rotation.y);refreshFarm();
+   updateFarm();refreshFarm();
    host.dataset.swinging=String(walk.swinging);
    const delta=walk.actor.position.clone().sub(before);camera.position.add(delta);controls.target.add(delta);
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');

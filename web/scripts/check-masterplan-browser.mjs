@@ -43,6 +43,8 @@ try{
  await page.getByRole('button',{name:'Action',exact:true}).click();
  await page.waitForFunction(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)||'null')?.tilled,id,{timeout:30000});
  await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:30000});
+ assert.equal(await host.getAttribute('data-farm-plot'),id,'hoe facing must not change the worked target');
+ assert.match(await host.getAttribute('data-farm-actions'),/water/);
  await page.getByRole('button',{name:'Siram',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
  await page.getByRole('button',{name:'Tanam sawi',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
  const saved=await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id);
@@ -52,4 +54,4 @@ try{
  assert.deepEqual(await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id),saved);
  assert.deepEqual(failures,[]);
  console.log('Masterplan real GLB loading, WebGL compilation, keyboard movement and safe free hoe action verified');
-}finally{await browser?.close();server.close()}
+}catch(error){console.error('Masterplan browser failed:',error);throw error}finally{await browser?.close();server.close()}
