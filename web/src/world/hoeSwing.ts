@@ -168,6 +168,22 @@ export function solveAnatomicalArm(upper:THREE.Bone,fore:THREE.Bone,hand:THREE.B
   fore.quaternion.slerp(foreLocal,weight).normalize();
 }
 
+// Local quaternion limits protect the original skinning envelope. Never solve
+// reach by translating/scaling a bone or by spinning the upper arm about its axis.
+export const HOE_ARM_LIMITS=Object.freeze({swing:1.35,twist:.42,elbow:1.38,wrist:.24});
+export function limitArmSwing(base:THREE.Quaternion,desired:THREE.Quaternion,axis:THREE.Vector3,
+  swingLimit=HOE_ARM_LIMITS.swing,twistLimit=HOE_ARM_LIMITS.twist) {
+  const delta=base.clone().invert().multiply(desired).normalize();
+  if(delta.w<0)delta.set(-delta.x,-delta.y,-delta.z,-delta.w);
+  const unit=axis.clone().normalize();
+  const projection=delta.x*unit.x+delta.y*unit.y+delta.z*unit.z;
+  const twist=quat().set(unit.x*projection,unit.y*projection,unit.z*projection,delta.w);
+  if(twist.lengthSq()<1e-9)twist.identity();else twist.normalize();
+  const swing=delta.clone().multiply(twist.clone().invert());
+  const cap=(q:THREE.Quaternion,max:number)=>quat().slerp(q,Math.min(1,max/Math.max(1e-6,q.angleTo(quat()))));
+  return base.clone().multiply(cap(swing,swingLimit)).multiply(cap(twist,twistLimit)).normalize();
+}
+
 export class HoeSwing {
   private readonly tool = new THREE.Group();
   private readonly carry: THREE.Group;
@@ -186,6 +202,9 @@ export class HoeSwing {
   private readonly shoulders: Array<{bone:THREE.Bone;side:number}>=[];
   private readonly armNormals = new Map<THREE.Bone,THREE.Vector3>();
   private readonly fingers = new Map<THREE.Bone,THREE.Bone>();
+  private readonly palmLocals=new Map<THREE.Bone,THREE.Vector3>();
+  private readonly foreAxes=new Map<THREE.Bone,THREE.Vector3>();
+  private readonly primaryGrip=.34;
   private readonly toes = new Map<THREE.Bone,THREE.Bone>();
   private plantedFeet: Array<{leg:Limb;target:THREE.Vector3;rotation:THREE.Quaternion;toe?:THREE.Vector3}>=[];
   private readonly root: THREE.Group;
@@ -219,7 +238,13 @@ export class HoeSwing {
         if(normal.lengthSq()<1e-8)normal.copy(u).cross(vec().set(0,1,0));
         this.armNormals.set(upper,normal.normalize().applyQuaternion(upper.getWorldQuaternion(quat()).invert()));
         const finger=bone(name+'HandMiddle1')??bone(name+'HandIndex1');
-        if(finger)this.fingers.set(hand,finger);
+        if(finger){
+          this.fingers.set(hand,finger);
+          this.palmLocals.set(hand,hand.worldToLocal(finger.getWorldPosition(vec())).multiplyScalar(.65));
+        }else this.palmLocals.set(hand,vec());
+        const upperLocalNormal=this.armNormals.get(upper)!.clone();
+        const worldNormal=upperLocalNormal.applyQuaternion(upper.getWorldQuaternion(quat()));
+        this.foreAxes.set(fore,worldNormal.applyQuaternion(fore.parent!.getWorldQuaternion(quat()).invert()).normalize());
       }
       const shoulder=bone(name+'Shoulder');
       if(shoulder)this.shoulders.push({bone:shoulder,side});
@@ -276,9 +301,9 @@ export class HoeSwing {
     if(!this.carry.visible||!this.carryingHand)return;
     // Position the shaft through the animated hand, off the body, in actor
     // space so it follows walk/run/idle without disturbing the original clips.
-    this.carry.rotation.set(.20,0,-.15);
-    const grip=vec().set(0,.24,0).applyQuaternion(this.carry.quaternion);
-    this.carry.position.copy(this.root.worldToLocal(this.carryingHand.getWorldPosition(vec()))).sub(grip);
+    this.carry.rotation.set(2.36,0,-.15);
+    const grip=vec().set(0,this.primaryGrip,0).applyQuaternion(this.carry.quaternion);
+    this.carry.position.copy(this.root.worldToLocal(this.palm(this.carryingHand))).sub(grip);
   }
 
   // Undo every procedural joint change before the locomotion mixer runs.
@@ -306,43 +331,119 @@ export class HoeSwing {
       .premultiply(quat().setFromAxisAngle(axisX,x));
   }
 
-  /** Slide both grips along the same rigid shaft, keeping separation.
-   * Choose the reachable pair closest to the nominal two-handed grip.
-   * Never scale bones or disconnect a hand to force an unreachable target. */
-  private gripOffsets() {
-    const upper = this.arms.find(a=>a.side===1);
-    const lower = this.arms.find(a=>a.side===-1);
-    const nominal=.07, spacing=.23;
-    if(!upper||!lower)return {upper:nominal+spacing,lower:nominal};
-    const reach=(arm:Limb)=>{
-      const shoulder=arm.upper.getWorldPosition(vec()),elbow=arm.fore.getWorldPosition(vec());
-      return {shoulder,max:elbow.distanceTo(shoulder)+arm.hand.getWorldPosition(vec()).distanceTo(elbow)-.004};
-    };
-    const a=reach(upper),b=reach(lower);
-    let best=nominal,score=Infinity;
-    for(let i=0;i<=30;i++){
-      const offset=.035+i*.01;
-      const ga=this.tool.localToWorld(vec().set(0,offset+spacing,0));
-      const gb=this.tool.localToWorld(vec().set(0,offset,0));
-      const ea=Math.max(0,ga.distanceTo(a.shoulder)-a.max);
-      const eb=Math.max(0,gb.distanceTo(b.shoulder)-b.max);
-      const cost=ea*ea+eb*eb+.0008*(offset-nominal)**2;
-      if(cost<score){score=cost;best=offset;}
+  private palm(hand:THREE.Bone) {
+    return hand.localToWorld((this.palmLocals.get(hand)??vec()).clone());
+  }
+
+  /** FK primary motion, expressed in actor space and evaluated on the real
+   * rig. The shoulder moves through an arc; forearm flexes on the calibrated
+   * elbow hinge. Neither hand nor finger orientation is forced to the tool. */
+  private primaryPose(arm:Limb,pose:Pose) {
+    const {upper,fore,hand}=arm;
+    this.remember(upper);this.remember(fore);this.remember(hand);
+    const base=upper.quaternion.clone();
+    // Sweep from relaxed arm towards forward/up on windup and forward/down
+    // on strike. Use actual segment directions, not human-sized world targets.
+    const high=smooth(-pose.angle,0,1.02);
+    const strike=smooth(pose.angle,1.1,2.48);
+    const current=fore.getWorldPosition(vec()).sub(upper.getWorldPosition(vec())).normalize();
+    const localDir=vec().set(-.12+strike*.12,-.82+high*.65,.52+high*.36);
+    const desired=localDir.normalize().applyQuaternion(this.root.getWorldQuaternion(quat()));
+    const world=quat().setFromUnitVectors(current,desired).multiply(upper.getWorldQuaternion(quat()));
+    const local=upper.parent!.getWorldQuaternion(quat()).invert().multiply(world);
+    upper.quaternion.copy(base).slerp(limitArmSwing(base,local,fore.position,1.16,.22),pose.grip);
+    const a=fore.getWorldPosition(vec()).sub(upper.getWorldPosition(vec()));
+    const b=hand.getWorldPosition(vec()).sub(fore.getWorldPosition(vec()));
+    const hinge=this.foreAxes.get(fore);
+    if(hinge){
+      const flex=a.angleTo(b),goal=.74+high*.48-strike*.16;
+      const correction=THREE.MathUtils.clamp(goal-flex,-.65,1.1)*pose.grip;
+      fore.quaternion.premultiply(quat().setFromAxisAngle(hinge,correction)).normalize();
     }
-    return {upper:best+spacing,lower:best};
+  }
+
+  /** Secondary hand is an assist only. Clamp axial twist, swing and elbow
+   * delta after solving, so an unreachable socket can never distort the rig. */
+  private assist(arm:Limb,target:THREE.Vector3,pole:THREE.Vector3,weight:number) {
+    const {upper,fore,hand}=arm;
+    this.remember(upper);this.remember(fore);this.remember(hand);
+    const uq=upper.quaternion.clone(),fq=fore.quaternion.clone();
+    const wristTarget=target.clone().sub(this.palm(hand).sub(hand.getWorldPosition(vec())));
+    solveAnatomicalArm(upper,fore,hand,wristTarget,pole,1,this.armNormals.get(upper));
+    const limited=limitArmSwing(uq,upper.quaternion,fore.position);
+    upper.quaternion.copy(uq).slerp(limited,weight);
+    const desired=fore.quaternion.clone();
+    fore.quaternion.copy(fq).slerp(desired,Math.min(1,HOE_ARM_LIMITS.elbow/Math.max(.001,fq.angleTo(desired)))*weight);
+  }
+
+  /** A rigid socket on the PRIMARY palm determines tool translation.
+   * Fit only the shaft direction and the secondary socket to attainable
+   * palms. If the secondary hand cannot reach, let it release naturally:
+   * do not distort skin merely to pass a grip-distance test. */
+  private handLedTool(pose:Pose,beat:BodyBeat) {
+    const primary=this.arms.find(a=>a.side===-1),secondary=this.arms.find(a=>a.side===1);
+    if(!primary||!secondary)return;
+    this.primaryPose(primary,pose);
+    const rootQ=this.root.getWorldQuaternion(quat());
+    const primaryPalm=this.palm(primary.hand);
+    // Preferred shaft follows the authored arc, not a fixed world position.
+    const carryQ=quat().setFromEuler(new THREE.Euler(2.36,0,-.15));
+    const actionQ=quat().setFromAxisAngle(vec().set(1,0,0),pose.angle);
+    const preferred=carryQ.slerp(actionQ,pose.grip).premultiply(rootQ);
+    const direction=vec().set(0,1,0).applyQuaternion(preferred);
+    const shoulder=secondary.upper.getWorldPosition(vec());
+    const a=secondary.fore.getWorldPosition(vec()).distanceTo(shoulder);
+    const b=secondary.hand.getWorldPosition(vec()).distanceTo(secondary.fore.getWorldPosition(vec()));
+    // Choose a point along the shaft inside the short character's reach.
+    let secondaryOffset=.17,best=Infinity;
+    for(let i=0;i<=24;i++){
+      const offset=.08+i*.012;
+      const p=primaryPalm.clone().addScaledVector(direction,offset);
+      const reach=p.distanceTo(shoulder),max=(a+b)*.88;
+      const cost=Math.max(0,reach-max)**2+Math.max(0,(a+b)*.38-reach)**2+.02*(offset-.17)**2;
+      if(cost<best){best=cost;secondaryOffset=offset;}
+    }
+    const target=primaryPalm.clone().addScaledVector(direction,secondaryOffset);
+    const pole=this.root.localToWorld(vec().set(.45,.85-beat.shoulder*.25,.24+beat.shift));
+    this.assist(secondary,target,pole,pose.grip);
+    // The secondary palm can steer the shaft a limited amount. The main
+    // hand never loses its grip, even during transition back to locomotion.
+    const secondPalm=this.palm(secondary.hand);
+    const between=secondPalm.clone().sub(primaryPalm);
+    const separation=between.length();
+    let shaft=direction.clone();
+    if(separation>.06&&separation<.48){
+      const actual=between.clone().normalize();
+      const correction=quat().setFromUnitVectors(direction,actual);
+      const blend=Math.min(1,.48/Math.max(.001,correction.angleTo(quat())))*pose.grip;
+      shaft.applyQuaternion(quat().slerp(correction,blend)).normalize();
+    }
+    // Re-orient the same rigid tool around its hand socket.
+    const orientation=quat().setFromUnitVectors(direction,shaft).multiply(preferred);
+    this.tool.quaternion.copy(rootQ.clone().invert().multiply(orientation));
+    this.tool.position.copy(this.root.worldToLocal(primaryPalm.clone()))
+      .sub(vec().set(0,this.primaryGrip,0).applyQuaternion(this.tool.quaternion));
+    const offset=THREE.MathUtils.clamp(between.dot(shaft),.04,.42);
+    this.tool.userData.hoeGrip=[this.primaryGrip+offset,this.primaryGrip];
+    const secondaryError=secondPalm.distanceTo(primaryPalm.clone().addScaledVector(shaft,offset));
+    this.tool.userData.hoeSecondaryContact=secondaryError<.035&&pose.grip>.95;
+    this.tool.userData.hoePrimarySocketError=this.palm(primary.hand).distanceTo(this.tool.localToWorld(vec().set(0,this.primaryGrip,0)));
+    this.tool.userData.hoeBlade=this.root.worldToLocal(this.tool.localToWorld(HOE_EDGE.clone())).toArray();
+    this.tool.userData.hoePalmErrors=[secondaryError,this.tool.userData.hoePrimarySocketError];
   }
 
   private soilCrumbs() {
     const age=this.elapsed-HOE_TIMING.impact;
-    this.dust.visible=this.contactSoil&&age>=0&&age<.48;
+    const blade=this.tool.userData.hoeBlade as number[]|undefined;
+    this.dust.visible=this.contactSoil&&age>=0&&age<.48&&!!blade&&Math.abs(blade[1]-this.ground)<.18;
     if(!this.dust.visible)return;
     for(let i=0;i<this.dust.count;i++){
       const theta=i*2.399963;
       const speed=.18+(i%3)*.075;
       const radius=.045+speed*age;
       const height=Math.max(0,(.75+(i%4)*.13)*age-2.35*age*age);
-      this.dustTransform.position.set(Math.cos(theta)*radius-.035,
-        this.ground+.025+height,this.distance+Math.sin(theta)*radius);
+      this.dustTransform.position.set((blade?.[0]??-.035)+Math.cos(theta)*radius,
+        this.ground+.025+height,(blade?.[2]??this.distance)+Math.sin(theta)*radius);
       this.dustTransform.rotation.set(theta+age*4,i+age*5,age*3);
       this.dustTransform.scale.setScalar(Math.max(.001,1-age/.48)*(1+(i%3)*.22));
       this.dustTransform.updateMatrix();
@@ -397,42 +498,18 @@ export class HoeSwing {
     this.tool.userData.hoePhase=this.elapsed<HOE_TIMING.windup?'windup':
       this.elapsed<HOE_TIMING.impact?'strike':this.elapsed<=HOE_TIMING.hold?'contact':
       this.elapsed<HOE_TIMING.pull?'pull':'recover';
-    const offsets=this.gripOffsets();
-    this.tool.userData.hoeGrip=[offsets.upper,offsets.lower];
+    this.tool.userData.hoeGrip=[this.primaryGrip+.17,this.primaryGrip];
     this.tool.userData.hoeWeight=pose.grip;
     this.tool.userData.hoeBend=pose.bend;
     this.tool.userData.hoeElapsed=this.elapsed;
-    for (const arm of this.arms) {
-      this.remember(arm.upper);this.remember(arm.fore);
-      const target = this.tool.localToWorld(vec().set(0,arm.side===1?offsets.upper:offsets.lower,0));
-      const pole=root.localToWorld(vec().set(arm.side*(.48+.06*Math.abs(beat.shoulder)),.84-beat.shoulder*.30,.17+beat.shift));
-      solveAnatomicalArm(arm.upper,arm.fore,arm.hand,target,pole,pose.grip,this.armNormals.get(arm.upper));
-      // Turn the wrist so the palm follows the shaft. The finger axis is
-      // derived from the rig rather than assuming a Mixamo local-axis convention.
-      this.remember(arm.hand);
-      const finger=this.fingers.get(arm.hand);
-      if(finger){
-        const hand=arm.hand.getWorldPosition(vec());
-        const direction=finger.getWorldPosition(vec()).sub(hand).normalize();
-        const shaft=this.tool.getWorldQuaternion(quat());
-        const shaftAxis=vec().set(0,1,0).applyQuaternion(shaft);
-        const across=direction.clone().addScaledVector(shaftAxis,-direction.dot(shaftAxis));
-        if(across.lengthSq()>.01){
-          across.normalize();
-          const turn=quat().setFromUnitVectors(direction,across);
-          const limited=quat().slerp(turn,Math.min(1,.24/Math.max(.001,turn.angleTo(quat())))*pose.grip);
-          const world=limited.multiply(arm.hand.getWorldQuaternion(quat()));
-          if(arm.hand.parent)arm.hand.quaternion.copy(arm.hand.parent.getWorldQuaternion(quat()).invert().multiply(world));
-        }
-      }else{
-        this.turn(arm.hand,beat.shoulder*.20,arm.side*beat.shoulder*.12);
-      }
-    }
+    this.handLedTool(pose,beat);
     this.tool.userData.hoeArmAudit=this.arms.map(arm=>{
       const a=arm.fore.getWorldPosition(vec()).sub(arm.upper.getWorldPosition(vec()));
       const b=arm.hand.getWorldPosition(vec()).sub(arm.fore.getWorldPosition(vec()));
       return {side:arm.side,upperLength:a.length(),foreLength:b.length(),flex:a.angleTo(b),
         wristDelta:arm.hand.quaternion.angleTo(this.joints.get(arm.hand)!),
+        upperDelta:arm.upper.quaternion.angleTo(this.joints.get(arm.upper)!),
+        foreDelta:arm.fore.quaternion.angleTo(this.joints.get(arm.fore)!),
         finite:[arm.upper,arm.fore,arm.hand].every(bone=>bone.quaternion.toArray().every(Number.isFinite))};
     });
     this.tool.userData.hoeBody=beat;

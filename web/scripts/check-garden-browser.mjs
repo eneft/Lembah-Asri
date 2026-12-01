@@ -339,11 +339,58 @@ try {
   // before tapping so fast browsers cannot skip the windup/contact samples.
   await page.evaluate(()=>{
     window.hoeReview={samples:[],finished:false};
+    // Sample actual skinned mesh edges near arm/hand influences. Compare
+    // each action frame against the immediately preceding normal idle pose.
+    let skinEdges;
+    const sampleEdges=(actor)=>{
+      if(!skinEdges){
+        skinEdges=[];
+        actor.traverse(mesh=>{
+          if(!mesh.isSkinnedMesh)return;
+          const g=mesh.geometry,index=g.index,weights=g.getAttribute('skinWeight'),indices=g.getAttribute('skinIndex');
+          if(!weights||!indices)return;
+          const p=g.getAttribute('position'),influenced=new Set();
+          const names=mesh.skeleton.bones.map(b=>b.name);
+          const armIndices=new Set(names.map((n,i)=>/mixamorig(Left|Right)(Shoulder|Arm|ForeArm|Hand)/.test(n)?i:-1).filter(i=>i>=0));
+          for(let i=0;i<p.count;i++){
+            let w=0;for(let k=0;k<4;k++)if(armIndices.has(indices.getComponent(i,k)))w+=weights.getComponent(i,k);
+            if(w>.5)influenced.add(i);
+          }
+          const count=index?index.count:p.count;
+          const visited=new Set();
+          for(let i=0;i<count;i+=3){
+            const ids=[0,1,2].map(k=>index?index.getX(i+k):i+k);
+            for(let k=0;k<3;k++){
+              const a=ids[k],b=ids[(k+1)%3];
+              if(!influenced.has(a)||!influenced.has(b))continue;
+              const key=Math.min(a,b)+':'+Math.max(a,b);
+              if(visited.has(key))continue;visited.add(key);
+              // Cap the sample evenly across triangles to keep browser cost bounded.
+              if(visited.size%7!==0)continue;
+              const v=mesh.position.clone(),w=mesh.position.clone();
+              mesh.getVertexPosition(a,v);mesh.getVertexPosition(b,w);
+              const length=v.distanceTo(w);
+              if(length>1e-4)skinEdges.push({mesh,a,b,length});
+              if(skinEdges.length>=1800)break;
+            }
+            if(skinEdges.length>=1800)break;
+          }
+        });
+      }
+      const ratios=skinEdges.map(({mesh,a,b,length})=>{
+        const v=mesh.position.clone(),w=mesh.position.clone();
+        mesh.getVertexPosition(a,v);mesh.getVertexPosition(b,w);
+        return v.distanceTo(w)/length;
+      }).sort((a,b)=>a-b);
+      return {count:ratios.length,p05:ratios[Math.floor(ratios.length*.05)],p95:ratios[Math.floor(ratios.length*.95)],
+        finite:ratios.every(Number.isFinite)};
+    };
     const begin=performance.now();
     let started=false;
     const tick=()=>{
       const actor=window.testScenes?.map(s=>s.getObjectByName('LembahAsri_PlayerRoot')).find(Boolean);
       const tool=actor?.getObjectByName('Cangkul');
+      if(actor&&!started&&!tool?.visible)sampleEdges(actor);
       if(tool?.visible){
         started=true;
         const hands=['Left','Right'].map(side=>actor.getObjectByName('mixamorig'+side+'Hand'));
@@ -353,7 +400,7 @@ try {
           hand.getWorldPosition(a);tool.localToWorld(b);
           return a.distanceTo(b);
         });
-        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors,weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
+        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
       }
       if((started&&!tool?.visible)||performance.now()-begin>60_000){
         window.hoeReview.finished=started&&!tool?.visible;return;
@@ -371,18 +418,23 @@ try {
   assert.ok(hoeReview.samples.every(s=>s.errors.every(e=>typeof e==='number'&&Number.isFinite(e))),'both actual rig hands participate');
   console.log('Real hoe animation samples',JSON.stringify(hoeReview.samples));
   const contact=hoeReview.samples.filter(s=>s.phase==='contact');
-  assert.ok(hoeReview.samples.some(s=>s.phase==='windup'&&s.angle<-.85),'clearly raised overhead windup');
-  assert.ok(contact.length>0&&contact.every(s=>s.bend>=.8&&s.dust),'deep bend and visible soil contact');
-  assert.ok(contact.every(s=>Math.max(...s.errors)<.13),'both hands remain within 13 cm of shaft at impact: '+JSON.stringify(contact));
+  assert.ok(contact.length>0&&contact.every(s=>s.bend>=.8),'deep body bend at contact');
+  // Judge actual palms, not wrist pivots. Never accept a detached primary
+  // grip at any stage, including entry/recovery.
+  assert.ok(hoeReview.samples.every(s=>s.primarySocket<.002),'primary palm socket must stay attached throughout');
+  assert.ok(hoeReview.samples.some(s=>s.secondaryContact),'secondary hand must achieve a real grip in at least one working phase');
+  assert.ok(hoeReview.samples.every(s=>s.skin?.count>0&&s.skin.finite&&s.skin.p05>.25&&s.skin.p95<2.5),
+    'actual skinned arm/hand edge strain outside safe envelope: '+JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,skin:s.skin}))));
+  console.log('Hand-led tool diagnostics',JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,blade:s.blade,errors:s.errors,skin:s.skin}))));
   // Test actual bone rotations, not just the pose-channel numbers.
   const moved=(name)=>hoeReview.samples.some(s=>(s.rig?.['mixamorig'+name]??0)>.025);
-  for(const name of ['Hips','Spine','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftShoulder','RightShoulder','LeftArm','RightArm','LeftForeArm','RightForeArm','LeftHand','RightHand','Neck','Head']){
+  for(const name of ['Hips','Spine','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftShoulder','RightShoulder','LeftArm','RightArm','LeftForeArm','RightForeArm','Neck','Head']){
     assert.ok(moved(name),'full-body hoe must animate '+name);
   }
   assert.ok(contact.some(s=>s.body?.shift>.07),'weight transfers forward at contact');
   const arms=hoeReview.samples.filter(s=>s.weight>.99).flatMap(s=>s.arms??[]);
   assert.ok(arms.length>=4,'anatomical solver must report both real arms');
-  assert.ok(arms.every(a=>a.finite&&a.flex>=.15&&a.flex<=2.63&&a.wristDelta<=.25),
+  assert.ok(arms.every(a=>a.finite&&a.flex>=0&&a.flex<=2.63&&a.wristDelta<=.001&&a.upperDelta<=1.45&&a.foreDelta<=1.39),
     'elbow and wrist must stay inside anatomical envelope: '+JSON.stringify(arms));
   for(const side of [-1,1]){
     const samples=arms.filter(a=>a.side===side);

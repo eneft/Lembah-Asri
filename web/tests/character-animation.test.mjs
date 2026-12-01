@@ -270,3 +270,20 @@ test('arm IK shares a hinge plane, preserves authored segment lengths and avoids
     assert.deepEqual(hand.position.toArray(),[.27,0,0]);
   }
 });
+
+
+test('rig-safe swing limiter independently caps swing and axial twist',async()=>{
+  const {limitArmSwing,HOE_ARM_LIMITS}=await import('../src/world/hoeSwing.ts');
+  const THREE=await import('three');
+  const axis=new THREE.Vector3(1,0,0),base=new THREE.Quaternion();
+  for(let i=0;i<80;i++){
+    const desired=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),Math.PI*i/79)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(axis,Math.PI));
+    const result=limitArmSwing(base,desired,axis);
+    const twist=new THREE.Quaternion(result.x,0,0,result.w).normalize();
+    const swing=result.clone().multiply(twist.clone().invert());
+    assert.ok(swing.angleTo(base)<=HOE_ARM_LIMITS.swing+1e-6);
+    assert.ok(twist.angleTo(base)<=HOE_ARM_LIMITS.twist+1e-6);
+    assert.ok(Math.abs(result.length()-1)<1e-6);
+  }
+});
