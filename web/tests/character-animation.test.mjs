@@ -207,9 +207,9 @@ test('hoe builds momentum, plants its cutting edge at the actual ground height, 
     assert.ok(Math.abs(hit.tip.z-distance)<1e-6);
     assert.ok(hit.tip.distanceTo(hold.tip)<1e-6);
     assert.ok(pull.tip.z<hit.tip.z && pull.tip.y>hit.tip.y);
-    assert.ok(hit.pose.bend>=.8 && hit.pose.crouch>=.14 && hit.pose.bend>high.pose.bend && hit.pose.crouch>high.pose.crouch);
+    assert.ok(hit.pose.bend>=.6 && hit.pose.crouch>=.14 && hit.pose.bend>high.pose.bend && hit.pose.crouch>high.pose.crouch);
     assert.ok(HOE_TIMING.windup>HOE_TIMING.impact-HOE_TIMING.windup);
-    assert.ok(HOE_TIMING.end>=2 && HOE_TIMING.hold-HOE_TIMING.impact>=.22);
+    assert.ok(HOE_TIMING.end>=1.3 && HOE_TIMING.end<=1.5 && HOE_TIMING.hold-HOE_TIMING.impact>=.14);
     for(let t=0;t<=HOE_TIMING.end;t+=.01)assert.ok(Object.values(at(t,ground,distance).pose).every(Number.isFinite));
   }
   assert.equal(sampleHoePose(HOE_TIMING.end,0).grip,0);
@@ -234,8 +234,8 @@ test('hoe restores the rig and releases movement lock after a complete swing',as
 
 test('hoe body transfers weight before strike and overlaps shoulder and neck follow-through',async()=>{
   const {sampleHoeBody,HOE_TIMING}=await import('../src/world/hoeSwing.ts');
-  const back=sampleHoeBody(.61),drive=sampleHoeBody(.79),hit=sampleHoeBody(HOE_TIMING.impact);
-  const follow=sampleHoeBody(1.10),end=sampleHoeBody(HOE_TIMING.end);
+  const back=sampleHoeBody(.39),drive=sampleHoeBody(.54),hit=sampleHoeBody(HOE_TIMING.impact);
+  const follow=sampleHoeBody(.74),end=sampleHoeBody(HOE_TIMING.end);
   assert.ok(back.shift<-.05&&drive.shift>0&&hit.shift>.07,'rear-to-front weight transfer');
   assert.ok(back.pelvisYaw<0&&drive.pelvisYaw>0,'pelvis initiates downswing');
   assert.ok(follow.shoulder>hit.shoulder&&follow.neck>hit.neck,'overlapping follow-through');
@@ -321,16 +321,20 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
   for(const ground of [0,.15]){
     hoe.start(ground,.82,true);
     const data=[];
+    let previousPose;let maxFrameDelta=0;
     for(let i=0;i<Math.ceil(HOE_TIMING.end*60)-1;i++){
       hoe.restore();mixer.update(1/60);
       for(const sample of snapshots){sample.position.copy(sample.b.position);sample.scale.copy(sample.b.scale);}
       hoe.update(1/60);
       if(!hoe.active)break;
+      const currentPose=snapshots.map(({b})=>b.quaternion.clone());
+      if(previousPose)maxFrameDelta=Math.max(maxFrameDelta,...currentPose.map((q,j)=>q.angleTo(previousPose[j])));
+      previousPose=currentPose;
       const u=tool.userData;
       data.push({t:u.hoeElapsed,phase:u.hoePhase,errors:u.hoePalmErrors,blade:u.hoeBlade,
         grip:u.hoeWeight,ground:u.hoeGround,arms:u.hoeArmAudit});
       assert.ok(u.hoePrimarySocketError<.002,'primary palm attachment must remain exact');
-      assert.ok(u.hoeArmAudit.every(a=>a.finite&&a.upperDelta<=1.45&&a.foreDelta<=1.39&&a.wristDelta<.001));
+      assert.ok(u.hoeArmAudit.every(a=>a.finite&&a.upperDelta<=1.20&&a.foreDelta<=1.22&&a.wristDelta<.001));
       for(const {b,position,scale} of snapshots){
         // FBX animations can contain constant authored position channels;
         // compare translations/scales with the mixer pose after restoration.
@@ -339,11 +343,12 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
       }
     }
     const working=data.filter(s=>s.grip>.99),contact=working.filter(s=>s.phase==='contact');
-    const report={ground,frames:data.length,primary:Math.max(...data.map(s=>s.errors[1])),
+    const report={ground,frames:data.length,maxFrameDelta,primary:Math.max(...data.map(s=>s.errors[1])),
       maxSecondary:Math.max(...working.map(s=>s.errors[0])),contactSecondary:Math.max(...contact.map(s=>s.errors[0])),
       contactBlade:Math.max(...contact.map(s=>Math.abs(s.blade[1]-ground-.018)))};
     console.log('Real FBX hand-led hoe audit',JSON.stringify(report));
     assert.ok(contact.length>0);
+    assert.ok(maxFrameDelta<.38,'no abrupt arm quaternion jumps at 60Hz: '+JSON.stringify(report));
     assert.ok(report.contactBlade<.13,'actual blade must reach soil: '+JSON.stringify(report));
     assert.ok(report.contactSecondary<.09,'both palms must reach handle during contact: '+JSON.stringify(report));
     hoe.update(HOE_TIMING.end);hoe.restore();
