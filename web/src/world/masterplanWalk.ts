@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
 import {removeBakedHipTravel} from './characterAnimation.ts';
+import {HoeSwing} from './hoeSwing.ts';
 import {makeHouseCollisionMesh} from './houseCollision.ts';
 import {PLAN,PLAN_WALK,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk} from './masterplanLayout.ts';
 export function masterplanRampGeometry(){
@@ -47,8 +48,12 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  atlas.flipY=true;applyHandPaintedMaterials(model,anisotropy,atlas);model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
  const mixer=new THREE.AnimationMixer(model);const idle=model.animations[0],walking=THREE.AnimationClip.parse(JSON.parse(String(raw)));
  removeBakedHipTravel(idle,'idle');removeBakedHipTravel(walking,'walk');const a=mixer.clipAction(idle),w=mixer.clipAction(walking);a.play();let active=a;
- actor.visible=false;scene.add(actor);
+ actor.visible=false;scene.add(actor);actor.updateMatrixWorld(true);
+ const hoe=new HoeSwing(actor);let equipped=false;
+ function equip(value:boolean){equipped=value;hoe.updateCarry(value)}
+ function swing(groundOffset:number,distance:number,contact:boolean){if(hoe.active)return false;hoe.start(THREE.MathUtils.clamp(groundOffset,-.18,.30),distance,contact);return true}
  function move(dx:number,dz:number,dt:number){
+  if(hoe.active){dx=0;dz=0}
   const old=body.translation(),length=Math.hypot(dx,dz),amount=Math.min(dt,.05)*3.3;
   if(length>1){dx/=length;dz/=length}
   controller.computeColliderMovement(shape,{x:dx*amount,y:-.18,z:dz*amount});
@@ -57,8 +62,9 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   const now=body.translation();actor.position.set(now.x,now.y-height,now.z);
   const moved=Math.hypot(now.x-old.x,now.z-old.z)>.001;const next=moved?w:a;
   if(active!==next){next.reset().play().crossFadeFrom(active,.15,false);active=next}
-  if(moved)actor.rotation.y=Math.atan2(now.x-old.x,now.z-old.z);mixer.update(dt);
+  if(moved)actor.rotation.y=Math.atan2(now.x-old.x,now.z-old.z);
+  hoe.restore();mixer.update(dt);hoe.update(dt);hoe.updateCarry(equipped);
  }
  move(0,0,1/60);
- return {actor,move,body,world};
+ return {actor,move,body,world,equip,swing,get swinging(){return hoe.active}};
 }

@@ -115,10 +115,21 @@ jobs:
         run: npm run test:earth-review
       - name: Verify native Three.js world JSON round-trip
         run: node --experimental-strip-types --test tests/world-export.test.mjs
+      - name: Verify masterplan layout and relocated plot identity
+        run: node --experimental-strip-types --test tests/masterplan-layout.test.mjs tests/masterplan-farm.test.mjs
       - name: Type-check and build
         run: npm run build
       - name: Verify production entry point
         run: test -s dist/index.html
+      - name: Verify masterplan real browser exploration and safe action
+        run: node scripts/check-masterplan-browser.mjs
+      - name: Save masterplan visual QA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: masterplan-visual-qa
+          path: web/artifacts/masterplan/*.jpg
+          if-no-files-found: ignore
       - name: Verify explicit legacy terrain fallback and farming
         env:
           UNIFIED_TERRAIN_PREVIEW: '0'

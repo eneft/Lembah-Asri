@@ -90,7 +90,7 @@ export class GardenSurface {
   }
 
   /** Extend the existing painted courtyard material, including its creek cutout and outer alpha. */
-  bind(material: THREE.MeshBasicMaterial) {
+  bind(material: THREE.MeshBasicMaterial, groundNormal: 'z' | 'y' = 'z') {
     const previous = material.onBeforeCompile;
     const previousKey = material.customProgramCacheKey();
     material.onBeforeCompile = (shader, renderer) => {
@@ -100,7 +100,7 @@ export class GardenSurface {
       shader.uniforms.uFarmFocus = { value: this.focus };
       shader.vertexShader = 'attribute vec3 gardenPaint;\nvarying vec4 vPlotPaint;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\n' +
-        'vPlotPaint = vec4(gardenPaint, clamp(1.0 + dot(normal - vec3(0.,0.,1.), vec3(-.40,.23,.56)), .77, 1.14));');
+        'vPlotPaint = vec4(gardenPaint, clamp(1.0 + dot(normal - '+(groundNormal==='y'?'vec3(0.,1.,0.), vec3(-.40,.56,.23)':'vec3(0.,0.,1.), vec3(-.40,.23,.56)')+'), .77, 1.14));');
       shader.fragmentShader = 'uniform sampler2D uGardenPigment;\nuniform sampler2D uFarmSoil;\n' +
         'uniform vec2 uFarmFocus;\nvarying vec4 vPlotPaint;\n' + shader.fragmentShader.replace(
           '#include <map_fragment>', [
@@ -119,7 +119,7 @@ export class GardenSurface {
             '}'
           ].join('\n'));
     };
-    material.customProgramCacheKey = () => previousKey + '|home-garden-field-v1';
+    material.customProgramCacheKey = () => previousKey + '|home-garden-field-v1-'+groundNormal;
     material.needsUpdate = true;
   }
 
