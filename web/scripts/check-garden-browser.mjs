@@ -408,7 +408,7 @@ try {
           hand.getWorldPosition(a);tool.localToWorld(b);
           return a.distanceTo(b);
         });
-        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,ground:tool.userData.hoeGround,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
+        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,ground:tool.userData.hoeGround,clearance:tool.userData.hoeClearance,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
       }
       if((started&&!tool?.visible)||performance.now()-begin>60_000){
         window.hoeReview.finished=started&&!tool?.visible;return;
@@ -436,7 +436,10 @@ try {
   assert.ok(hoeReview.samples.some(s=>s.secondaryContact),'secondary hand must achieve a real grip in at least one working phase');
   assert.ok(hoeReview.samples.every(s=>s.skin?.count>0&&s.skin.finite&&s.skin.p05>.45&&s.skin.p95<1.8&&s.skin.torso?.count>0&&s.skin.torso.finite&&s.skin.torso.p05>.50&&s.skin.torso.p95<1.65&&s.skin.torso.severe/s.skin.torso.count<.06),
     'actual skinned arm/hand edge strain outside safe envelope: '+JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,skin:s.skin}))));
-  console.log('Hand-led tool diagnostics',JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,blade:s.blade,errors:s.errors,skin:s.skin}))));
+  console.log('Hand-led tool diagnostics',JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,blade:s.blade,errors:s.errors,skin:s.skin,clearance:s.clearance}))));
+  const raised=hoeReview.samples.filter(s=>s.clearance?.windup>.8&&s.weight>.99);
+  assert.ok(raised.length>0&&raised.every(s=>s.clearance.headShaft>.055),'raised shaft clears the head joint');
+  assert.ok(raised.some(s=>s.clearance.bladeSide>.10),'blade lifts on the anatomical right side');
   // Test actual bone rotations, not just the pose-channel numbers.
   const moved=(name)=>hoeReview.samples.some(s=>(s.rig?.['mixamorig'+name]??0)>.025);
   for(const name of ['Hips','Spine','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftShoulder','RightShoulder','LeftArm','RightArm','LeftForeArm','RightForeArm','Neck','Head']){

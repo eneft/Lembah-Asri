@@ -341,6 +341,15 @@ export class HoeSwing {
   /** FK primary motion, expressed in actor space and evaluated on the real
    * rig. The shoulder moves through an arc; forearm flexes on the calibrated
    * elbow hinge. Neither hand nor finger orientation is forced to the tool. */
+  // Infer anatomical left/right from the actual rig in actor space; imported
+  // FBX axis conventions need not agree with a hard-coded world X sign.
+  private outward(arm:Limb) {
+    const other=this.arms.find(a=>a!==arm);
+    const x=this.root.worldToLocal(arm.upper.getWorldPosition(vec())).x;
+    const opposite=other?this.root.worldToLocal(other.upper.getWorldPosition(vec())).x:0;
+    return Math.sign(x-opposite)||-arm.side;
+  }
+
   private primaryPose(arm:Limb,pose:Pose) {
     const {upper,fore,hand}=arm;
     this.remember(upper);this.remember(fore);this.remember(hand);
@@ -350,7 +359,11 @@ export class HoeSwing {
     const high=smooth(-pose.angle,0,1.02);
     const strike=smooth(pose.angle,1.1,2.48);
     const current=fore.getWorldPosition(vec()).sub(upper.getWorldPosition(vec())).normalize();
-    const localDir=vec().set(.26+strike*.10,-.82+high*.65,.52+high*.36);
+    // Keep the elbow on its own side during the lift. Retain the proven
+    // contact stance while the blade approaches the selected soil plot.
+    const windup=(1-smooth(pose.angle,.3,1.65))*pose.grip;
+    const lateral=THREE.MathUtils.lerp(.26+strike*.10,this.outward(arm)*.42,windup);
+    const localDir=vec().set(lateral,-.82+high*.65,.52+high*.36);
     const desired=localDir.normalize().applyQuaternion(this.root.getWorldQuaternion(quat()));
     const world=quat().setFromUnitVectors(current,desired).multiply(upper.getWorldQuaternion(quat()));
     const local=upper.parent!.getWorldQuaternion(quat()).invert().multiply(world);
@@ -401,8 +414,13 @@ export class HoeSwing {
     const primaryPalm=this.palm(primary.hand);
     // Preferred shaft follows the authored arc, not a fixed world position.
     // Unwrapped pitch prevents a shortest-arc reversal in the windup.
+    const side=this.outward(primary);
+    const windup=(1-smooth(pose.angle,.30,1.65))*pose.grip;
+    // Angle the blade diagonally OUTSIDE the right shoulder. A centered
+    // vertical shaft masks the face and forces both arms across the chest.
     const preferred=quat().setFromEuler(new THREE.Euler(
-      THREE.MathUtils.lerp(2.36,pose.angle,pose.grip),0,-.15*(1-pose.grip))).premultiply(rootQ);
+      THREE.MathUtils.lerp(2.36,pose.angle,pose.grip),0,
+      -.15*(1-pose.grip)-side*.50*windup,'ZYX')).premultiply(rootQ);
     // During contact, align the blade with the requested soil point by changing
     // the prop's pose/socket, NEVER by extending or twisting the primary arm.
     const planting=smooth(pose.angle,1.65,2.48)*pose.grip;
@@ -431,7 +449,12 @@ export class HoeSwing {
     const closest=THREE.MathUtils.clamp(.17,projection-span,projection+span);
     const secondaryOffset=THREE.MathUtils.clamp(THREE.MathUtils.lerp(.17,closest,.92),.08,.368);
     const target=primaryPalm.clone().addScaledVector(direction,secondaryOffset);
-    const pole=this.root.localToWorld(vec().set(.45,.85-beat.shoulder*.25,.24+beat.shift));
+    const shoulderLocal=this.root.worldToLocal(shoulder.clone());
+    // Elbow pole on the support arm's own anatomical side, not through the
+    // torso. Smoothly open the elbow a little further during the lift.
+    const pole=this.root.localToWorld(vec().set(
+      shoulderLocal.x+this.outward(secondary)*(.25+.10*windup),
+      .85-beat.shoulder*.25,.24+beat.shift));
     this.assist(secondary,target,pole,pose.grip);
     // The secondary palm can steer the shaft a limited amount. The main
     // hand never loses its grip, even during transition back to locomotion.
@@ -444,6 +467,20 @@ export class HoeSwing {
       const correction=quat().setFromUnitVectors(direction,actual);
       const blend=Math.min(1,.48/Math.max(.001,correction.angleTo(quat())))*pose.grip*(1-planting*.93)*smooth(separation,.04,.08)*(1-smooth(separation,.43,.52));
       shaft.applyQuaternion(quat().slerp(correction,blend)).normalize();
+    }
+    // Head clearance on the actual transformed shaft segment. Only the
+    // prop changes orientation; neither wrist is forced to compensate.
+    // During the strike the existing soil-target constraint takes priority.
+    if(this.head&&windup>0){
+      const head=this.head.getWorldPosition(vec());
+      const relative=head.sub(primaryPalm);
+      const along=THREE.MathUtils.clamp(relative.dot(shaft),-primaryOffset,1.15-primaryOffset);
+      const clearance=relative.clone().addScaledVector(shaft,-along).length();
+      const need=(1-smooth(clearance,.075,.16))*windup;
+      const outward=vec().set(side,0,0).applyQuaternion(rootQ);
+      // Prevent secondary-palm steering from bringing the shaft back
+      // through the face. Smooth strength avoids another pose snap.
+      shaft.addScaledVector(outward,.60*need).normalize();
     }
     // Re-orient the same rigid tool around its hand socket.
     const orientation=quat().setFromUnitVectors(direction,shaft).multiply(preferred);
@@ -458,6 +495,18 @@ export class HoeSwing {
     this.tool.userData.hoeBlade=this.root.worldToLocal(this.tool.localToWorld(HOE_EDGE.clone())).toArray();
     this.tool.userData.hoeGround=this.ground;
     this.tool.userData.hoePalmErrors=[secondaryError,this.tool.userData.hoePrimarySocketError];
+    const localPalm=this.root.worldToLocal(primaryPalm.clone());
+    const localSecond=this.root.worldToLocal(secondPalm.clone());
+    const localPrimaryElbow=this.root.worldToLocal(primary.fore.getWorldPosition(vec()));
+    const localSecondaryElbow=this.root.worldToLocal(secondary.fore.getWorldPosition(vec()));
+    const headRelative=this.head?.getWorldPosition(vec()).sub(primaryPalm);
+    const headAlong=headRelative?THREE.MathUtils.clamp(headRelative.dot(shaft),-primaryOffset,1.15-primaryOffset):0;
+    this.tool.userData.hoeClearance={
+      windup,side,primaryPalm:localPalm.toArray(),secondaryPalm:localSecond.toArray(),
+      primaryElbow:localPrimaryElbow.toArray(),secondaryElbow:localSecondaryElbow.toArray(),
+      headShaft:headRelative?headRelative.addScaledVector(shaft,-headAlong).length():null,
+      bladeSide:side*(this.tool.userData.hoeBlade[0]-localPalm.x)
+    };
   }
 
   private soilCrumbs() {

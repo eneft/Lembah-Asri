@@ -332,7 +332,7 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
       previousPose=currentPose;
       const u=tool.userData;
       data.push({t:u.hoeElapsed,phase:u.hoePhase,errors:u.hoePalmErrors,blade:u.hoeBlade,
-        grip:u.hoeWeight,ground:u.hoeGround,arms:u.hoeArmAudit});
+        grip:u.hoeWeight,ground:u.hoeGround,arms:u.hoeArmAudit,clearance:u.hoeClearance});
       assert.ok(u.hoePrimarySocketError<.002,'primary palm attachment must remain exact');
       assert.ok(u.hoeArmAudit.every(a=>a.finite&&a.upperDelta<=1.20&&a.foreDelta<=1.22&&a.wristDelta<.001));
       for(const {b,position,scale} of snapshots){
@@ -343,6 +343,12 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
       }
     }
     const working=data.filter(s=>s.grip>.99),contact=working.filter(s=>s.phase==='contact');
+    const raised=data.filter(s=>s.clearance?.windup>.8&&s.grip>.99);
+    const clearanceReport={frames:raised.length,minHeadShaft:Math.min(...raised.map(s=>s.clearance.headShaft)),
+      maxOutwardBlade:Math.max(...raised.map(s=>s.clearance.bladeSide))};
+    console.log('Right shoulder windup clearance',JSON.stringify(clearanceReport));
+    assert.ok(raised.length>0&&clearanceReport.minHeadShaft>.055,'shaft must clear head joint in raised pose: '+JSON.stringify(clearanceReport));
+    assert.ok(clearanceReport.maxOutwardBlade>.10,'blade must lift to right shoulder side');
     const report={ground,frames:data.length,maxFrameDelta,primary:Math.max(...data.map(s=>s.errors[1])),
       maxSecondary:Math.max(...working.map(s=>s.errors[0])),contactSecondary:Math.max(...contact.map(s=>s.errors[0])),
       contactBlade:Math.max(...contact.map(s=>Math.abs(s.blade[1]-ground-.018)))};
