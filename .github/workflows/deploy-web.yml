@@ -43,6 +43,10 @@ jobs:
         working-directory: web
         run: npm run test:farm-browser
 
+      - name: Verify masterplan browser before publish
+        working-directory: web
+        run: node scripts/check-masterplan-browser.mjs
+
       - name: Prepare GitHub Pages package
         run: |
           mkdir -p build/pages

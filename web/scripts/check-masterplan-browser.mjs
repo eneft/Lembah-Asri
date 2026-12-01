@@ -14,7 +14,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
- const page=await browser.newPage({viewport:{width:960,height:640},deviceScaleFactor:1});
+ const page=await browser.newPage({viewport:{width:960,height:640},deviceScaleFactor:.75});
  const failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|Masterplan walk failed/i.test(m.text()))failures.push(m.text())});
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1',{waitUntil:'domcontentloaded'});
  const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000});
@@ -33,8 +33,8 @@ try{
  await page.getByRole('button',{name:'Action',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('[data-swinging="true"]'),null,{timeout:20000});
  assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('lembah-asri:home-garden:v1:')).length),0,'free swing never modifies farm');
+ await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:60000});
  await page.screenshot({path:'artifacts/masterplan/character.jpg'});
- await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:30000});
  // Navigate across the actual yard with keyboard; no teleport or save injection.
  async function hold(keys,axis,target){for(const k of keys)await page.keyboard.down(k);try{await page.waitForFunction(({axis,target})=>Number(document.querySelector('[data-walk-position]').dataset.walkPosition.split(',')[axis])*(axis===0?1:-1)>target*(axis===0?1:-1),{axis,target},{timeout:120000})}finally{for(const k of keys)await page.keyboard.up(k)}}
  await hold(['d','s'],0,-20.8);await hold(['w','d'],2,5.1);
@@ -42,7 +42,7 @@ try{
  const id=await host.getAttribute('data-farm-plot');assert.ok(id!==null&&id!=='');
  await page.getByRole('button',{name:'Action',exact:true}).click();
  await page.waitForFunction(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)||'null')?.tilled,id,{timeout:30000});
- await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:60000});
  assert.equal(await host.getAttribute('data-farm-plot'),id,'hoe facing must not change the worked target');
  assert.match(await host.getAttribute('data-farm-actions'),/water/);
  await page.getByRole('button',{name:'Siram',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();

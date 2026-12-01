@@ -167,11 +167,12 @@ export async function mountMasterplan(root:HTMLElement){
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
  renderer.setAnimationLoop(()=>{
-  const dt=Math.min(.05,clock.getDelta());elapsed+=dt;water.material.uniforms.time.value=elapsed;
+  // Keep physics steps bounded, without slowing the action clock on low FPS.
+  const frameTime=Math.min(.25,Math.max(0,clock.getDelta())),dt=Math.min(.05,frameTime);elapsed+=frameTime;water.material.uniforms.time.value=elapsed;
   if(walking&&walk){const forward=Number(keys.has('w'))-Number(keys.has('s')),side=Number(keys.has('d'))-Number(keys.has('a'));
    const heading=new THREE.Vector3();camera.getWorldDirection(heading);heading.y=0;heading.normalize();
    const right=new THREE.Vector3(-heading.z,0,heading.x),before=walk.actor.position.clone();
-   const dir=heading.multiplyScalar(forward).addScaledVector(right,side);walk.move(dir.x,dir.z,dt);
+   const dir=heading.multiplyScalar(forward).addScaledVector(right,side);walk.move(dir.x,dir.z,dt,frameTime);
    updateFarm();refreshFarm();
    host.dataset.swinging=String(walk.swinging);
    const delta=walk.actor.position.clone().sub(before);camera.position.add(delta);controls.target.add(delta);
