@@ -4,6 +4,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { PLAN,RIVER,FENCE_RUNS,TREES,planHeight,riverAt,earthWeight,grassZone,riverLevel } from './masterplanLayout.ts';
 import { gardenProfile } from './gardenLayout.ts';
+import {GardenSurface} from './gardenSurface.ts';
+import {HomeFarm,type FarmHUD} from './homeFarm.ts';
+import {farmKeys,farmLabels,type FarmAction} from './farmPlots.ts';
+import {FARM_OFFSET,legacyFarmPosition,masterplanPlots,masterplanFarmHeight} from './masterplanFarm.ts';
 import { makeSpringGrassGeometry } from './springMeadow.ts';
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
 import { createHousePainterlyMaterial } from './housePainterlyMaterial.ts';
@@ -53,9 +57,14 @@ export async function mountMasterplan(root:HTMLElement){
  const water=new THREE.Mesh(wg,new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:{time:{value:0}},vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform float time;varying vec3 v;void main(){float r=sin(v.x*5.+v.z*2.8+time*1.4)*sin(v.z*4.5-v.x*1.7-time*.7);vec3 c=mix(vec3(.055,.34,.38),vec3(.28,.62,.63),smoothstep(.3,.95,r));gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}'}));water.name='Continuous upstream downstream water';scene.add(water);
  // Existing four-row garden artwork and relief, not an added backyard farm.
  const gardenG=new THREE.PlaneGeometry(PLAN.garden.width,PLAN.garden.depth,64,64);gardenG.rotateX(-Math.PI/2);
- const gp=gardenG.attributes.position,uv=gardenG.attributes.uv;
- for(let i=0;i<gp.count;i++){const x=gp.getX(i)+PLAN.garden.x,z=gp.getZ(i)+PLAN.garden.z;gp.setXYZ(i,x,planHeight(x,z)+gardenProfile(uv.getX(i),1-uv.getY(i)).height+.03,z)}
- gardenG.computeVertexNormals();const gm=new THREE.Mesh(gardenG,new THREE.MeshBasicMaterial({map:garden,toneMapped:false}));gm.name='Existing front garden rows';scene.add(gm);
+ const gp=gardenG.attributes.position,uv=gardenG.attributes.uv,paint=new Float32Array(gp.count*3);
+ for(let i=0;i<gp.count;i++){const x=gp.getX(i)+PLAN.garden.x,z=gp.getZ(i)+PLAN.garden.z;const profile=gardenProfile(uv.getX(i),1-uv.getY(i));gp.setXYZ(i,x,planHeight(x,z)+profile.height+FARM_OFFSET.y,z);paint.set([uv.getX(i),uv.getY(i),1],i*3)}
+ gardenG.setAttribute('gardenPaint',new THREE.BufferAttribute(paint,3));gardenG.computeVertexNormals();
+ const gardenMaterial=new THREE.MeshBasicMaterial({map:garden,toneMapped:false});
+ const farmSurface=new GardenSurface();farmSurface.bind(gardenMaterial,'y');await farmSurface.loadArt();
+ farmSurface.crops.position.set(FARM_OFFSET.x,FARM_OFFSET.y,FARM_OFFSET.z);scene.add(farmSurface.crops);
+ const farm=new HomeFarm(farmSurface);
+ const gm=new THREE.Mesh(gardenG,gardenMaterial);gm.name='Existing front garden rows';scene.add(gm);
  // Stable 3D grass: one retained set of roots, no camera-distance removal.
  let seed=20261201;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
  const points:{x:number;z:number;h:number;yaw:number;value:number}[]=[];
@@ -111,17 +120,49 @@ export async function mountMasterplan(root:HTMLElement){
   const b=document.createElement('button');b.textContent=label;b.style.cssText='height:54px;font-size:25px;border-radius:12px;background:#fff0d5;color:#513f2b;touch-action:none;grid-column:'+col+';grid-row:'+row;
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(key)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(key);pad.append(b);
  }host.append(pad);
- window.addEventListener('keydown',e=>{const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
+ const farmPanel=document.createElement('div');farmPanel.style.cssText='position:absolute;z-index:3;right:12px;bottom:20px;max-width:42vw;display:none;padding:8px;background:#fff0d5e8;color:#513f2b;border-radius:10px;font:12px system-ui';host.append(farmPanel);
+ const farmInfo=document.createElement('div');farmInfo.style.cssText='margin-bottom:5px';farmPanel.append(farmInfo);
+ const toolRow=document.createElement('div');toolRow.style.cssText='display:flex;flex-wrap:wrap;gap:4px';farmPanel.append(toolRow);
+ let selection:FarmHUD|null=null;let equipped:FarmAction='hoe';
+ let farmTarget:{id:number;x:number;z:number}|undefined;
+ function updateFarm(){if(!walk)return;const p=walk.actor.position;
+  if(farmTarget&&Math.hypot(p.x-farmTarget.x,p.z-farmTarget.z)>.24)farmTarget=undefined;
+  const q=legacyFarmPosition(p.x,p.y,p.z);farm.update(q.x,q.y,q.z,walk.actor.rotation.y,farmTarget?.id);
+ }
+ const toolButtons=new Map<FarmAction,HTMLButtonElement>();
+ for(const tool of farmKeys){const b=document.createElement('button');b.textContent=farmLabels[tool];b.style.cssText='padding:6px;border:1px solid #b99a68;border-radius:5px;background:#fff8e8';b.onclick=()=>{equipped=tool;walk?.equip(tool==='hoe');refreshFarm()};toolButtons.set(tool,b);toolRow.append(b)}
+ const action=document.createElement('button');action.textContent='Action';action.style.cssText='margin-top:6px;padding:9px;width:100%;background:#527c40;color:white;border:0;border-radius:6px;font-weight:bold';farmPanel.append(action);
+ function refreshFarm(){for(const [key,b] of toolButtons)b.style.background=key===equipped?'#dfcb95':'#fff8e8';
+  farmInfo.textContent=selection?'Bedengan '+selection.row+' · Petak '+selection.spot+' — '+selection.description:'Dekati bedengan untuk berkebun';
+  host.dataset.farmPlot=selection?String(selection.id):'';host.dataset.farmActions=selection?.actions.join(',')??'';
+  action.disabled=!!walk?.swinging||(equipped!=='hoe'&&!selection?.actions.includes(equipped));
+ }
+ farm.setListener(hud=>{selection=hud;refreshFarm()});
+ function trigger(){if(!walking||!walk||walk.swinging)return;const p=walk.actor.position;
+  updateFarm();
+  if(equipped==='hoe'){
+   const plot=selection&&selection.actions.includes('hoe')?masterplanPlots[selection.id]:undefined;
+   const worked=!!plot&&farm.act('hoe',plot.id);
+   if(worked&&plot)farmTarget={id:plot.id,x:p.x,z:p.z};
+   if(worked&&plot&&Math.hypot(plot.x-p.x,plot.z-p.z)>.05)walk.actor.rotation.y=Math.atan2(plot.x-p.x,plot.z-p.z);
+   const d=worked&&plot?THREE.MathUtils.clamp(Math.hypot(plot.x-p.x,plot.z-p.z),.62,.95):.82;
+   const x=p.x+d*Math.sin(walk.actor.rotation.y),z=p.z+d*Math.cos(walk.actor.rotation.y);
+   walk.swing(masterplanFarmHeight(x,z)-p.y,d,worked);
+  }else if(selection&&selection.actions.includes(equipped)){const id=selection.id;if(farm.act(equipped,id))farmTarget={id,x:p.x,z:p.z};}
+  refreshFarm();
+ }
+ action.onclick=trigger;
+ window.addEventListener('keydown',e=>{if(walking&&!e.repeat&&(e.code==='KeyE'||e.code==='Space')){trigger();e.preventDefault();return}const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
  window.addEventListener('keyup',e=>{const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
  window.addEventListener('blur',()=>keys.clear());
- walkButton.onclick=()=>{if(!walk)return;walking=!walking;keys.clear();walk.actor.visible=walking;pad.style.display=walking?'grid':'none';walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
+ walkButton.onclick=()=>{if(!walk)return;walking=!walking;keys.clear();walk.actor.visible=walking;pad.style.display=walking?'grid':'none';farmPanel.style.display=walking?'block':'none';walk.equip(walking&&equipped==='hoe');walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
   if(walking){controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView('overview');
  };
  if(!missing.length&&houseAnchor){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter'}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v1 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | Preview tata ruang, belum gameplay';
+ status.textContent='Lembah Asri — Masterplan 3D v1.2 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | Uji eksplorasi & farming';
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
@@ -131,6 +172,8 @@ export async function mountMasterplan(root:HTMLElement){
    const heading=new THREE.Vector3();camera.getWorldDirection(heading);heading.y=0;heading.normalize();
    const right=new THREE.Vector3(-heading.z,0,heading.x),before=walk.actor.position.clone();
    const dir=heading.multiplyScalar(forward).addScaledVector(right,side);walk.move(dir.x,dir.z,dt);
+   updateFarm();refreshFarm();
+   host.dataset.swinging=String(walk.swinging);
    const delta=walk.actor.position.clone().sub(before);camera.position.add(delta);controls.target.add(delta);
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
   }

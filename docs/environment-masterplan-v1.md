@@ -12,3 +12,6 @@ Next integration: update layout authority in gameplay, riverbank and bridge geom
 
 ## v1.1 exploration QA
 Corrected hill opening alignment. Preview adds actual 1.68m FBX with Idle/Walk clips, Rapier trimeshes for ground, garden, house and bridge, fence/trunk/rail collisions, swept river guard, keyboard/touch navigation. This is a layout traversal test, not the full farming/interaction/save loop. Main game remains unchanged.
+
+## v1.2 farming integration candidate
+Reuse HomeFarm, GardenSurface, FarmPlots, stable 24 plot IDs and existing localStorage keys through a reversible coordinate translation. Existing HoeSwing rig and free-swing guard reused. Action HUD bottom right, E/Space and touch. Back meadow is unchanged and not a plot yet. Add browser smoke for new scene and layout/plot/save regression tests. Chapter/story, jump/run, and full main game migration are not included; default game remains unchanged until end-to-end validation.

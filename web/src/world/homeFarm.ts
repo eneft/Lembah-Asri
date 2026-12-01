@@ -1,6 +1,6 @@
 import { GARDEN, gardenHeightAt, plantingPlaces } from './gardenLayout.ts';
 import { GardenSurface } from './gardenSurface.ts';
-import { FarmPlots, availableActions, cropStage, describePlot, reachablePlot, GROW_TIME, type FarmAction } from './farmPlots.ts';
+import { FarmPlots, availableActions, cropStage, describePlot, reachablePreferredPlot, GROW_TIME, type FarmAction } from './farmPlots.ts';
 
 export type FarmHUD = {
   chapter?: { location:string; goal:string; day:number; seeds:number; water:number; hasKit:boolean;
@@ -62,9 +62,9 @@ export class HomeFarm {
     this.publish(now);
   }
 
-  update(x: number, y: number, z: number, facing: number) {
+  update(x: number, y: number, z: number, facing: number, preferredId = -1) {
     const nearby = Math.abs(x - GARDEN.x) < 7 && Math.abs(z - GARDEN.z) < 7;
-    const id = nearby && y - gardenHeightAt(x, z) < .40 ? reachablePlot(x, z, facing) : -1;
+    const id = nearby && y - gardenHeightAt(x, z) < .40 ? reachablePreferredPlot(x, z, facing, preferredId) : -1;
     const now = Date.now();
     const grew = now >= this.nextGrowth;
     if (grew) this.grow(now);

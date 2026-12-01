@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdir} from 'node:fs/promises';
+import path from 'node:path';
+import {chromium} from 'playwright-core';
+const root=path.resolve('dist'),prefix='/Lembah-Asri/';
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.glb':'model/gltf-binary'};
+const server=createServer(async(req,res)=>{
+ const url=new URL(req.url,'http://localhost');const file=path.resolve(root,url.pathname.slice(prefix.length)||'index.html');
+ if(!url.pathname.startsWith(prefix)||!file.startsWith(root+path.sep)){res.writeHead(404).end();return}
+ try{const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(data)}catch{res.writeHead(404).end()}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+let browser;
+try{
+ browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+ const page=await browser.newPage({viewport:{width:960,height:640},deviceScaleFactor:1});
+ const failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|Masterplan walk failed/i.test(m.text()))failures.push(m.text())});
+ await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1',{waitUntil:'domcontentloaded'});
+ const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000});
+ await page.getByRole('button',{name:'Jelajah dengan karakter'}).waitFor({timeout:150000});
+ await mkdir('artifacts/masterplan',{recursive:true});await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
+ await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();
+ await page.waitForFunction(()=>document.querySelector('[data-walk-position]')?.dataset.walkPosition);
+ const pos=()=>host.getAttribute('data-walk-position').then(s=>s.split(',').map(Number));
+ const start=await pos();
+ // Fixed initial camera offset (5,4,7); D+S moves east with slight +Z.
+ await page.keyboard.down('d');await page.keyboard.down('s');
+ await page.waitForFunction(x=>Number(document.querySelector('[data-walk-position]').dataset.walkPosition.split(',')[0])>x+.65,start[0],{timeout:60000});
+ await page.keyboard.up('d');await page.keyboard.up('s');
+ const end=await pos();assert.ok(end[0]>start[0]+.65);
+ assert.ok(Math.abs(end[1])<.25,'character remains on terrain');
+ await page.getByRole('button',{name:'Action',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('[data-swinging="true"]'),null,{timeout:20000});
+ assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('lembah-asri:home-garden:v1:')).length),0,'free swing never modifies farm');
+ await page.screenshot({path:'artifacts/masterplan/character.jpg'});
+ await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:30000});
+ // Navigate across the actual yard with keyboard; no teleport or save injection.
+ async function hold(keys,axis,target){for(const k of keys)await page.keyboard.down(k);try{await page.waitForFunction(({axis,target})=>Number(document.querySelector('[data-walk-position]').dataset.walkPosition.split(',')[axis])*(axis===0?1:-1)>target*(axis===0?1:-1),{axis,target},{timeout:120000})}finally{for(const k of keys)await page.keyboard.up(k)}}
+ await hold(['d','s'],0,-20.8);await hold(['w','d'],2,5.1);
+ await page.waitForFunction(()=>document.querySelector('[data-farm-plot]')?.dataset.farmPlot!=='',null,{timeout:20000});
+ const id=await host.getAttribute('data-farm-plot');assert.ok(id!==null&&id!=='');
+ await page.getByRole('button',{name:'Action',exact:true}).click();
+ await page.waitForFunction(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)||'null')?.tilled,id,{timeout:30000});
+ await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:30000});
+ assert.equal(await host.getAttribute('data-farm-plot'),id,'hoe facing must not change the worked target');
+ assert.match(await host.getAttribute('data-farm-actions'),/water/);
+ await page.getByRole('button',{name:'Siram',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
+ await page.getByRole('button',{name:'Tanam sawi',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
+ const saved=await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id);
+ assert.ok(saved.tilled&&saved.wateredAt>0&&saved.plantedAt>0,'actual relocated farm plot worked, watered and planted');
+ await page.screenshot({path:'artifacts/masterplan/farm.jpg'});
+ await page.reload({waitUntil:'domcontentloaded'});await page.locator('[data-masterplan="ready"]').waitFor({timeout:150000});
+ assert.deepEqual(await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id),saved);
+ assert.deepEqual(failures,[]);
+ console.log('Masterplan real GLB loading, WebGL compilation, keyboard movement and safe free hoe action verified');
+}catch(error){console.error('Masterplan browser failed:',error);throw error}finally{await browser?.close();server.close()}

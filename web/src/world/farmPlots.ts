@@ -113,3 +113,11 @@ export function reachablePlot(x: number, z: number, facing: number): number {
   }
   return nearest;
 }
+
+/** Keep an explicitly worked plot selected while it remains in reach. Without
+ * a preferred ID, preserve the original facing-biased selection exactly. */
+export function reachablePreferredPlot(x:number,z:number,facing:number,preferredId=-1):number {
+  const p=Number.isInteger(preferredId)?plantingPlaces[preferredId]:undefined;
+  if(p && (p.x-x)**2+(p.z-z)**2<=1.65**2)return p.id;
+  return reachablePlot(x,z,facing);
+}
