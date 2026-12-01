@@ -1,3 +1,4 @@
+import {followJumpCameraHeight} from './characterAnimation.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -112,7 +113,7 @@ export async function mountMasterplan(root:HTMLElement){
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
  const wood=new THREE.Mesh(approach,basic('#956d48'));wood.name='Bridge approach ramps';scene.add(wood);
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(points.length);
- let walking=false;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;
+ let walking=false,touchRun=false,cameraY=0;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;
  const walkButton=document.createElement('button');walkButton.textContent='Memuat karakter…';walkButton.disabled=true;buttons.append(walkButton);
  const pad=document.createElement('div');pad.style.cssText='position:absolute;z-index:3;bottom:22px;left:22px;display:none;grid-template-columns:repeat(3,54px);gap:5px;touch-action:none';
  const keys=new Set<string>();const keymap:Record<string,string>={w:'w',arrowup:'w',a:'a',arrowleft:'a',s:'s',arrowdown:'s',d:'d',arrowright:'d'};
@@ -131,14 +132,17 @@ export async function mountMasterplan(root:HTMLElement){
  }
  const toolButtons=new Map<FarmAction,HTMLButtonElement>();
  for(const tool of farmKeys){const b=document.createElement('button');b.textContent=farmLabels[tool];b.style.cssText='padding:6px;border:1px solid #b99a68;border-radius:5px;background:#fff8e8';b.onclick=()=>{equipped=tool;walk?.equip(tool==='hoe');refreshFarm()};toolButtons.set(tool,b);toolRow.append(b)}
+ const locomotionRow=document.createElement('div');locomotionRow.style.cssText='display:flex;gap:5px;margin-top:6px';farmPanel.append(locomotionRow);
+ const runButton=document.createElement('button');runButton.textContent='Run';runButton.setAttribute('aria-pressed','false');runButton.style.cssText='flex:1;padding:8px;border:1px solid #b99a68;border-radius:5px;background:#fff8e8';runButton.onclick=()=>{touchRun=!touchRun;runButton.setAttribute('aria-pressed',String(touchRun));runButton.style.background=touchRun?'#dfcb95':'#fff8e8'};locomotionRow.append(runButton);
+ const jumpButton=document.createElement('button');jumpButton.textContent='Jump';jumpButton.style.cssText=runButton.style.cssText;jumpButton.onclick=()=>walk?.requestJump();locomotionRow.append(jumpButton);
  const action=document.createElement('button');action.textContent='Action';action.style.cssText='margin-top:6px;padding:9px;width:100%;background:#527c40;color:white;border:0;border-radius:6px;font-weight:bold';farmPanel.append(action);
  function refreshFarm(){for(const [key,b] of toolButtons)b.style.background=key===equipped?'#dfcb95':'#fff8e8';
   farmInfo.textContent=selection?'Bedengan '+selection.row+' · Petak '+selection.spot+' — '+selection.description:'Dekati bedengan untuk berkebun';
   host.dataset.farmPlot=selection?String(selection.id):'';host.dataset.farmActions=selection?.actions.join(',')??'';
-  action.disabled=!!walk?.swinging||(equipped!=='hoe'&&!selection?.actions.includes(equipped));
+  action.disabled=!!walk&&(walk.swinging||walk.jumping||!walk.grounded)||(equipped!=='hoe'&&!selection?.actions.includes(equipped));
  }
  farm.setListener(hud=>{selection=hud;refreshFarm()});
- function trigger(){if(!walking||!walk||walk.swinging)return;const p=walk.actor.position;
+ function trigger(){if(!walking||!walk||walk.swinging||walk.jumping||!walk.grounded)return;const p=walk.actor.position;
   updateFarm();
   if(equipped==='hoe'){
    const plot=selection&&selection.actions.includes('hoe')?masterplanPlots[selection.id]:undefined;
@@ -152,17 +156,17 @@ export async function mountMasterplan(root:HTMLElement){
   refreshFarm();
  }
  action.onclick=trigger;
- window.addEventListener('keydown',e=>{if(walking&&!e.repeat&&(e.code==='KeyE'||e.code==='Space')){trigger();e.preventDefault();return}const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
- window.addEventListener('keyup',e=>{const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
+ window.addEventListener('keydown',e=>{if(walking&&!e.repeat&&e.code==='KeyE'){trigger();e.preventDefault();return}if(walking&&e.code==='Space'){if(!e.repeat)walk?.requestJump();e.preventDefault();return}if(walking&&e.key==='Shift'){keys.add('shift');return}const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
+ window.addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
  window.addEventListener('blur',()=>keys.clear());
  walkButton.onclick=()=>{if(!walk)return;walking=!walking;keys.clear();walk.actor.visible=walking;pad.style.display=walking?'grid':'none';farmPanel.style.display=walking?'block':'none';walk.equip(walking&&equipped==='hoe');walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
-  if(walking){controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView('overview');
+  if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView('overview');
  };
  if(!missing.length&&houseAnchor){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter'}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v1.2 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | Uji eksplorasi & farming';
+ status.textContent='Lembah Asri — Masterplan 3D v1.3 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | Uji eksplorasi & farming';
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
@@ -172,10 +176,10 @@ export async function mountMasterplan(root:HTMLElement){
   if(walking&&walk){const forward=Number(keys.has('w'))-Number(keys.has('s')),side=Number(keys.has('d'))-Number(keys.has('a'));
    const heading=new THREE.Vector3();camera.getWorldDirection(heading);heading.y=0;heading.normalize();
    const right=new THREE.Vector3(-heading.z,0,heading.x),before=walk.actor.position.clone();
-   const dir=heading.multiplyScalar(forward).addScaledVector(right,side);walk.move(dir.x,dir.z,dt,frameTime);
+   const dir=heading.multiplyScalar(forward).addScaledVector(right,side);walk.move(dir.x,dir.z,dt,frameTime,touchRun||keys.has('shift'));
    updateFarm();refreshFarm();
-   host.dataset.swinging=String(walk.swinging);
-   const delta=walk.actor.position.clone().sub(before);camera.position.add(delta);controls.target.add(delta);
+   host.dataset.swinging=String(walk.swinging);host.dataset.motion=walk.motion;host.dataset.jumping=String(walk.jumping);host.dataset.grounded=String(walk.grounded);host.dataset.jumpPeak=walk.jumpPeak.toFixed(3);host.dataset.jumpCount=String(walk.jumpCount);
+   const delta=walk.actor.position.clone().sub(before);const nextY=followJumpCameraHeight(cameraY,walk.actor.position.y,walk.takeoffY,walk.jumping,frameTime);delta.y=nextY-cameraY;cameraY=nextY;camera.position.add(delta);controls.target.add(delta);
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
   }
   controls.update();renderer.render(scene,camera)

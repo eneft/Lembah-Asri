@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
-import {removeBakedHipTravel} from './characterAnimation.ts';
+import {removeBakedHipTravel,resolveLocomotion,jumpPoseTime,jumpMayFinish,steerAirVelocity,type CharacterMotion} from './characterAnimation.ts';
+import {activateCharacterMotion} from './animationState.ts';
+import {jumpSweep,jumpSubsteps,MASTERPLAN_JUMP_SPEED} from './masterplanMotion.ts';
+import {JumpVfx} from './jumpVfx.ts';
+import {RunVfx} from './runVfx.ts';
 import {HoeSwing} from './hoeSwing.ts';
 import {makeHouseCollisionMesh} from './houseCollision.ts';
 import {PLAN,PLAN_WALK,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk} from './masterplanLayout.ts';
@@ -42,29 +46,69 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const p=PLAN.spawn;const body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x,planHeight(p.x,p.z)+height+.02,p.z));
  const shape=world.createCollider(RAPIER.ColliderDesc.capsule(PLAN_WALK.halfHeight,PLAN_WALK.radius),body);
  const controller=world.createCharacterController(.012);controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);controller.setMaxSlopeClimbAngle(Math.PI/3);world.step();
- const [model,atlas,raw]=await Promise.all([new FBXLoader().loadAsync('./models/character/Idle.fbx'),new THREE.TextureLoader().loadAsync('./models/character/shaded.png'),new THREE.FileLoader().loadAsync('./models/character/clips/Walking.json')]);
+ const clipLoader=new THREE.FileLoader();
+ const [model,atlas,raw,runRaw,jumpRaw]=await Promise.all([new FBXLoader().loadAsync('./models/character/Idle.fbx'),new THREE.TextureLoader().loadAsync('./models/character/shaded.png'),clipLoader.loadAsync('./models/character/clips/Walking.json'),clipLoader.loadAsync('./models/character/clips/Running.json'),clipLoader.loadAsync('./models/character/clips/Jump.json')]);
  const box=new THREE.Box3().setFromObject(model),scale=1.68/Math.max(.001,box.max.y-box.min.y);
  const actor=new THREE.Group();actor.name='Masterplan existing player 1.68m';model.scale.setScalar(scale);model.position.y=-box.min.y*scale;actor.add(model);
  atlas.flipY=true;applyHandPaintedMaterials(model,anisotropy,atlas);model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
- const mixer=new THREE.AnimationMixer(model);const idle=model.animations[0],walking=THREE.AnimationClip.parse(JSON.parse(String(raw)));
- removeBakedHipTravel(idle,'idle');removeBakedHipTravel(walking,'walk');const a=mixer.clipAction(idle),w=mixer.clipAction(walking);a.play();let active=a;
+ const mixer=new THREE.AnimationMixer(model);
+ const clips={idle:model.animations[0],walk:THREE.AnimationClip.parse(JSON.parse(String(raw))),run:THREE.AnimationClip.parse(JSON.parse(String(runRaw))),jump:THREE.AnimationClip.parse(JSON.parse(String(jumpRaw)))};
+ const actions:Partial<Record<CharacterMotion,THREE.AnimationAction>>={};
+ for(const name of ['idle','walk','run','jump'] as const){const clip=clips[name];removeBakedHipTravel(clip,name);const a=mixer.clipAction(clip);a.setLoop(name==='jump'?THREE.LoopOnce:THREE.LoopRepeat,name==='jump'?1:Infinity);a.clampWhenFinished=name==='jump';actions[name]=a}
+ let active=activateCharacterMotion(actions,undefined,'idle',0);
  actor.visible=false;scene.add(actor);actor.updateMatrixWorld(true);
- const hoe=new HoeSwing(actor);let equipped=false;
+ const hoe=new HoeSwing(actor),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
+ let grounded=false,jumping=false,leftGround=false,requested=false,vy=0,vx=0,vz=0,airTime=0,landing=-1,takeoffY=0,jumpPeak=0,jumpCount=0;
  function equip(value:boolean){equipped=value;hoe.updateCarry(value)}
- function swing(groundOffset:number,distance:number,contact:boolean){if(hoe.active)return false;hoe.start(THREE.MathUtils.clamp(groundOffset,-.18,.30),distance,contact);return true}
- function move(dx:number,dz:number,dt:number,animationDt=dt){
+ function swing(groundOffset:number,distance:number,contact:boolean){if(hoe.active||jumping||!grounded)return false;hoe.start(THREE.MathUtils.clamp(groundOffset,-.18,.30),distance,contact);return true}
+ function requestJump(){if(grounded&&!jumping&&!hoe.active)requested=true}
+ function move(dx:number,dz:number,dt:number,animationDt=dt,sprint=false){
   if(hoe.active){dx=0;dz=0}
-  const old=body.translation(),length=Math.hypot(dx,dz),amount=Math.min(dt,.05)*3.3;
+  const old=body.translation(),length=Math.hypot(dx,dz);
   if(length>1){dx/=length;dz/=length}
-  controller.computeColliderMovement(shape,{x:dx*amount,y:-.18,z:dz*amount});
-  const m=controller.computedMovement(),safe=guardWalk([old.x,old.z],[old.x+m.x,old.z+m.z]);
-  body.setNextKinematicTranslation({x:safe[0],y:old.y+m.y,z:safe[1]});world.timestep=Math.max(.001,Math.min(dt,.05));world.step();
+  const loc=resolveLocomotion(dx,dz,sprint);
+  const wantedX=loc.moving?dx*loc.speed:0,wantedZ=loc.moving?dz*loc.speed:0;
+  if(requested&&grounded&&!jumping&&!hoe.active){
+   jumping=true;leftGround=false;airTime=0;landing=-1;vy=MASTERPLAN_JUMP_SPEED;vx=wantedX;vz=wantedZ;takeoffY=old.y-height;jumpPeak=0;jumpCount++;
+   controller.disableSnapToGround();controller.disableAutostep();jumpVfx.start(actor.position);
+   active=activateCharacterMotion(actions,active,'jump',.08);
+  }
+  requested=false;
+  const inAir=jumping&&landing<0;
+  const steps=jumpSubsteps(inAir?animationDt:dt);
+  for(let i=0;i<steps.count;i++){
+   const step=steps.dt;if(step<=0)continue;
+   const p=body.translation(),flight=jumping&&landing<0;
+   let mx=wantedX*step,mz=wantedZ*step,my=-.18*step/Math.max(dt,1/60);
+   if(flight){
+    const steering=steerAirVelocity(vx,vz,wantedX,wantedZ,step);vx=steering.x;vz=steering.z;
+    const sweep=jumpSweep(vy,step);vy=sweep.vy;mx=vx*step;mz=vz*step;my=sweep.dy;airTime+=step;
+   }
+   controller.computeColliderMovement(shape,{x:mx,y:my,z:mz});
+   const m=controller.computedMovement(),safe=guardWalk([p.x,p.z],[p.x+m.x,p.z+m.z]);
+   body.setNextKinematicTranslation({x:safe[0],y:p.y+m.y,z:safe[1]});world.timestep=step;world.step();
+   const n=body.translation();grounded=controller.computedGrounded();
+   if(flight){
+    jumpPeak=Math.max(jumpPeak,n.y-height-takeoffY);
+    if(!grounded||n.y-height>takeoffY+.08)leftGround=true;
+    if(my>0&&m.y<my-.005)vy=Math.min(vy,0);
+    // Finish only on actual downward contact, not at the animation duration.
+    if(leftGround&&vy<=0&&grounded){landing=0;vy=0;controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);jumpVfx.land({x:n.x,y:n.y-height,z:n.z})}
+   }
+  }
   const now=body.translation();actor.position.set(now.x,now.y-height,now.z);
-  const moved=Math.hypot(now.x-old.x,now.z-old.z)>.001;const next=moved?w:a;
-  if(active!==next){next.reset().play().crossFadeFrom(active,.15,false);active=next}
-  if(moved)actor.rotation.y=Math.atan2(now.x-old.x,now.z-old.z);
+  const moved=Math.hypot(now.x-old.x,now.z-old.z)>.001;
+  if(moved){const angle=Math.atan2(now.x-old.x,now.z-old.z),delta=Math.atan2(Math.sin(angle-actor.rotation.y),Math.cos(angle-actor.rotation.y));actor.rotation.y+=delta*(1-Math.exp(-16*animationDt))}
+  if(jumping){
+   if(landing>=0)landing+=animationDt;
+   const action=actions.jump!;action.setEffectiveTimeScale(0);action.time=jumpPoseTime(clips.jump.duration,airTime,landing);
+   if(jumpMayFinish(leftGround,grounded,landing)){jumping=false;active=activateCharacterMotion(actions,active,moved?loc.motion:'idle',.12)}
+  }else active=activateCharacterMotion(actions,active,moved?loc.motion:'idle',.16);
   hoe.restore();mixer.update(animationDt);hoe.update(animationDt);hoe.updateCarry(equipped);
+  jumpVfx.update(animationDt,actor.position,airTime,jumping&&landing<0);
+  runVfx.track(actor.position,moved&&sprint&&grounded&&!jumping&&!hoe.active,animationDt);runVfx.update(animationDt);
  }
+
  move(0,0,1/60);
- return {actor,move,body,world,equip,swing,get swinging(){return hoe.active}};
+ return {actor,move,body,world,equip,swing,requestJump,get swinging(){return hoe.active},get grounded(){return grounded},get jumping(){return jumping},get motion(){return active??'idle'},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
 }
