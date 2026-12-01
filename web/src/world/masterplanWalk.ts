@@ -52,7 +52,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const hoe=new HoeSwing(actor);let equipped=false;
  function equip(value:boolean){equipped=value;hoe.updateCarry(value)}
  function swing(groundOffset:number,distance:number,contact:boolean){if(hoe.active)return false;hoe.start(THREE.MathUtils.clamp(groundOffset,-.18,.30),distance,contact);return true}
- function move(dx:number,dz:number,dt:number){
+ function move(dx:number,dz:number,dt:number,animationDt=dt){
   if(hoe.active){dx=0;dz=0}
   const old=body.translation(),length=Math.hypot(dx,dz),amount=Math.min(dt,.05)*3.3;
   if(length>1){dx/=length;dz/=length}
@@ -63,7 +63,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   const moved=Math.hypot(now.x-old.x,now.z-old.z)>.001;const next=moved?w:a;
   if(active!==next){next.reset().play().crossFadeFrom(active,.15,false);active=next}
   if(moved)actor.rotation.y=Math.atan2(now.x-old.x,now.z-old.z);
-  hoe.restore();mixer.update(dt);hoe.update(dt);hoe.updateCarry(equipped);
+  hoe.restore();mixer.update(animationDt);hoe.update(animationDt);hoe.updateCarry(equipped);
  }
  move(0,0,1/60);
  return {actor,move,body,world,equip,swing,get swinging(){return hoe.active}};
