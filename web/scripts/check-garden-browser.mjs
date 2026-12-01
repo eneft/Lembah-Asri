@@ -353,7 +353,7 @@ try {
           const names=mesh.skeleton.bones.map(b=>b.name);
           const armIndices=new Set(names.map((n,i)=>/mixamorig(Left|Right)(Shoulder|Arm|ForeArm|Hand)/.test(n)?i:-1).filter(i=>i>=0));
           for(let i=0;i<p.count;i++){
-            let w=0;for(let k=0;k<4;k++)if(armIndices.has(indices.getComponent(i,k)))w+=weights.getComponent(i,k);
+            let w=0;for(const get of ['getX','getY','getZ','getW'])if(armIndices.has(indices[get](i)))w+=weights[get](i);
             if(w>.5)influenced.add(i);
           }
           const count=index?index.count:p.count;
@@ -390,7 +390,7 @@ try {
     const tick=()=>{
       const actor=window.testScenes?.map(s=>s.getObjectByName('LembahAsri_PlayerRoot')).find(Boolean);
       const tool=actor?.getObjectByName('Cangkul');
-      if(actor&&!started&&!tool?.visible)sampleEdges(actor);
+      if(actor&&!started&&!tool?.visible){const baseline=sampleEdges(actor);window.hoeReview.baselineReady=baseline.count>0;}
       if(tool?.visible){
         started=true;
         const hands=['Left','Right'].map(side=>actor.getObjectByName('mixamorig'+side+'Hand'));
@@ -409,6 +409,7 @@ try {
     };
     requestAnimationFrame(tick);
   });
+  await page.waitForFunction(()=>window.hoeReview?.baselineReady,{timeout:30_000});
   await actionButton.tap();
   await page.waitForFunction(()=>window.hoeReview?.finished,{timeout:70_000});
   const hoeReview=await page.evaluate(()=>window.hoeReview);

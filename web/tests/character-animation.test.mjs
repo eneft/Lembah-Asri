@@ -322,7 +322,9 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
     hoe.start(ground,.82,true);
     const data=[];
     for(let i=0;i<Math.ceil(HOE_TIMING.end*60)-1;i++){
-      hoe.restore();mixer.update(1/60);hoe.update(1/60);
+      hoe.restore();mixer.update(1/60);
+      for(const sample of snapshots){sample.position.copy(sample.b.position);sample.scale.copy(sample.b.scale);}
+      hoe.update(1/60);
       if(!hoe.active)break;
       const u=tool.userData;
       data.push({t:u.hoeElapsed,phase:u.hoePhase,errors:u.hoePalmErrors,blade:u.hoeBlade,
