@@ -4,7 +4,7 @@ const vec = () => new THREE.Vector3();
 const quat = () => new THREE.Quaternion();
 const smooth = THREE.MathUtils.smoothstep;
 type Limb = { upper: THREE.Bone; fore: THREE.Bone; hand: THREE.Bone; side: number };
-export const HOE_TIMING = Object.freeze({ windup: .68, impact: .98, hold: 1.22, pull: 1.52, end: 2.02 });
+export const HOE_TIMING = Object.freeze({ windup: .43, impact: .67, hold: .83, pull: 1.02, end: 1.43 });
 // Lower cutting edge of the existing angled hoe blade, in tool space.
 export const HOE_EDGE = new THREE.Vector3(0,1.14,.21);
 type Pose = { angle:number; y:number; z:number; bend:number; crouch:number; twist:number; grip:number };
@@ -14,14 +14,14 @@ type BodyBeat = { shift:number; lateral:number; pelvisYaw:number; pelvisRoll:num
 export function sampleHoeBody(time:number):BodyBeat {
   const frames: Array<[number,BodyBeat]> = [
     [0,{shift:0,lateral:0,pelvisYaw:0,pelvisRoll:0,shoulder:0,neck:0,heel:0}],
-    [.32,{shift:-.045,lateral:-.026,pelvisYaw:-.10,pelvisRoll:-.055,shoulder:-.09,neck:-.045,heel:0}],
-    [.61,{shift:-.070,lateral:-.040,pelvisYaw:-.18,pelvisRoll:-.075,shoulder:-.16,neck:-.085,heel:0}],
-    [.79,{shift:.035,lateral:.018,pelvisYaw:.07,pelvisRoll:.025,shoulder:-.04,neck:.02,heel:.12}],
+    [.19,{shift:-.045,lateral:-.026,pelvisYaw:-.10,pelvisRoll:-.055,shoulder:-.09,neck:-.045,heel:0}],
+    [.39,{shift:-.070,lateral:-.040,pelvisYaw:-.18,pelvisRoll:-.075,shoulder:-.16,neck:-.085,heel:0}],
+    [.54,{shift:.035,lateral:.018,pelvisYaw:.07,pelvisRoll:.025,shoulder:-.04,neck:.02,heel:.12}],
     [HOE_TIMING.impact,{shift:.085,lateral:.032,pelvisYaw:.16,pelvisRoll:.065,shoulder:.17,neck:.16,heel:.25}],
-    [1.10,{shift:.095,lateral:.035,pelvisYaw:.18,pelvisRoll:.075,shoulder:.23,neck:.24,heel:.19}],
+    [.74,{shift:.095,lateral:.035,pelvisYaw:.18,pelvisRoll:.075,shoulder:.23,neck:.24,heel:.19}],
     [HOE_TIMING.hold,{shift:.075,lateral:.025,pelvisYaw:.12,pelvisRoll:.04,shoulder:.16,neck:.19,heel:.13}],
     [HOE_TIMING.pull,{shift:.015,lateral:.012,pelvisYaw:.06,pelvisRoll:.015,shoulder:.08,neck:.11,heel:.035}],
-    [1.85,{shift:0,lateral:0,pelvisYaw:0,pelvisRoll:0,shoulder:.015,neck:.025,heel:0}],
+    [1.25,{shift:0,lateral:0,pelvisYaw:0,pelvisRoll:0,shoulder:.015,neck:.025,heel:0}],
     [HOE_TIMING.end,{shift:0,lateral:0,pelvisYaw:0,pelvisRoll:0,shoulder:0,neck:0,heel:0}]
   ];
   for(let i=1;i<frames.length;i++){
@@ -48,23 +48,23 @@ function blend(a:Pose,b:Pose,u:number):Pose {
 export function sampleHoePose(time:number,ground:number,distance=.82):Pose {
   const angle=2.48;
   const edge=HOE_EDGE.clone().applyAxisAngle(vec().set(1,0,0),angle);
-  const impact:Pose={angle,y:ground+.018-edge.y,z:distance-edge.z,bend:.82,crouch:.15,twist:.06,grip:1};
+  const impact:Pose={angle,y:ground+.018-edge.y,z:distance-edge.z,bend:.65,crouch:.17,twist:.035,grip:1};
   const ready:Pose={angle:1.12,y:1.02,z:.24,bend:.12,crouch:.025,twist:0,grip:1};
-  const raised:Pose={angle:-1.02,y:1.31,z:.32,bend:-.16,crouch:.045,twist:-.22,grip:1};
+  const raised:Pose={angle:-.92,y:1.31,z:.32,bend:-.095,crouch:.035,twist:-.10,grip:1};
   const pullAngle=2.67;
   const pullEdge=HOE_EDGE.clone().applyAxisAngle(vec().set(1,0,0),pullAngle);
-  const pull:Pose={angle:pullAngle,y:ground+.11-pullEdge.y,z:distance-.16-pullEdge.z,bend:.58,crouch:.105,twist:.11,grip:1};
+  const pull:Pose={angle:pullAngle,y:ground+.11-pullEdge.y,z:distance-.16-pullEdge.z,bend:.43,crouch:.12,twist:.055,grip:1};
   const keys: Array<[number,Pose]> = [
-    [0,{...ready,bend:0,crouch:0,grip:0}], [.16,ready], [.49,raised], [HOE_TIMING.windup,raised],
+    [0,{...ready,bend:0,crouch:0,grip:0}], [.115,ready], [HOE_TIMING.windup,raised],
     [HOE_TIMING.impact,impact], [HOE_TIMING.hold,impact], [HOE_TIMING.pull,pull],
-    [1.84,ready], [HOE_TIMING.end,{...ready,bend:0,crouch:0,grip:0}]
+    [1.19,ready], [HOE_TIMING.end,{...ready,bend:0,crouch:0,grip:0}]
   ];
   for(let i=1;i<keys.length;i++){
     const [end,b]=keys[i], [start,a]=keys[i-1];
     if(time<=end){
       const u=THREE.MathUtils.clamp((time-start)/(end-start),0,1);
-      // Accelerate on the downstroke, with a short planted contact phase.
-      const eased=end===HOE_TIMING.impact?u*u:smooth(u,0,1);
+      // Continuous velocity at each pose boundary; avoid snapping at impact.
+      const eased=smooth(u,0,1);
       return blend(a,b,eased);
     }
   }
@@ -170,7 +170,7 @@ export function solveAnatomicalArm(upper:THREE.Bone,fore:THREE.Bone,hand:THREE.B
 
 // Local quaternion limits protect the original skinning envelope. Never solve
 // reach by translating/scaling a bone or by spinning the upper arm about its axis.
-export const HOE_ARM_LIMITS=Object.freeze({swing:1.35,twist:.42,elbow:1.38,wrist:.24});
+export const HOE_ARM_LIMITS=Object.freeze({swing:1.16,twist:.20,elbow:1.20,wrist:.24});
 export function limitArmSwing(base:THREE.Quaternion,desired:THREE.Quaternion,axis:THREE.Vector3,
   swingLimit:number=HOE_ARM_LIMITS.swing,twistLimit:number=HOE_ARM_LIMITS.twist) {
   const delta=base.clone().invert().multiply(desired).normalize();
@@ -205,6 +205,8 @@ export class HoeSwing {
   private readonly palmLocals=new Map<THREE.Bone,THREE.Vector3>();
   private readonly foreAxes=new Map<THREE.Bone,THREE.Vector3>();
   private readonly primaryGrip=.34;
+  private readonly assistDeltas=new Map<THREE.Bone,THREE.Quaternion>();
+  private frameDt=0;
   private readonly toes = new Map<THREE.Bone,THREE.Bone>();
   private plantedFeet: Array<{leg:Limb;target:THREE.Vector3;rotation:THREE.Quaternion;toe?:THREE.Vector3}>=[];
   private readonly root: THREE.Group;
@@ -283,6 +285,7 @@ export class HoeSwing {
 
   start(groundOffset: number,distance=.82,contactSoil=true) {
     this.contactSoil=contactSoil;
+    this.assistDeltas.clear();this.frameDt=0;
     this.carry.visible=false;
     this.restore();
     this.elapsed = 0;
@@ -338,6 +341,15 @@ export class HoeSwing {
   /** FK primary motion, expressed in actor space and evaluated on the real
    * rig. The shoulder moves through an arc; forearm flexes on the calibrated
    * elbow hinge. Neither hand nor finger orientation is forced to the tool. */
+  // Infer anatomical left/right from the actual rig in actor space; imported
+  // FBX axis conventions need not agree with a hard-coded world X sign.
+  private outward(arm:Limb) {
+    const other=this.arms.find(a=>a!==arm);
+    const x=this.root.worldToLocal(arm.upper.getWorldPosition(vec())).x;
+    const opposite=other?this.root.worldToLocal(other.upper.getWorldPosition(vec())).x:0;
+    return Math.sign(x-opposite)||-arm.side;
+  }
+
   private primaryPose(arm:Limb,pose:Pose) {
     const {upper,fore,hand}=arm;
     this.remember(upper);this.remember(fore);this.remember(hand);
@@ -347,17 +359,21 @@ export class HoeSwing {
     const high=smooth(-pose.angle,0,1.02);
     const strike=smooth(pose.angle,1.1,2.48);
     const current=fore.getWorldPosition(vec()).sub(upper.getWorldPosition(vec())).normalize();
-    const localDir=vec().set(.26+strike*.10,-.82+high*.65,.52+high*.36);
+    // Keep the elbow on its own side during the lift. Retain the proven
+    // contact stance while the blade approaches the selected soil plot.
+    const windup=(1-smooth(pose.angle,.3,1.65))*pose.grip;
+    const lateral=THREE.MathUtils.lerp(.26+strike*.10,this.outward(arm)*.42,windup);
+    const localDir=vec().set(lateral,-.82+high*.65,.52+high*.36);
     const desired=localDir.normalize().applyQuaternion(this.root.getWorldQuaternion(quat()));
     const world=quat().setFromUnitVectors(current,desired).multiply(upper.getWorldQuaternion(quat()));
     const local=upper.parent!.getWorldQuaternion(quat()).invert().multiply(world);
-    upper.quaternion.copy(base).slerp(limitArmSwing(base,local,fore.position,1.16,.22),pose.grip);
+    upper.quaternion.copy(base).slerp(limitArmSwing(base,local,fore.position,1.02,.16),pose.grip);
     const a=fore.getWorldPosition(vec()).sub(upper.getWorldPosition(vec()));
     const b=hand.getWorldPosition(vec()).sub(fore.getWorldPosition(vec()));
     const hinge=this.foreAxes.get(fore);
     if(hinge){
       const flex=a.angleTo(b),goal=.74+high*.48-strike*.16;
-      const correction=THREE.MathUtils.clamp(goal-flex,-.65,1.1)*pose.grip;
+      const correction=THREE.MathUtils.clamp(goal-flex,-.65,1.0)*pose.grip;
       fore.quaternion.premultiply(quat().setFromAxisAngle(hinge,correction)).normalize();
     }
   }
@@ -371,9 +387,19 @@ export class HoeSwing {
     const wristTarget=target.clone().sub(this.palm(hand).sub(hand.getWorldPosition(vec())));
     solveAnatomicalArm(upper,fore,hand,wristTarget,pole,1,this.armNormals.get(upper));
     const limited=limitArmSwing(uq,upper.quaternion,fore.position);
-    upper.quaternion.copy(uq).slerp(limited,weight);
     const desired=fore.quaternion.clone();
-    fore.quaternion.copy(fq).slerp(desired,Math.min(1,HOE_ARM_LIMITS.elbow/Math.max(.001,fq.angleTo(desired)))*weight);
+    const elbow=limitArmSwing(fq,desired,hand.position,HOE_ARM_LIMITS.elbow,.12);
+    // Filter relative to authored locomotion, rather than accumulating
+    // absolute IK transforms. Fade to exactly zero at the action boundary.
+    const filter=(bone:THREE.Bone,base:THREE.Quaternion,target:THREE.Quaternion)=>{
+      const delta=base.clone().invert().multiply(target);
+      const previous=this.assistDeltas.get(bone)??quat();
+      previous.slerp(delta,1-Math.exp(-32*Math.max(0,this.frameDt))).normalize();
+      this.assistDeltas.set(bone,previous);
+      bone.quaternion.copy(base).multiply(quat().slerp(previous,weight)).normalize();
+    };
+    filter(upper,uq,limited);
+    filter(fore,fq,elbow);
   }
 
   /** A rigid socket on the PRIMARY palm determines tool translation.
@@ -387,9 +413,14 @@ export class HoeSwing {
     const rootQ=this.root.getWorldQuaternion(quat());
     const primaryPalm=this.palm(primary.hand);
     // Preferred shaft follows the authored arc, not a fixed world position.
-    const carryQ=quat().setFromEuler(new THREE.Euler(2.36,0,-.15));
-    const actionQ=quat().setFromAxisAngle(vec().set(1,0,0),pose.angle);
-    const preferred=carryQ.slerp(actionQ,pose.grip).premultiply(rootQ);
+    // Unwrapped pitch prevents a shortest-arc reversal in the windup.
+    const side=this.outward(primary);
+    const windup=(1-smooth(pose.angle,.30,1.65))*pose.grip;
+    // Angle the blade diagonally OUTSIDE the right shoulder. A centered
+    // vertical shaft masks the face and forces both arms across the chest.
+    const preferred=quat().setFromEuler(new THREE.Euler(
+      THREE.MathUtils.lerp(2.36,pose.angle,pose.grip),0,
+      -.15*(1-pose.grip)-side*.50*windup,'ZYX')).premultiply(rootQ);
     // During contact, align the blade with the requested soil point by changing
     // the prop's pose/socket, NEVER by extending or twisting the primary arm.
     const planting=smooth(pose.angle,1.65,2.48)*pose.grip;
@@ -410,16 +441,20 @@ export class HoeSwing {
     const a=secondary.fore.getWorldPosition(vec()).distanceTo(shoulder);
     const b=secondary.hand.getWorldPosition(vec()).distanceTo(secondary.fore.getWorldPosition(vec()));
     // Choose a point along the shaft inside the short character's reach.
-    let secondaryOffset=.17,best=Infinity;
-    for(let i=0;i<=24;i++){
-      const offset=.08+i*.012;
-      const p=primaryPalm.clone().addScaledVector(direction,offset);
-      const reach=p.distanceTo(shoulder),max=(a+b)*.88;
-      const cost=Math.max(0,reach-max)**2+Math.max(0,(a+b)*.38-reach)**2+.02*(offset-.17)**2;
-      if(cost<best){best=cost;secondaryOffset=offset;}
-    }
+    // Continuous projected reach: no discrete 12 mm socket jumps.
+    const projection=shoulder.clone().sub(primaryPalm).dot(direction);
+    const perpendicular=primaryPalm.clone().addScaledVector(direction,projection).distanceTo(shoulder);
+    const radius=(a+b)*.88;
+    const span=Math.sqrt(Math.max(0,radius*radius-perpendicular*perpendicular));
+    const closest=THREE.MathUtils.clamp(.17,projection-span,projection+span);
+    const secondaryOffset=THREE.MathUtils.clamp(THREE.MathUtils.lerp(.17,closest,.92),.08,.368);
     const target=primaryPalm.clone().addScaledVector(direction,secondaryOffset);
-    const pole=this.root.localToWorld(vec().set(.45,.85-beat.shoulder*.25,.24+beat.shift));
+    const shoulderLocal=this.root.worldToLocal(shoulder.clone());
+    // Elbow pole on the support arm's own anatomical side, not through the
+    // torso. Smoothly open the elbow a little further during the lift.
+    const pole=this.root.localToWorld(vec().set(
+      shoulderLocal.x+this.outward(secondary)*(.25+.10*windup),
+      .85-beat.shoulder*.25,.24+beat.shift));
     this.assist(secondary,target,pole,pose.grip);
     // The secondary palm can steer the shaft a limited amount. The main
     // hand never loses its grip, even during transition back to locomotion.
@@ -427,11 +462,25 @@ export class HoeSwing {
     const between=secondPalm.clone().sub(primaryPalm);
     const separation=between.length();
     let shaft=direction.clone();
-    if(separation>.06&&separation<.48){
+    if(separation>1e-5){
       const actual=between.clone().normalize();
       const correction=quat().setFromUnitVectors(direction,actual);
-      const blend=Math.min(1,.48/Math.max(.001,correction.angleTo(quat())))*pose.grip*(1-planting*.93);
+      const blend=Math.min(1,.48/Math.max(.001,correction.angleTo(quat())))*pose.grip*(1-planting*.93)*smooth(separation,.04,.08)*(1-smooth(separation,.43,.52));
       shaft.applyQuaternion(quat().slerp(correction,blend)).normalize();
+    }
+    // Head clearance on the actual transformed shaft segment. Only the
+    // prop changes orientation; neither wrist is forced to compensate.
+    // During the strike the existing soil-target constraint takes priority.
+    if(this.head&&windup>0){
+      const head=this.head.getWorldPosition(vec());
+      const relative=head.sub(primaryPalm);
+      const along=THREE.MathUtils.clamp(relative.dot(shaft),-primaryOffset,1.15-primaryOffset);
+      const clearance=relative.clone().addScaledVector(shaft,-along).length();
+      const need=(1-smooth(clearance,.075,.16))*windup;
+      const outward=vec().set(side,0,0).applyQuaternion(rootQ);
+      // Prevent secondary-palm steering from bringing the shaft back
+      // through the face. Smooth strength avoids another pose snap.
+      shaft.addScaledVector(outward,.60*need).normalize();
     }
     // Re-orient the same rigid tool around its hand socket.
     const orientation=quat().setFromUnitVectors(direction,shaft).multiply(preferred);
@@ -446,12 +495,24 @@ export class HoeSwing {
     this.tool.userData.hoeBlade=this.root.worldToLocal(this.tool.localToWorld(HOE_EDGE.clone())).toArray();
     this.tool.userData.hoeGround=this.ground;
     this.tool.userData.hoePalmErrors=[secondaryError,this.tool.userData.hoePrimarySocketError];
+    const localPalm=this.root.worldToLocal(primaryPalm.clone());
+    const localSecond=this.root.worldToLocal(secondPalm.clone());
+    const localPrimaryElbow=this.root.worldToLocal(primary.fore.getWorldPosition(vec()));
+    const localSecondaryElbow=this.root.worldToLocal(secondary.fore.getWorldPosition(vec()));
+    const headRelative=this.head?.getWorldPosition(vec()).sub(primaryPalm);
+    const headAlong=headRelative?THREE.MathUtils.clamp(headRelative.dot(shaft),-primaryOffset,1.15-primaryOffset):0;
+    this.tool.userData.hoeClearance={
+      windup,side,primaryPalm:localPalm.toArray(),secondaryPalm:localSecond.toArray(),
+      primaryElbow:localPrimaryElbow.toArray(),secondaryElbow:localSecondaryElbow.toArray(),
+      headShaft:headRelative?headRelative.addScaledVector(shaft,-headAlong).length():null,
+      bladeSide:side*(this.tool.userData.hoeBlade[0]-localPalm.x)
+    };
   }
 
   private soilCrumbs() {
     const age=this.elapsed-HOE_TIMING.impact;
     const blade=this.tool.userData.hoeBlade as number[]|undefined;
-    this.dust.visible=this.contactSoil&&age>=0&&age<.48&&!!blade&&Math.abs(blade[1]-this.ground)<.18;
+    this.dust.visible=this.contactSoil&&age>=0&&age<.30&&!!blade&&Math.abs(blade[1]-this.ground)<.18;
     if(!this.dust.visible)return;
     for(let i=0;i<this.dust.count;i++){
       const theta=i*2.399963;
@@ -461,7 +522,7 @@ export class HoeSwing {
       this.dustTransform.position.set((blade?.[0]??-.035)+Math.cos(theta)*radius,
         this.ground+.025+height,(blade?.[2]??this.distance)+Math.sin(theta)*radius);
       this.dustTransform.rotation.set(theta+age*4,i+age*5,age*3);
-      this.dustTransform.scale.setScalar(Math.max(.001,1-age/.48)*(1+(i%3)*.22));
+      this.dustTransform.scale.setScalar(Math.max(.001,1-age/.30)*(1+(i%3)*.22));
       this.dustTransform.updateMatrix();
       this.dust.setMatrixAt(i,this.dustTransform.matrix);
     }
@@ -472,6 +533,7 @@ export class HoeSwing {
     if (!this.active) return;
     // Also safe when called without an animation mixer (tests, first frame).
     this.restore();
+    this.frameDt=dt;
     this.elapsed += dt;
     if (this.elapsed >= HOE_TIMING.end) { this.tool.visible = false; this.dust.visible=false; return; }
     const pose=sampleHoePose(this.elapsed,this.ground,this.distance);
@@ -496,18 +558,19 @@ export class HoeSwing {
         const localTarget=toe&&roll?target.clone().sub(toe).applyQuaternion(heelQ).add(toe):target.clone();
         const pole=localTarget.clone();
         pole.y+=.40;pole.z+=.65;pole.x+=leg.side*.07;
-        grip(leg,root.localToWorld(localTarget),root.localToWorld(pole),1);
+        grip(leg,root.localToWorld(localTarget),root.localToWorld(pole),pose.grip);
         const desired=rootQ.clone().multiply(heelQ).multiply(rotation);
-        if(leg.hand.parent)leg.hand.quaternion.copy(leg.hand.parent.getWorldQuaternion(quat()).invert().multiply(desired));
+        if(leg.hand.parent)leg.hand.quaternion.slerp(leg.hand.parent.getWorldQuaternion(quat()).invert().multiply(desired),pose.grip);
       }
     }
-    this.turn(this.spine,pose.bend*.52,pose.twist*.45,-beat.pelvisRoll*.5);
-    this.turn(this.chest,pose.bend*.24,pose.twist*.35);
-    this.turn(this.upperChest,pose.bend*.12,pose.twist*.20);
+    // Distribute the bend, avoiding concentrated jacket deformation.
+    this.turn(this.spine,pose.bend*.32,pose.twist*.34,-beat.pelvisRoll*.32);
+    this.turn(this.chest,pose.bend*.29,pose.twist*.33);
+    this.turn(this.upperChest,pose.bend*.24,pose.twist*.33);
     this.turn(this.neck,beat.neck*.42,-beat.pelvisYaw*.15);
     this.turn(this.head,beat.neck*.58-pose.bend*.20,-beat.pelvisYaw*.24);
     for(const {bone,side} of this.shoulders){
-      this.turn(bone,beat.shoulder*(side===1?1:.72),side*beat.shoulder*.42,side*beat.shoulder*.31);
+      this.turn(bone,beat.shoulder*(side===1?.82:.66),side*beat.shoulder*.18,side*beat.shoulder*.18);
     }
     this.tool.rotation.set(pose.angle,0,0);
     this.tool.position.set(-.035,pose.y,pose.z);
