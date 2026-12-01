@@ -400,7 +400,7 @@ try {
           hand.getWorldPosition(a);tool.localToWorld(b);
           return a.distanceTo(b);
         });
-        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
+        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,ground:tool.userData.hoeGround,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
       }
       if((started&&!tool?.visible)||performance.now()-begin>60_000){
         window.hoeReview.finished=started&&!tool?.visible;return;
@@ -422,6 +422,8 @@ try {
   // Judge actual palms, not wrist pivots. Never accept a detached primary
   // grip at any stage, including entry/recovery.
   assert.ok(hoeReview.samples.every(s=>s.primarySocket<.002),'primary palm socket must stay attached throughout');
+  assert.ok(contact.every(s=>s.errors[0]<.09),'secondary palm must remain within 9 cm at soil contact');
+  assert.ok(contact.every(s=>Math.abs(s.blade[1]-s.ground-.018)<.13),'actual blade must reach soil');
   assert.ok(hoeReview.samples.some(s=>s.secondaryContact),'secondary hand must achieve a real grip in at least one working phase');
   assert.ok(hoeReview.samples.every(s=>s.skin?.count>0&&s.skin.finite&&s.skin.p05>.25&&s.skin.p95<2.5),
     'actual skinned arm/hand edge strain outside safe envelope: '+JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,skin:s.skin}))));

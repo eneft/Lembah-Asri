@@ -55,7 +55,7 @@ export function sampleHoePose(time:number,ground:number,distance=.82):Pose {
   const pullEdge=HOE_EDGE.clone().applyAxisAngle(vec().set(1,0,0),pullAngle);
   const pull:Pose={angle:pullAngle,y:ground+.11-pullEdge.y,z:distance-.16-pullEdge.z,bend:.58,crouch:.105,twist:.11,grip:1};
   const keys: Array<[number,Pose]> = [
-    [0,{...ready,grip:0}], [.16,ready], [.49,raised], [HOE_TIMING.windup,raised],
+    [0,{...ready,bend:0,crouch:0,grip:0}], [.16,ready], [.49,raised], [HOE_TIMING.windup,raised],
     [HOE_TIMING.impact,impact], [HOE_TIMING.hold,impact], [HOE_TIMING.pull,pull],
     [1.84,ready], [HOE_TIMING.end,{...ready,bend:0,crouch:0,grip:0}]
   ];
@@ -172,7 +172,7 @@ export function solveAnatomicalArm(upper:THREE.Bone,fore:THREE.Bone,hand:THREE.B
 // reach by translating/scaling a bone or by spinning the upper arm about its axis.
 export const HOE_ARM_LIMITS=Object.freeze({swing:1.35,twist:.42,elbow:1.38,wrist:.24});
 export function limitArmSwing(base:THREE.Quaternion,desired:THREE.Quaternion,axis:THREE.Vector3,
-  swingLimit=HOE_ARM_LIMITS.swing,twistLimit=HOE_ARM_LIMITS.twist) {
+  swingLimit:number=HOE_ARM_LIMITS.swing,twistLimit:number=HOE_ARM_LIMITS.twist) {
   const delta=base.clone().invert().multiply(desired).normalize();
   if(delta.w<0)delta.set(-delta.x,-delta.y,-delta.z,-delta.w);
   const unit=axis.clone().normalize();
@@ -347,7 +347,7 @@ export class HoeSwing {
     const high=smooth(-pose.angle,0,1.02);
     const strike=smooth(pose.angle,1.1,2.48);
     const current=fore.getWorldPosition(vec()).sub(upper.getWorldPosition(vec())).normalize();
-    const localDir=vec().set(-.12+strike*.12,-.82+high*.65,.52+high*.36);
+    const localDir=vec().set(.26+strike*.10,-.82+high*.65,.52+high*.36);
     const desired=localDir.normalize().applyQuaternion(this.root.getWorldQuaternion(quat()));
     const world=quat().setFromUnitVectors(current,desired).multiply(upper.getWorldQuaternion(quat()));
     const local=upper.parent!.getWorldQuaternion(quat()).invert().multiply(world);
@@ -390,6 +390,21 @@ export class HoeSwing {
     const carryQ=quat().setFromEuler(new THREE.Euler(2.36,0,-.15));
     const actionQ=quat().setFromAxisAngle(vec().set(1,0,0),pose.angle);
     const preferred=carryQ.slerp(actionQ,pose.grip).premultiply(rootQ);
+    // During contact, align the blade with the requested soil point by changing
+    // the prop's pose/socket, NEVER by extending or twisting the primary arm.
+    const planting=smooth(pose.angle,1.65,2.48)*pose.grip;
+    const nominalEdge=HOE_EDGE.clone().applyAxisAngle(vec().set(1,0,0),pose.angle)
+      .add(vec().set(-.035,pose.y,pose.z));
+    const toBlade=this.root.localToWorld(nominalEdge).sub(primaryPalm);
+    const length=toBlade.length();
+    let primaryOffset=this.primaryGrip;
+    if(planting>0&&length>.25){
+      const fitted=THREE.MathUtils.clamp(HOE_EDGE.y-Math.sqrt(Math.max(0,length*length-HOE_EDGE.z*HOE_EDGE.z)),.08,.67);
+      primaryOffset=THREE.MathUtils.lerp(this.primaryGrip,fitted,planting);
+      const edge=HOE_EDGE.clone().sub(vec().set(0,primaryOffset,0)).applyQuaternion(preferred);
+      const correction=quat().setFromUnitVectors(edge.normalize(),toBlade.normalize());
+      preferred.premultiply(quat().slerp(correction,planting));
+    }
     const direction=vec().set(0,1,0).applyQuaternion(preferred);
     const shoulder=secondary.upper.getWorldPosition(vec());
     const a=secondary.fore.getWorldPosition(vec()).distanceTo(shoulder);
@@ -415,20 +430,21 @@ export class HoeSwing {
     if(separation>.06&&separation<.48){
       const actual=between.clone().normalize();
       const correction=quat().setFromUnitVectors(direction,actual);
-      const blend=Math.min(1,.48/Math.max(.001,correction.angleTo(quat())))*pose.grip;
+      const blend=Math.min(1,.48/Math.max(.001,correction.angleTo(quat())))*pose.grip*(1-planting*.93);
       shaft.applyQuaternion(quat().slerp(correction,blend)).normalize();
     }
     // Re-orient the same rigid tool around its hand socket.
     const orientation=quat().setFromUnitVectors(direction,shaft).multiply(preferred);
     this.tool.quaternion.copy(rootQ.clone().invert().multiply(orientation));
     this.tool.position.copy(this.root.worldToLocal(primaryPalm.clone()))
-      .sub(vec().set(0,this.primaryGrip,0).applyQuaternion(this.tool.quaternion));
-    const offset=THREE.MathUtils.clamp(between.dot(shaft),.04,.42);
-    this.tool.userData.hoeGrip=[this.primaryGrip+offset,this.primaryGrip];
+      .sub(vec().set(0,primaryOffset,0).applyQuaternion(this.tool.quaternion));
+    const offset=THREE.MathUtils.clamp(between.dot(shaft),.04,Math.min(.42,1.12-primaryOffset));
+    this.tool.userData.hoeGrip=[primaryOffset+offset,primaryOffset];
     const secondaryError=secondPalm.distanceTo(primaryPalm.clone().addScaledVector(shaft,offset));
     this.tool.userData.hoeSecondaryContact=secondaryError<.035&&pose.grip>.95;
-    this.tool.userData.hoePrimarySocketError=this.palm(primary.hand).distanceTo(this.tool.localToWorld(vec().set(0,this.primaryGrip,0)));
+    this.tool.userData.hoePrimarySocketError=this.palm(primary.hand).distanceTo(this.tool.localToWorld(vec().set(0,primaryOffset,0)));
     this.tool.userData.hoeBlade=this.root.worldToLocal(this.tool.localToWorld(HOE_EDGE.clone())).toArray();
+    this.tool.userData.hoeGround=this.ground;
     this.tool.userData.hoePalmErrors=[secondaryError,this.tool.userData.hoePrimarySocketError];
   }
 

@@ -287,3 +287,64 @@ test('rig-safe swing limiter independently caps swing and axial twist',async()=>
     assert.ok(Math.abs(result.length()-1)<1e-6);
   }
 });
+
+
+test('real production FBX hoe pose preserves original rig and primary palm through the complete cycle',async()=>{
+  const {HoeSwing,HOE_TIMING}=await import('../src/world/hoeSwing.ts');
+  const THREE=await import('three');
+  const {FBXLoader}=await import('three/examples/jsm/loaders/FBXLoader.js');
+  const {readFile}=await import('node:fs/promises');
+  // Same Node-only FBX loader approach as scripts/build-character-clips.mjs.
+  const previousWindow=globalThis.window,previousLoad=THREE.TextureLoader.prototype.load;
+  let model;
+  try{
+    globalThis.window={URL};
+    THREE.TextureLoader.prototype.load=()=>new THREE.Texture();
+    const bytes=await readFile(new URL('../public/models/character/Idle.fbx',import.meta.url));
+    model=new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+  }finally{
+    THREE.TextureLoader.prototype.load=previousLoad;
+    if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;
+  }
+  const box=new THREE.Box3().setFromObject(model),scale=1.68/Math.max(.001,box.max.y-box.min.y);
+  model.scale.setScalar(scale);
+  const root=new THREE.Group(),visual=new THREE.Group();
+  visual.position.y=-box.min.y*scale;visual.add(model);root.add(visual);
+  root.updateMatrixWorld(true);
+  const mixer=new THREE.AnimationMixer(model),clip=model.animations[0];
+  mixer.clipAction(clip).play();mixer.update(.5);
+  const hoe=new HoeSwing(root),tool=root.getObjectByName('Cangkul');
+  const snapshots=[];
+  root.traverse(b=>{if(b.isBone&&/mixamorig(Left|Right)(Arm|ForeArm|Hand)/.test(b.name))
+    snapshots.push({b,position:b.position.clone(),scale:b.scale.clone()});});
+  assert.ok(snapshots.length>=6);
+  for(const ground of [0,.15]){
+    hoe.start(ground,.82,true);
+    const data=[];
+    for(let i=0;i<Math.ceil(HOE_TIMING.end*60)-1;i++){
+      hoe.restore();mixer.update(1/60);hoe.update(1/60);
+      if(!hoe.active)break;
+      const u=tool.userData;
+      data.push({t:u.hoeElapsed,phase:u.hoePhase,errors:u.hoePalmErrors,blade:u.hoeBlade,
+        grip:u.hoeWeight,ground:u.hoeGround,arms:u.hoeArmAudit});
+      assert.ok(u.hoePrimarySocketError<.002,'primary palm attachment must remain exact');
+      assert.ok(u.hoeArmAudit.every(a=>a.finite&&a.upperDelta<=1.45&&a.foreDelta<=1.39&&a.wristDelta<.001));
+      for(const {b,position,scale} of snapshots){
+        // FBX animations can contain constant authored position channels;
+        // compare translations/scales with the mixer pose after restoration.
+        assert.ok(b.scale.distanceTo(scale)<1e-5);
+        assert.ok(b.position.distanceTo(position)<.001);
+      }
+    }
+    const working=data.filter(s=>s.grip>.99),contact=working.filter(s=>s.phase==='contact');
+    const report={ground,frames:data.length,primary:Math.max(...data.map(s=>s.errors[1])),
+      maxSecondary:Math.max(...working.map(s=>s.errors[0])),contactSecondary:Math.max(...contact.map(s=>s.errors[0])),
+      contactBlade:Math.max(...contact.map(s=>Math.abs(s.blade[1]-ground-.018)))};
+    console.log('Real FBX hand-led hoe audit',JSON.stringify(report));
+    assert.ok(contact.length>0);
+    assert.ok(report.contactBlade<.13,'actual blade must reach soil: '+JSON.stringify(report));
+    assert.ok(report.contactSecondary<.09,'both palms must reach handle during contact: '+JSON.stringify(report));
+    hoe.update(HOE_TIMING.end);hoe.restore();
+  }
+  hoe.dispose();
+});
