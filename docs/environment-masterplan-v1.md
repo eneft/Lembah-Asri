@@ -45,3 +45,6 @@ Use a native 2048px world albedo canvas texture and a global UV across the entir
 
 
 Stage 5 follow-up: UV stamping changes only the UV attribute, not the geometry/index buffer. Terrain PNG now uses the exact resident global canvas atlas; GLB/JSON preserve that material, while water and garden remain independently baked. Browser checks SHA-256 equality between native atlas PNG and downloaded PNG, plus shader and export gates. Added world-spanning UV and road/reserve mask tests. No visual approval implied.
+
+
+Stage 5 browser failure follow-up: actual readback returned opaque black at road and meadow. Rename GLSL reserved identifier `patch` to `meadowVariation`; preserve and restore renderer viewport/scissor/XR state; reject empty surface readbacks instead of accepting black atlases. Browser reports shader errors before checking atlas pigments. Root cause hypothesis remains subject to CI validation.

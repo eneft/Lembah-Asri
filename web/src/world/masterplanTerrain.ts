@@ -11,10 +11,10 @@ const paint=`
 uniform sampler2D grass,earth;
 vec3 terrainPaint(vec2 q,float dirt,vec3 n){
  vec2 rotated=mat2(.81,-.39,.39,.81)*q;
- float patch=.5+.5*sin(q.x*.087+sin(q.y*.105)*1.7)*cos(q.y*.091-q.x*.047);
- vec3 a=mix(texture2D(grass,q*.25).rgb,texture2D(grass,rotated*.61).rgb,.26+.16*patch);
+ float meadowVariation=.5+.5*sin(q.x*.087+sin(q.y*.105)*1.7)*cos(q.y*.091-q.x*.047);
+ vec3 a=mix(texture2D(grass,q*.25).rgb,texture2D(grass,rotated*.61).rgb,.26+.16*meadowVariation);
  a=mix(a,texture2D(grass,mat2(.56,.83,-.83,.56)*q*.115+vec2(.23,.47)).rgb,.13);
- a*=vec3(.86,1.03,.84)*mix(.95,1.035,patch);
+ a*=vec3(.86,1.03,.84)*mix(.95,1.035,meadowVariation);
  vec3 b=mix(texture2D(earth,q*.40).rgb,texture2D(earth,q*.83+vec2(.41,.17)).rgb,.32);
  vec3 c=mix(a,b,smoothstep(.06,.94,dirt));
  float slope=.85+.15*max(0.,dot(normalize(n),normalize(vec3(-.35,1.,.22))));
@@ -27,7 +27,7 @@ export function createMasterplanTerrain(renderer:THREE.WebGLRenderer,geometry:TH
  for(let i=0;i<positions.count;i++)uv.set(masterplanExportUV(positions.getX(i),positions.getZ(i),bounds),i*2);
  geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
  const uniforms={grass:{value:grass},earth:{value:earth}};
- const sourceMat=new THREE.ShaderMaterial({uniforms,vertexShader:`
+ const sourceMat=new THREE.ShaderMaterial({uniforms,toneMapped:false,vertexShader:`
  attribute float earthWeight;varying vec2 worldXZ;varying float dirt;varying vec3 n;
  void main(){worldXZ=position.xz;dirt=earthWeight;n=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
  `,fragmentShader:paint+`
@@ -36,8 +36,8 @@ export function createMasterplanTerrain(renderer:THREE.WebGLRenderer,geometry:TH
  #include <colorspace_fragment>
  }`});
  const source=new THREE.Mesh(geometry,sourceMat);source.name='Masterplan unified terrain';
- const baked=bakeMasterplanSurface(renderer,source,bounds,MASTERPLAN_ATLAS_SIZE);
- sourceMat.dispose();baked.mesh.geometry.dispose();baked.mesh.material.dispose();
+ const baked=(()=>{try{return bakeMasterplanSurface(renderer,source,bounds,MASTERPLAN_ATLAS_SIZE)}finally{sourceMat.dispose()}})();
+baked.mesh.geometry.dispose();baked.mesh.material.dispose();
  const map=baked.map;map.name='Masterplan unified terrain global albedo';map.userData.worldAtlasRevision=TERRAIN_UV_REVISION;
  map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  const material=new THREE.MeshBasicMaterial({map,toneMapped:false});
