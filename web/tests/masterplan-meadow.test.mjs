@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PLAN,TREES,grassZone,futureFarm} from '../src/world/masterplanLayout.ts';
-import {scatterMasterplanMeadow,triangleHeight,meadowLOD,masterplanTreeKind} from '../src/world/masterplanMeadowLayout.ts';
+import {PLAN,TREES,grassZone,futureFarm,earthWeight,riverAt,nearest,FENCE_RUNS} from '../src/world/masterplanLayout.ts';
+import {scatterMasterplanMeadow,triangleHeight,meadowLOD,masterplanTreeKind,MASTERPLAN_BANANAS,bananaRootClear} from '../src/world/masterplanMeadowLayout.ts';
 test('dense deterministic roots preserve roads, river, reserve and existing assets',()=>{
  const p=scatterMasterplanMeadow();assert.ok(p.length>30000,p.length);
  assert.deepEqual(p,scatterMasterplanMeadow());
@@ -18,4 +18,9 @@ test('triangle sampling and hysteresis keep root heights and LOD stable',()=>{
 
 test('reuse three existing tropical tree silhouettes without adding colliders or changing tree coordinates',()=>{
  const kinds=TREES.map((_,i)=>masterplanTreeKind(i));assert.equal(kinds.length,18);assert.equal(kinds[0],'courtyard');assert.equal(kinds[1],'courtyard');assert.deepEqual([...new Set(kinds)].sort(),['courtyard','orchard','shade']);
+});
+
+test('existing banana clumps stay out of walking routes, crop beds, reserve, river and fence',()=>{
+ for(const p of MASTERPLAN_BANANAS){assert.equal(futureFarm(p.x,p.z),false);assert.ok(earthWeight(p.x,p.z)<.05,JSON.stringify(p));assert.notEqual(grassZone(p.x,p.z),'none');const r=riverAt(p.x,p.z);assert.ok(r.distance>r.half+2);for(const f of FENCE_RUNS)assert.ok(nearest(p.x,p.z,f).distance>1);assert.equal(bananaRootClear(p.x,p.z),false)}
+ for(const p of scatterMasterplanMeadow())assert.ok(bananaRootClear(p.x,p.z));
 });

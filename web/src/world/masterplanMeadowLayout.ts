@@ -6,7 +6,7 @@ export function scatterMasterplanMeadow(seed=20261202):MeadowRoot[]{
  const rng=randomMeadow(seed),out:MeadowRoot[]=[],s=MEADOW.spacing,b=PLAN.bounds;
  for(let z=b.minZ+s/2;z<b.maxZ;z+=s)for(let x=b.minX+s/2;x<b.maxX;x+=s){
   const xx=x+(rng()-.5)*s*.92,zz=z+(rng()-.5)*s*.92,zone=grassZone(xx,zz);
-  if(xx<=b.minX+.16||xx>=b.maxX-.16||zz<=b.minZ+.16||zz>=b.maxZ-.16||zone==='none')continue;
+  if(xx<=b.minX+.16||xx>=b.maxX-.16||zz<=b.minZ+.16||zz>=b.maxZ-.16||zone==='none'||!bananaRootClear(xx,zz))continue;
   const patch=.5+.25*Math.sin(xx*.42+zz*.27)*Math.cos(zz*.35-xx*.19)+.2*Math.sin(xx*.12-zz*.29);
   const density=zone==='reserve'?.98:zone==='yard'?.71+.18*patch:.77+.20*patch;
   if(rng()>density)continue;
@@ -33,3 +33,13 @@ export function meadowLOD(distance:number,previous:0|1|2):0|1|2{
 export function masterplanTreeKind(index:number):'courtyard'|'shade'|'orchard'{
  return index===0||index===1?'courtyard':index%3===0||index%3===2?'shade':'orchard';
 }
+
+/** Reuse the existing hand-painted banana clump asset. Proposed placements
+ * keep the house side clear, avoid the growing beds and leave reserve open. */
+export const MASTERPLAN_BANANAS=Object.freeze([
+ {x:-23.55,z:-10.25,scale:1.18,yaw:.38},
+ {x:-41.7,z:-8.1,scale:1.12,yaw:1.8},
+ {x:-41.4,z:-3.7,scale:.90,yaw:2.4},
+ {x:-13.8,z:-5.9,scale:1.03,yaw:3.5}
+]);
+export function bananaRootClear(x:number,z:number){return MASTERPLAN_BANANAS.every(p=>Math.hypot(p.x-x,p.z-z)>.48*p.scale)}

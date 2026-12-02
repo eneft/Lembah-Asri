@@ -40,10 +40,10 @@ try{
   if(!g)return null;
   const chunks=g.children.filter(o=>o.userData.masterplanMeadow),treeKinds=[];
   for(const s of scenes)s.traverse(o=>{if(o.userData.masterplanTreeKind)treeKinds.push(o.userData.masterplanTreeKind)});
-  return {roots:chunks.reduce((s,o)=>s+o.count,0),lods:chunks.map(o=>o.userData.lod),counts:chunks.map(o=>o.count),visible:chunks.every(o=>o.visible),flowers:g.userData.flowers,leaves:g.userData.leaves,matrices:chunks.map(o=>Array.from(o.instanceMatrix.array.slice(0,16))),treeKinds:[...new Set(treeKinds)],trees:treeKinds.length};
+  return {roots:chunks.reduce((s,o)=>s+o.count,0),lods:chunks.map(o=>o.userData.lod),counts:chunks.map(o=>o.count),visible:chunks.every(o=>o.visible),flowers:g.userData.flowers,leaves:g.userData.leaves,bananas:g.getObjectByName('Existing painted banana clumps')?.count,matrices:chunks.map(o=>Array.from(o.instanceMatrix.array.slice(0,16))),treeKinds:[...new Set(treeKinds)],trees:treeKinds.length};
  });
  const farMeadow=await meadowStats();assert.ok(farMeadow?.roots>30000&&farMeadow.flowers>300&&farMeadow.leaves>200&&farMeadow.visible);
- assert.deepEqual(farMeadow.treeKinds.sort(),['courtyard','orchard','shade']);assert.equal(farMeadow.trees,18);
+ assert.deepEqual(farMeadow.treeKinds.sort(),['courtyard','orchard','shade']);assert.equal(farMeadow.trees,18);assert.equal(farMeadow.bananas,4);
  await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();
  await page.waitForFunction(()=>document.querySelector('[data-walk-position]')?.dataset.walkPosition);

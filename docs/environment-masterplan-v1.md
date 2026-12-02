@@ -52,3 +52,6 @@ Stage 5 browser failure follow-up: actual readback returned opaque black at road
 
 ## v1.9 stage 6 — stable meadow and existing tropical tree variety candidate
 Fixed deterministic .53m scatter, zoned root heights, eight blade variants in spatial chunks, small curved leaf clusters and wildflowers. Ground roots sample actual mesh triangles. All root matrices/counts remain constant as hysteretic LOD changes blade complexity, no distance-based root disappearance. Reserve remains grass-only; paths and existing assets remain protected. Reuse authored courtyard tree and existing generated shade/orchard GLBs at the same 18 positions and existing collider footprints; no invented species or new asset file. Exports normalize grass to medium detail. Rebased onto latest stage 5 shader repair. Visual approval and species-specific palm/banana models remain pending.
+
+
+Stage 6 follow-up: reuse existing `bananaGeometry.ts` and painted leaf albedo from home art pass for four proposed banana clump placements, with trunk collision and local grass clearance. Retain prior tree and house positions, paths, cultivated beds and grassy reserve. Existing banana geometry is not a newly approved model; coconut palm remains a separate asset item.

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import {PLAN} from './masterplanLayout.ts';
 import {MEADOW,scatterMasterplanMeadow,meadowLOD,triangleHeight,type MeadowRoot} from './masterplanMeadowLayout.ts';
+import {createBananaGeometry} from './bananaGeometry.ts';
+import {makeBroadLeafGeometry,makePaintedLeafAlbedo} from './homeArtPass.ts';
+import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
 import {makeSpringGrassGeometry} from './springMeadow.ts';
 
 export function masterplanBladeGeometry(variant:number,level:0|1|2){
@@ -70,7 +73,11 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry){
   plants.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(.78+p.tint*.58);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});
   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
  }
- group.userData={revision:MEADOW.revision,roots:roots.length,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length};
+ const bananas=new THREE.InstancedMesh(createBananaGeometry(makeBroadLeafGeometry),new THREE.MeshBasicMaterial({map:makePaintedLeafAlbedo(),vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),MASTERPLAN_BANANAS.length);
+ bananas.name='Existing painted banana clumps';
+ MASTERPLAN_BANANAS.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();bananas.setMatrixAt(i,dummy.matrix)});
+ bananas.instanceMatrix.needsUpdate=true;bananas.computeBoundingSphere();group.add(bananas);
+ group.userData={revision:MEADOW.revision,roots:roots.length,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
  return {group,roots:roots.length,update(camera:THREE.Camera,time:number){
   wind.value=time;
   for(const c of chunks){const distance=camera.position.distanceTo(dummy.position.set(c.x,0,c.z));const next=meadowLOD(distance,c.level);
