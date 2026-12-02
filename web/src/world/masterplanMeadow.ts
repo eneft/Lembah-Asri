@@ -1,0 +1,88 @@
+import * as THREE from 'three';
+import {PLAN} from './masterplanLayout.ts';
+import {MEADOW,scatterMasterplanMeadow,meadowLOD,triangleHeight,type MeadowRoot} from './masterplanMeadowLayout.ts';
+import {createBananaGeometry} from './bananaGeometry.ts';
+import {makeBroadLeafGeometry,makePaintedLeafAlbedo} from './homeArtPass.ts';
+import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
+import {makeSpringGrassGeometry} from './springMeadow.ts';
+
+export function masterplanBladeGeometry(variant:number,level:0|1|2){
+ const g=makeSpringGrassGeometry(variant,level);g.computeBoundingBox();
+ // Keep the silhouette height consistent across LODs, so only blade count changes.
+ g.scale(1,1/Math.max(.01,g.boundingBox!.max.y),1);g.computeBoundingSphere();return g;
+}
+function groundSampler(terrain:THREE.BufferGeometry){
+ const b=PLAN.bounds,cols=(b.maxX-b.minX)*2+1,rows=(b.maxZ-b.minZ)*2+1;
+ const p=terrain.getAttribute('position');
+ if(p.count!==cols*rows)throw Error('Unexpected masterplan terrain grid');
+ return (x:number,z:number)=>{
+  const gx=(x-b.minX)*2,gz=(z-b.minZ)*2,ix=Math.min(cols-2,Math.max(0,Math.floor(gx))),iz=Math.min(rows-2,Math.max(0,Math.floor(gz))),i=iz*cols+ix;
+  return triangleHeight(p.getY(i),p.getY(i+1),p.getY(i+cols),p.getY(i+cols+1),gx-ix,gz-iz);
+ };
+}
+/** Small sculpted leaf and flower geometry, not camera-facing billboards. */
+function accentGeometry(flower:boolean){
+ const positions:number[]=[],colors:number[]=[],indices:number[]=[];
+ const color=new THREE.Color();
+ function face(points:number[][],shade:string){const i=positions.length/3;color.set(shade);for(const p of points){positions.push(...p);colors.push(color.r,color.g,color.b)}for(let j=1;j<points.length-1;j++)indices.push(i,i+j,i+j+1)}
+ for(let leaf=0;leaf<(flower?3:7);leaf++){
+  const a=leaf*2.399963,dx=Math.cos(a),dz=Math.sin(a),rx=-dz,rz=dx,h=flower?.12:.19+.06*(leaf%3),l=flower?.09:.19+.045*(leaf%3);
+  const mid=[dx*l*.48,h*.78,dz*l*.48],tip=[dx*l,h,dz*l];
+  const left=[mid[0]+rx*l*.22,mid[1]-.025,mid[2]+rz*l*.22],right=[mid[0]-rx*l*.22,mid[1]-.025,mid[2]-rz*l*.22];
+  face([[0,0,0],left,mid,tip],'#618c43');face([[0,0,0],mid,right,tip],'#8eae5b');
+ }
+ if(flower){
+  for(const [dx,dz] of [[1,0],[0,1]])face([[-dx*.009,0,-dz*.009],[dx*.009,0,dz*.009],[dx*.006,.28,dz*.006],[-dx*.006,.28,-dz*.006]],'#688d47');
+  for(let j=0;j<5;j++){
+   const a=j*Math.PI*2/5,dx=Math.cos(a),dz=Math.sin(a),rx=-dz,rz=dx;
+   face([[0,.28,0],[dx*.028+rx*.027,.295,dz*.028+rz*.027],[dx*.06,.31,dz*.06],[dx*.028-rx*.027,.295,dz*.028-rz*.027]],j%2?'#fff0c5':'#fff9e4');
+  }
+  face([[-.014,.303,-.014],[.014,.303,-.014],[.014,.303,.014],[-.014,.303,.014]],'#dfb44d');
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();return g;
+}
+export function createMasterplanMeadow(terrain:THREE.BufferGeometry){
+ const roots=scatterMasterplanMeadow(),sample=groundSampler(terrain),group=new THREE.Group();group.name='Masterplan meadow — stable 3D roots';
+ const material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
+ const wind={value:0};material.onBeforeCompile=shader=>{
+  shader.uniforms.meadowWind=wind;
+  shader.vertexShader='uniform float meadowWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  vec2 root=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz;
+  float sway=sin(meadowWind*1.65+dot(root,vec2(.31,.23)));
+  transformed.xz+=vec2(.035,.017)*sway*pow(clamp(position.y,0.,1.),2.);
+  `);
+ };material.customProgramCacheKey=()=>MEADOW.revision;
+ const levels=Array.from({length:MEADOW.variants},(_,v)=>([0,1,2] as const).map(l=>masterplanBladeGeometry(v,l)));
+ const buckets=new Map<string,{ix:number;iz:number;variant:number;roots:MeadowRoot[]}>();
+ // One geometry variant per spatial chunk, not 8 draw calls in each chunk.
+ for(const p of roots){const ix=Math.floor((p.x-PLAN.bounds.minX)/MEADOW.chunk),iz=Math.floor((p.z-PLAN.bounds.minZ)/MEADOW.chunk),key=ix+':'+iz;
+  let b=buckets.get(key);if(!b){b={ix,iz,variant:(ix*3+iz*5)%MEADOW.variants,roots:[]};buckets.set(key,b)}b.roots.push(p)}
+ const chunks:{mesh:THREE.InstancedMesh;variant:number;x:number;z:number;level:0|1|2}[]=[];
+ const dummy=new THREE.Object3D(),color=new THREE.Color();
+ for(const b of buckets.values()){
+  const x=PLAN.bounds.minX+(b.ix+.5)*MEADOW.chunk,z=PLAN.bounds.minZ+(b.iz+.5)*MEADOW.chunk,mesh=new THREE.InstancedMesh(levels[b.variant][2],material,b.roots.length);
+  mesh.position.set(x,0,z);mesh.name='Masterplan grass chunk '+b.ix+':'+b.iz;
+  b.roots.forEach((p,i)=>{dummy.position.set(p.x-x,sample(p.x,p.z)-.012,p.z-z);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(p.width,p.height,p.width);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);const v=.86+p.tint*.15;mesh.setColorAt(i,color.setRGB(v*(.94+p.tint*.08),v,v*(1.03-p.tint*.06)))});
+  mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();if(mesh.boundingSphere)mesh.boundingSphere.radius+=.45;
+  mesh.userData={masterplanMeadow:MEADOW.revision,capacity:b.roots.length,variant:b.variant,lod:2};
+  group.add(mesh);chunks.push({mesh,variant:b.variant,x,z,level:2});
+ }
+ const accentMat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
+ for(const [kind,label] of [['flower','Wildflower colonies'],['leaf','Tropical leafy understory']] as const){
+  const plants=roots.filter(r=>r.accent===kind),mesh=new THREE.InstancedMesh(accentGeometry(kind==='flower'),accentMat,plants.length);mesh.name=label;
+  plants.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(.78+p.tint*.58);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});
+  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
+ }
+ const bananas=new THREE.InstancedMesh(createBananaGeometry(makeBroadLeafGeometry),new THREE.MeshBasicMaterial({map:makePaintedLeafAlbedo(),vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),MASTERPLAN_BANANAS.length);
+ bananas.name='Existing painted banana clumps';
+ MASTERPLAN_BANANAS.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();bananas.setMatrixAt(i,dummy.matrix)});
+ bananas.instanceMatrix.needsUpdate=true;bananas.computeBoundingSphere();group.add(bananas);
+ group.userData={revision:MEADOW.revision,roots:roots.length,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
+ return {group,roots:roots.length,update(camera:THREE.Camera,time:number){
+  wind.value=time;
+  for(const c of chunks){const distance=camera.position.distanceTo(dummy.position.set(c.x,0,c.z));const next=meadowLOD(distance,c.level);
+   if(next!==c.level){c.level=next;c.mesh.geometry=levels[c.variant][next];c.mesh.userData.lod=next}
+   // Keep count, root matrices and visibility fixed; only the blade mesh changes.
+  }
+ }};
+}

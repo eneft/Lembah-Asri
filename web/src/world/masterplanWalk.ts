@@ -9,6 +9,7 @@ import {JumpVfx} from './jumpVfx.ts';
 import {RunVfx} from './runVfx.ts';
 import {HoeSwing} from './hoeSwing.ts';
 import {makeHouseCollisionMesh} from './houseCollision.ts';
+import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
 import {PLAN,PLAN_WALK,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk} from './masterplanLayout.ts';
 export function masterplanRampGeometry(){
  const b=PLAN.bridge,w=PLAN_WALK;
@@ -38,6 +39,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  }
  solid(PLAN.well.x,PLAN.well.z,.94,.94,2.6);solid(PLAN.shed.x,PLAN.shed.z,1.65,1.45,2.65);
  for(const [x,z,h] of TREES)solid(x,z,h*.075,h*.075,2);
+ for(const p of MASTERPLAN_BANANAS)solid(p.x,p.z,.36*p.scale,.34*p.scale,1.4*p.scale,p.yaw);
  // Collision on the two rail sides, never across the walking surface.
  const b=PLAN.bridge;for(const side of [-1,1]){
   world.createCollider(RAPIER.ColliderDesc.cuboid(.11,.65,b.length/2).setTranslation(b.x+side*b.width/2,PLAN_WALK.deckTop+.65,b.z),fixed);

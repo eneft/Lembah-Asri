@@ -16,7 +16,9 @@ import {chapterMode} from './homeChapter.ts';
 import {masterplanStation,MASTERPLAN_STATIONS} from './masterplanChapter.ts';
 import {farmKeys,farmLabels,type FarmAction} from './farmPlots.ts';
 import {FARM_OFFSET,legacyFarmPosition,masterplanPlots,masterplanFarmHeight} from './masterplanFarm.ts';
-import { makeSpringGrassGeometry } from './springMeadow.ts';
+import {createMasterplanMeadow} from './masterplanMeadow.ts';
+import {loadPaintedTreeSource} from './treeAsset.ts';
+import {masterplanTreeKind} from './masterplanMeadowLayout.ts';
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
 import { createHousePainterlyMaterial } from './housePainterlyMaterial.ts';
 import {createMasterplanWalk,masterplanRampGeometry} from './masterplanWalk.ts';
@@ -74,19 +76,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const storyMode=chapterMode();
  const farm=storyMode?new ChapterFarm(farmSurface,'masterplan'):new HomeFarm(farmSurface);
  const gm=new THREE.Mesh(gardenG,gardenMaterial);gm.name='Existing front garden rows';scene.add(gm);
- // Stable 3D grass: one retained set of roots, no camera-distance removal.
- let seed=20261201;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
- const points:{x:number;z:number;h:number;yaw:number;value:number}[]=[];
- for(let z=minZ+.35;z<maxZ;z+=.65)for(let x=minX+.35;x<maxX;x+=.65){const xx=x+(rnd()-.5)*.54,zz=z+(rnd()-.5)*.54,zone=grassZone(xx,zz);
-  if(zone==='none'||rnd()>(zone==='reserve'?.96:zone==='yard'?.67:.83))continue;
-  const h=zone==='yard'?.10+rnd()*.035:zone==='reserve'?.21+rnd()*.055:.16+rnd()*.05;
-  points.push({x:xx,z:zz,h,yaw:rnd()*Math.PI*2,value:.86+rnd()*.15});
- }
- const blades=makeSpringGrassGeometry(2,1);blades.computeBoundingBox();const maxY=blades.boundingBox!.max.y;
- const cover=new THREE.InstancedMesh(blades,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),points.length);
- const dummy=new THREE.Object3D(),color=new THREE.Color();
- points.forEach((q,i)=>{dummy.position.set(q.x,planHeight(q.x,q.z)-.013,q.z);dummy.rotation.set(0,q.yaw,0);dummy.scale.set(.9,q.h/maxY,.9);dummy.updateMatrix();cover.setMatrixAt(i,dummy.matrix);cover.setColorAt(i,color.setRGB(q.value,q.value,q.value))});
- cover.instanceMatrix.needsUpdate=true;cover.computeBoundingSphere();cover.name='Stable zoned grass — no distance popping';scene.add(cover);
+ // Stable full-world geometry, with authored root masks and geometry-only LOD.
+ const meadow=createMasterplanMeadow(g);scene.add(meadow.group);
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
  async function model(file:string,house=false){const {scene:s}=await loader.loadAsync(MODELS+file);
   if(house)s.traverse(o=>{if(o instanceof THREE.Mesh){const convert=(m:THREE.Material)=>m instanceof THREE.MeshStandardMaterial||m instanceof THREE.MeshBasicMaterial?createHousePainterlyMaterial(m):m;o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material)}});
@@ -100,14 +91,17 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const loaded=await Promise.allSettled([
  model('rumah_utama_red_roof.glb',true),model('sumur_pekarangan.glb'),model('garden_tool_shed_optimized.glb',true),
- model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene)
+ model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene),loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard')
  ]);
- const missing:string[]=[];const names=['rumah','sumur','gudang','pohon','pagar','jembatan'];
+ const missing:string[]=[];const names=['rumah','sumur','gudang','pohon','pagar','jembatan','pohon rindang','pohon buah'];
  const asset=(i:number)=>{const a=loaded[i];if(a.status==='fulfilled')return a.value;missing.push(names[i]);console.error(a.reason);return undefined};
  const h=asset(0);const houseAnchor=h?place(h,'Rumah utama existing',PLAN.house.x,PLAN.house.z,12,12,7.3125):undefined;
  const well=asset(1);if(well)place(well,'Sumur existing',PLAN.well.x,PLAN.well.z,3,3,3.3,-1.24);
  const shed=asset(2);if(shed)place(shed,'Gudang existing',PLAN.shed.x,PLAN.shed.z,4.5,3.5,2.65);
- const tree=asset(3);if(tree)TREES.forEach(([x,z,h],i)=>place(tree,'Existing tropical tree '+i,x,z,h*1.1,h*1.1,h,i*2.399));
+ const tree=asset(3),shade=asset(6),orchard=asset(7);
+ const treeSources={courtyard:tree,shade,orchard};
+ TREES.forEach(([x,z,h],i)=>{const kind=masterplanTreeKind(i),source=treeSources[kind];if(source){const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);anchor.userData.masterplanTreeKind=kind;}});
+ host.dataset.treeKinds=String(new Set(TREES.map((_,i)=>masterplanTreeKind(i))).size);
  const fence=asset(4);if(fence){const fb=new THREE.Box3().setFromObject(fence),fs=fb.getSize(new THREE.Vector3()),s=1.45/fs.y,module=fs.x*s*.86;
   for(const run of FENCE_RUNS)for(let i=1;i<run.length;i++){const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(len/module));for(let j=0;j<count;j++){const t=(j+.5)/count;place(fence,'Existing bamboo fence',a[0]+t*dx,a[1]+t*dz,fs.x*s,fs.z*s,1.45,-Math.atan2(dz,dx))}}
  }
@@ -128,7 +122,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const ramp=masterplanRampGeometry();
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
  const wood=new THREE.Mesh(approach,basic('#956d48'));wood.name='Bridge approach ramps';scene.add(wood);
- host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(points.length);
+ host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(meadow.roots);host.dataset.meadowRevision=meadow.group.userData.revision;
  let walking=false,touchRun=false,cameraY=0,exporting=false,developerMode=new URLSearchParams(location.search).get('dev')==='1',showFPS=false,perfSeconds=0,perfFrames=0;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;
  const walkButton=document.createElement('button');walkButton.textContent='Memuat karakter…';walkButton.disabled=true;buttons.append(walkButton);
  const keys=new Set<string>();const keymap:Record<string,string>={w:'w',arrowup:'w',a:'a',arrowleft:'a',s:'s',arrowdown:'s',d:'d',arrowright:'d'};
@@ -243,7 +237,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v1.8 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
+ status.textContent='Lembah Asri — Masterplan 3D v1.9 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
@@ -260,7 +254,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    const delta=walk.actor.position.clone().sub(before);const nextY=followJumpCameraHeight(cameraY,walk.actor.position.y,walk.takeoffY,walk.jumping,frameTime);delta.y=nextY-cameraY;cameraY=nextY;camera.position.add(delta);controls.target.add(delta);
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
   }
-  controls.update();renderer.render(scene,camera);
+  controls.update();meadow.update(camera,elapsed);renderer.render(scene,camera);
   if(showFPS){perfSeconds+=rawTime;perfFrames++;if(perfSeconds>=1){perfReading.textContent=Math.round(perfFrames/perfSeconds)+' FPS · '+renderer.info.render.calls+' draw · '+renderer.info.render.triangles.toLocaleString('id-ID')+' tris';perfSeconds=perfFrames=0}}
  });
 }

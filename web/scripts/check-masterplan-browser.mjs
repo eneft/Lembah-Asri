@@ -33,12 +33,24 @@ try{
  assert.deepEqual(failures,[],'Terrain shader must compile before checking pigments');
  assert.ok(uvStats.road[0]>uvStats.road[2]&&uvStats.meadow[1]>uvStats.meadow[0]&&uvStats.meadow[1]>uvStats.meadow[2],'earth and meadow pigments remain distinct: '+JSON.stringify(uvStats));
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).waitFor({timeout:150000});
- await mkdir('artifacts/masterplan',{recursive:true});await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
+ await mkdir('artifacts/masterplan',{recursive:true});
+ const meadowStats=()=>page.evaluate(()=>{
+  const scenes=window.masterplanQAScenes??[];
+  const g=scenes.map(s=>s.getObjectByName('Masterplan meadow — stable 3D roots')).find(Boolean);
+  if(!g)return null;
+  const chunks=g.children.filter(o=>o.userData.masterplanMeadow),treeKinds=[];
+  for(const s of scenes)s.traverse(o=>{if(o.userData.masterplanTreeKind)treeKinds.push(o.userData.masterplanTreeKind)});
+  return {roots:chunks.reduce((s,o)=>s+o.count,0),lods:chunks.map(o=>o.userData.lod),counts:chunks.map(o=>o.count),visible:chunks.every(o=>o.visible),flowers:g.userData.flowers,leaves:g.userData.leaves,bananas:g.getObjectByName('Existing painted banana clumps')?.count,matrices:chunks.map(o=>Array.from(o.instanceMatrix.array.slice(0,16))),treeKinds:[...new Set(treeKinds)],trees:treeKinds.length};
+ });
+ const farMeadow=await meadowStats();assert.ok(farMeadow?.roots>30000&&farMeadow.flowers>300&&farMeadow.leaves>200&&farMeadow.visible);
+ assert.deepEqual(farMeadow.treeKinds.sort(),['courtyard','orchard','shade']);assert.equal(farMeadow.trees,18);assert.equal(farMeadow.bananas,4);
+ await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();
  await page.waitForFunction(()=>document.querySelector('[data-walk-position]')?.dataset.walkPosition);
  const pos=()=>host.getAttribute('data-walk-position').then(s=>s.split(',').map(Number));
  await page.waitForFunction(()=>document.querySelector('[data-grounded="true"]'),null,{timeout:60000});
  const start=await pos();
+ const nearMeadow=await meadowStats();assert.equal(nearMeadow.roots,farMeadow.roots);assert.deepEqual(nearMeadow.counts,farMeadow.counts);assert.deepEqual(nearMeadow.matrices,farMeadow.matrices);assert.ok(nearMeadow.visible&&nearMeadow.lods.includes(0));assert.notDeepEqual(nearMeadow.lods,farMeadow.lods);
  // Stationary jump from flat spawn: physical rise, touchdown, no double-trigger.
  await page.keyboard.press('Space');
  await page.waitForFunction(()=>document.querySelector('[data-jump-count="1"]'),null,{timeout:60000});
@@ -143,6 +155,12 @@ try{
  const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
  for(const name of ['Masterplan unified terrain','Continuous upstream downstream water','Existing front garden rows'])assert.ok(manifest.nodes.some(n=>n.name===name&&Number.isInteger(n.mesh)),'GLB must contain '+name);
  assert.ok(manifest.images.length>=3&&manifest.textures.length>=3);
+ const grassNodes=manifest.nodes.filter(n=>n.name?.startsWith('Masterplan grass chunk '));
+ assert.equal(grassNodes.length,farMeadow.counts.length,'every grass chunk must be in GLB');
+ const instances=n=>manifest.accessors[n.extensions?.EXT_mesh_gpu_instancing?.attributes?.TRANSLATION]?.count??0;
+ assert.equal(grassNodes.reduce((sum,n)=>sum+instances(n),0),farMeadow.roots,'GLB retains every grass root independent of camera LOD');
+ assert.equal(instances(manifest.nodes.find(n=>n.name==='Existing painted banana clumps')??{}),4);
+ assert.ok(manifest.nodes.some(n=>n.name==='Wildflower colonies')&&manifest.nodes.some(n=>n.name==='Tropical leafy understory'));
  const json=JSON.parse((await download('Export World JSON')).toString('utf8'));
  assert.equal(json.object.type,'Scene');assert.ok(json.object.children.some(n=>n.name==='Masterplan unified terrain'));assert.ok(json.images.length>=3);
  // The canonical chapter URL also resumes the existing story without preview mode.

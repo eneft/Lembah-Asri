@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {createWorldExportSnapshot,serializeWorldScene} from './worldExport.ts';
 import {PLAN} from './masterplanLayout.ts';
+import {masterplanBladeGeometry} from './masterplanMeadow.ts';
 
 type Bounds={minX:number;maxX:number;minZ:number;maxZ:number};
 export function masterplanExportUV(x:number,z:number,b:Bounds){
@@ -52,7 +53,7 @@ export async function exportMasterplan(renderer:THREE.WebGLRenderer,scene:THREE.
   ?ground.material.map:undefined;
  const terrain=native?undefined:bakeMasterplanSurface(renderer,ground,PLAN.bounds,2048);
  const canvas=native?native.image as HTMLCanvasElement:terrain!.canvas;
- const baked=terrain?[terrain]:[];
+ const baked=terrain?[terrain]:[];const exportGrass=new Map<number,THREE.BufferGeometry>();
  try{
   if(kind==='png')return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG atlas gagal')),'image/png'));
   baked.push(bakeMasterplanSurface(renderer,water,meshBounds(water),1024),bakeMasterplanSurface(renderer,garden,meshBounds(garden),512));
@@ -61,8 +62,9 @@ export async function exportMasterplan(renderer:THREE.WebGLRenderer,scene:THREE.
   // the three real surfaces are reinserted with portable UVs and textures.
   const {snapshot}=createWorldExportSnapshot(scene,omit,true);
   for(const b of baked)snapshot.add(b.mesh);
+  snapshot.traverse(o=>{if(o instanceof THREE.InstancedMesh&&o.userData.masterplanMeadow){const v=Number(o.userData.variant);let g=exportGrass.get(v);if(!g){g=masterplanBladeGeometry(v,1);exportGrass.set(v,g)}o.geometry=g;o.userData.lod=1;}});
   if(kind==='json')return new Blob([serializeWorldScene(snapshot)],{type:'application/json'});
   const {exportWorldGLB}=await import('./worldGlbExport.ts');
   return new Blob([await exportWorldGLB(snapshot)],{type:'model/gltf-binary'});
- }finally{for(const b of baked){b.mesh.geometry.dispose();b.mesh.material.dispose();b.map.dispose();b.canvas.width=b.canvas.height=0}}
+ }finally{for(const g of exportGrass.values())g.dispose();for(const b of baked){b.mesh.geometry.dispose();b.mesh.material.dispose();b.map.dispose();b.canvas.width=b.canvas.height=0}}
 }
