@@ -55,3 +55,7 @@ Fixed deterministic .53m scatter, zoned root heights, eight blade variants in sp
 
 
 Stage 6 follow-up: reuse existing `bananaGeometry.ts` and painted leaf albedo from home art pass for four proposed banana clump placements, with trunk collision and local grass clearance. Retain prior tree and house positions, paths, cultivated beds and grassy reserve. Existing banana geometry is not a newly approved model; coconut palm remains a separate asset item.
+
+
+## v2.0 stage 7 — warm daylight candidate
+Reuse approved legacy warm morning light rig and cloud artwork, two moving cloud bands scaled to masterplan camera range, fog, actual terrain/garden/ramp shadow receivers sharing their geometries, one bounded 1024px sun shadow map tracking the player, and character contact shadow on bridge and land. No change to geometry/physics/UV or game rules. Runtime atmospheric helpers excluded from world export. Slightly restore green banana pigment. Browser verifies real cloud movement, light/receiver installation, actor shadow and prior gameplay and exports. First daylight pass only; nighttime/moon, sky gradient, coconut palm and final art review remain pending.
