@@ -17,6 +17,8 @@ import {masterplanStation,MASTERPLAN_STATIONS} from './masterplanChapter.ts';
 import {farmKeys,farmLabels,type FarmAction} from './farmPlots.ts';
 import {FARM_OFFSET,legacyFarmPosition,masterplanPlots,masterplanFarmHeight} from './masterplanFarm.ts';
 import {createMasterplanMeadow} from './masterplanMeadow.ts';
+import {loadPaintedTreeSource} from './treeAsset.ts';
+import {masterplanTreeKind} from './masterplanMeadowLayout.ts';
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
 import { createHousePainterlyMaterial } from './housePainterlyMaterial.ts';
 import {createMasterplanWalk,masterplanRampGeometry} from './masterplanWalk.ts';
@@ -89,14 +91,17 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const loaded=await Promise.allSettled([
  model('rumah_utama_red_roof.glb',true),model('sumur_pekarangan.glb'),model('garden_tool_shed_optimized.glb',true),
- model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene)
+ model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene),loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard')
  ]);
- const missing:string[]=[];const names=['rumah','sumur','gudang','pohon','pagar','jembatan'];
+ const missing:string[]=[];const names=['rumah','sumur','gudang','pohon','pagar','jembatan','pohon rindang','pohon buah'];
  const asset=(i:number)=>{const a=loaded[i];if(a.status==='fulfilled')return a.value;missing.push(names[i]);console.error(a.reason);return undefined};
  const h=asset(0);const houseAnchor=h?place(h,'Rumah utama existing',PLAN.house.x,PLAN.house.z,12,12,7.3125):undefined;
  const well=asset(1);if(well)place(well,'Sumur existing',PLAN.well.x,PLAN.well.z,3,3,3.3,-1.24);
  const shed=asset(2);if(shed)place(shed,'Gudang existing',PLAN.shed.x,PLAN.shed.z,4.5,3.5,2.65);
- const tree=asset(3);if(tree)TREES.forEach(([x,z,h],i)=>place(tree,'Existing tropical tree '+i,x,z,h*1.1,h*1.1,h,i*2.399));
+ const tree=asset(3),shade=asset(6),orchard=asset(7);
+ const treeSources={courtyard:tree,shade,orchard};
+ TREES.forEach(([x,z,h],i)=>{const kind=masterplanTreeKind(i),source=treeSources[kind];if(source){const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);anchor.userData.masterplanTreeKind=kind;}});
+ host.dataset.treeKinds=String(new Set(TREES.map((_,i)=>masterplanTreeKind(i))).size);
  const fence=asset(4);if(fence){const fb=new THREE.Box3().setFromObject(fence),fs=fb.getSize(new THREE.Vector3()),s=1.45/fs.y,module=fs.x*s*.86;
   for(const run of FENCE_RUNS)for(let i=1;i<run.length;i++){const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(len/module));for(let j=0;j<count;j++){const t=(j+.5)/count;place(fence,'Existing bamboo fence',a[0]+t*dx,a[1]+t*dz,fs.x*s,fs.z*s,1.45,-Math.atan2(dz,dx))}}
  }

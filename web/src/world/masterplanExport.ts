@@ -23,9 +23,12 @@ export function bakeMasterplanSurface(renderer:THREE.WebGLRenderer,source:THREE.
  camera.position.set((b.minX+b.maxX)/2,100,(b.minZ+b.maxZ)/2);camera.up.set(0,0,-1);camera.lookAt(camera.position.x,0,camera.position.z);
  const bakeScene=new THREE.Scene();bakeScene.add(source.clone(false));
  const previous=renderer.getRenderTarget(),color=renderer.getClearColor(new THREE.Color()),alpha=renderer.getClearAlpha();
+ const viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest(),xr=renderer.xr.enabled;
  const bytes=new Uint8Array(width*height*4);
- try{renderer.setRenderTarget(target);renderer.setClearColor(0,1);renderer.clear();renderer.render(bakeScene,camera);renderer.readRenderTargetPixels(target,0,0,width,height,bytes)}
- finally{renderer.setRenderTarget(previous);renderer.setClearColor(color,alpha);target.dispose()}
+ try{renderer.xr.enabled=false;renderer.setRenderTarget(target);renderer.setScissorTest(false);renderer.setClearColor(0,1);renderer.clear();renderer.render(bakeScene,camera);renderer.readRenderTargetPixels(target,0,0,width,height,bytes)}
+ finally{renderer.setRenderTarget(previous);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.xr.enabled=xr;renderer.setClearColor(color,alpha);target.dispose()}
+ let colored=0;for(let i=0;i<bytes.length;i+=4*113){if(bytes[i]+bytes[i+1]+bytes[i+2]>12&&bytes[i+3]===255)colored++}
+ if(colored===0)throw new Error('Empty baked surface: '+source.name);
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas atlas tidak tersedia');
  const image=ctx.createImageData(width,height);

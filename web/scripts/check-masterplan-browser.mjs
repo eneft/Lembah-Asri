@@ -19,7 +19,7 @@ try{
  await page.addInitScript(()=>{const events=new EventTarget();window.__THREE_DEVTOOLS__=events;events.addEventListener('observe',e=>{if(e.detail?.isScene)(window.masterplanQAScenes??=[]).push(e.detail)})});
  const failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|Masterplan walk failed/i.test(m.text()))failures.push(m.text())});
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1',{waitUntil:'domcontentloaded'});
- const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000});
+ const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000}).catch(error=>{throw Error('Terrain load failed: '+JSON.stringify(failures)+'; '+error.message)});
  assert.equal(await host.getAttribute('data-terrain-uv'),'masterplan-global-uv-v1');
  const uvStats=await page.evaluate(()=>{
   const mesh=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan unified terrain')).find(m=>m?.material?.userData?.worldTerrainUV);
@@ -30,16 +30,20 @@ try{
   return {vertices:p.count,uv:uv.count,canvas:map.isCanvasTexture,width:map.image.width,road:at(-32,5),meadow:at(-30,-25),detail:mesh.material.userData.liveDetail};
  });
  assert.ok(uvStats?.canvas&&uvStats.width===2048&&uvStats.uv===uvStats.vertices&&uvStats.detail==='same-pigment-near-far');
+ assert.deepEqual(failures,[],'Terrain shader must compile before checking pigments');
  assert.ok(uvStats.road[0]>uvStats.road[2]&&uvStats.meadow[1]>uvStats.meadow[0]&&uvStats.meadow[1]>uvStats.meadow[2],'earth and meadow pigments remain distinct: '+JSON.stringify(uvStats));
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).waitFor({timeout:150000});
  await mkdir('artifacts/masterplan',{recursive:true});
  const meadowStats=()=>page.evaluate(()=>{
-  const g=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan meadow — stable 3D roots')).find(Boolean);
+  const scenes=window.masterplanQAScenes??[];
+  const g=scenes.map(s=>s.getObjectByName('Masterplan meadow — stable 3D roots')).find(Boolean);
   if(!g)return null;
-  const chunks=g.children.filter(o=>o.userData.masterplanMeadow);
-  return {roots:chunks.reduce((s,o)=>s+o.count,0),lods:chunks.map(o=>o.userData.lod),counts:chunks.map(o=>o.count),visible:chunks.every(o=>o.visible),flowers:g.userData.flowers,leaves:g.userData.leaves,matrices:chunks.map(o=>Array.from(o.instanceMatrix.array.slice(0,16)))};
+  const chunks=g.children.filter(o=>o.userData.masterplanMeadow),treeKinds=[];
+  for(const s of scenes)s.traverse(o=>{if(o.userData.masterplanTreeKind)treeKinds.push(o.userData.masterplanTreeKind)});
+  return {roots:chunks.reduce((s,o)=>s+o.count,0),lods:chunks.map(o=>o.userData.lod),counts:chunks.map(o=>o.count),visible:chunks.every(o=>o.visible),flowers:g.userData.flowers,leaves:g.userData.leaves,matrices:chunks.map(o=>Array.from(o.instanceMatrix.array.slice(0,16))),treeKinds:[...new Set(treeKinds)],trees:treeKinds.length};
  });
  const farMeadow=await meadowStats();assert.ok(farMeadow?.roots>30000&&farMeadow.flowers>300&&farMeadow.leaves>200&&farMeadow.visible);
+ assert.deepEqual(farMeadow.treeKinds.sort(),['courtyard','orchard','shade']);assert.equal(farMeadow.trees,18);
  await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();
  await page.waitForFunction(()=>document.querySelector('[data-walk-position]')?.dataset.walkPosition);

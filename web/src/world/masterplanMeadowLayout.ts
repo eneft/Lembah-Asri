@@ -27,3 +27,9 @@ export function meadowLOD(distance:number,previous:0|1|2):0|1|2{
  const mid=MEADOW.mid+(previous<=1?MEADOW.hysteresis:-MEADOW.hysteresis);
  return distance<near?0:distance<mid?1:2;
 }
+
+/** Existing assets only. Keep the original front-yard sentinel and all
+ * approved tree coordinates/trunk colliders; vary silhouettes elsewhere. */
+export function masterplanTreeKind(index:number):'courtyard'|'shade'|'orchard'{
+ return index===0||index===1?'courtyard':index%3===0||index%3===2?'shade':'orchard';
+}
