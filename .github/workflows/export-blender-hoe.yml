@@ -1,0 +1,161 @@
+name: Export Blender hoe animation
+on:
+  push:
+    branches: ['export/blender-hoe-20261202']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Bake production HoeSwing to editable GLB
+        shell: bash
+        run: |
+          mkdir -p ../blender-export
+          cat > hoe-export.html <<'HTML'
+          <!doctype html><html><head><meta charset="utf-8"></head><body><script type="module" src="/hoe-export.ts"></script></body></html>
+          HTML
+          cat > hoe-export.ts <<'TS'
+          import * as THREE from 'three';
+          import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+          import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+          import { HoeSwing, HOE_TIMING } from './src/world/hoeSwing';
+          import { removeBakedHipTravel } from './src/world/characterAnimation';
+          (window as any).bakeHoe = async () => {
+            const [model, shaded] = await Promise.all([
+              new FBXLoader().loadAsync('/models/character/Idle.fbx'),
+              new THREE.TextureLoader().loadAsync('/models/character/shaded.png')
+            ]);
+            model.name = 'LembahAsri_Player';
+            const bounds = new THREE.Box3().setFromObject(model);
+            const scale = 1.68 / Math.max(bounds.max.y - bounds.min.y, .001);
+            model.scale.setScalar(scale);
+            const actor = new THREE.Group(); actor.name='LembahAsri_PlayerRoot';
+            const offset = new THREE.Group(); offset.name='LembahAsri_PlayerVisualOffset';
+            offset.position.y = -bounds.min.y * scale; offset.add(model); actor.add(offset);
+            shaded.flipY=true; shaded.colorSpace=THREE.SRGBColorSpace;
+            let spine:THREE.Bone|undefined;
+            let meshes=0;
+            const bones:THREE.Bone[]=[];
+            model.traverse(o=>{
+              if(o instanceof THREE.Bone){bones.push(o); if(!spine&&/spine$/i.test(o.name))spine=o;}
+              if(o instanceof THREE.Mesh){
+                if(o instanceof THREE.SkinnedMesh)meshes++;
+                const convert=(m:THREE.Material)=>new THREE.MeshBasicMaterial({map:shaded,color:0xffffff,side:m.side,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,vertexColors:(m as any).vertexColors??false});
+                o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material);
+                o.frustumCulled=false;
+              }
+            });
+            if(!meshes||!bones.length)throw Error('Missing skin or bones');
+            actor.updateMatrixWorld(true);
+            const mixer=new THREE.AnimationMixer(model);
+            const idle=model.animations[0]; if(!idle)throw Error('Missing idle animation');
+            removeBakedHipTravel(idle,'idle'); mixer.clipAction(idle).play(); mixer.update(0);
+            const swing=new HoeSwing(actor);
+            swing.start(0,.82,false);
+            const tool=actor.getObjectByName('Cangkul'); if(!tool)throw Error('Missing hoe');
+            const nodes:THREE.Object3D[]=[...bones,tool];
+            const samples=nodes.map(()=>({p:[] as number[],q:[] as number[],s:[] as number[]}));
+            const times:number[]=[];
+            let previous=0, breath=0;
+            const fps=60, duration=HOE_TIMING.end;
+            const count=Math.ceil(duration*fps);
+            for(let i=0;i<=count;i++){
+              const t=Math.min(i/fps,duration), evalTime=Math.min(t,duration-1e-7);
+              const dt=evalTime-previous;
+              if(i){
+                swing.restore();
+                if(spine)spine.rotation.x-=breath;
+                mixer.update(dt);
+                breath=Math.sin(evalTime*1.9)*.025;
+                if(spine)spine.rotation.x+=breath;
+                swing.update(dt);
+              }
+              actor.updateMatrixWorld(true);
+              times.push(t);
+              nodes.forEach((n,k)=>{
+                const a=samples[k],q=n.quaternion.clone();
+                if(a.q.length>=4){const z=a.q.length-4;if(q.x*a.q[z]+q.y*a.q[z+1]+q.z*a.q[z+2]+q.w*a.q[z+3]<0)q.set(-q.x,-q.y,-q.z,-q.w);}
+                a.p.push(...n.position.toArray());a.q.push(...q.toArray());a.s.push(...n.scale.toArray());
+              });
+              previous=evalTime;
+            }
+            const tracks:THREE.KeyframeTrack[]=[];
+            nodes.forEach((n,k)=>{
+              const a=samples[k];
+              for(const v of [...a.p,...a.q,...a.s])if(!Number.isFinite(v))throw Error('Nonfinite pose '+n.name);
+              tracks.push(new THREE.VectorKeyframeTrack(n.uuid+'.position',times,a.p),new THREE.QuaternionKeyframeTrack(n.uuid+'.quaternion',times,a.q),new THREE.VectorKeyframeTrack(n.uuid+'.scale',times,a.s));
+              n.position.fromArray(a.p);n.quaternion.fromArray(a.q);n.scale.fromArray(a.s);
+            });
+            for(const name of ['EquippedCangkul','HoeSoilCrumbs'])actor.getObjectByName(name)?.removeFromParent();
+            tool.visible=true;
+            actor.updateMatrixWorld(true);
+            const clip=new THREE.AnimationClip('Cangkul_HoeSwing',duration,tracks);
+            const glb=await new GLTFExporter().parseAsync(actor,{binary:true,animations:[clip],onlyVisible:false,trs:true});
+            if(!(glb instanceof ArrayBuffer))throw Error('Expected binary GLB');
+            const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([glb],{type:'model/gltf-binary'}));a.download='Lembah-Asri_Cangkul.glb';a.click();
+            return {duration,fps,frames:times.length,bones:bones.length,skinnedMeshes:meshes,tracks:tracks.length,ground:0,distance:.82,bytes:glb.byteLength};
+          };
+          TS
+          cat > hoe-export-run.mjs <<'JS'
+          import { chromium } from 'playwright-core';
+          import { existsSync } from 'node:fs';
+          import { writeFile } from 'node:fs/promises';
+          const executablePath=['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].find(existsSync);
+          const browser=await chromium.launch({headless:true,...(executablePath?{executablePath}:{}),args:['--no-sandbox','--disable-dev-shm-usage']});
+          try {
+            const page=await browser.newPage({acceptDownloads:true});
+            page.on('console',m=>console.log(m.type(),m.text()));
+            page.on('pageerror',e=>console.error(e));
+            await page.goto('http://127.0.0.1:5173/hoe-export.html');
+            await page.waitForFunction(()=>typeof window.bakeHoe==='function',{timeout:60000});
+            const download=page.waitForEvent('download',{timeout:180000});
+            const [file,metadata]=await Promise.all([download,page.evaluate(()=>window.bakeHoe())]);
+            await file.saveAs('../blender-export/Lembah-Asri_Cangkul.glb');
+            await writeFile('../blender-export/bake-metadata.json',JSON.stringify(metadata,null,2));
+            console.log(metadata);
+          } finally {await browser.close();}
+          JS
+          if ! command -v google-chrome && ! command -v google-chrome-stable && ! command -v chromium; then npx playwright-core install chromium; fi
+          ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 > /tmp/hoe-vite.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do if curl -fsS http://127.0.0.1:5173/hoe-export.html >/dev/null; then break; fi; sleep 1; done
+          node hoe-export-run.mjs
+          cp public/models/character/Idle.fbx ../blender-export/Character_Original_Idle.fbx
+          cp public/models/character/shaded.png ../blender-export/shaded.png
+          cp src/world/hoeSwing.ts ../blender-export/hoeSwing-source.ts
+          echo "Blender: File > Import > glTF 2.0 > Lembah-Asri_Cangkul.glb. Select the armature and use Dope Sheet > Action Editor, Cangkul_HoeSwing. Frame rate 60 fps. Original FBX and shaded atlas included. Bake uses level ground and default 0.82 m reach; soil effects excluded. Rig/weights not edited." > ../blender-export/README.txt
+      - name: Validate exported GLB
+        run: |
+          python - <<'PY'
+          import json,struct,pathlib
+          p=pathlib.Path('../blender-export/Lembah-Asri_Cangkul.glb')
+          b=p.read_bytes()
+          magic,version,total,length,typ=struct.unpack_from('<4sIIII',b)
+          assert magic==b'glTF' and version==2 and total==len(b) and typ==0x4e4f534a
+          d=json.loads(b[20:20+length])
+          assert d.get('skins') and d.get('images') and d.get('animations')
+          a=d['animations'][0]
+          assert a['name']=='Cangkul_HoeSwing'
+          assert len(a['channels'])>=30
+          assert any(n.get('name')=='Cangkul' for n in d['nodes'])
+          ti=[x['target']['node'] for x in a['channels']]
+          assert any(d['nodes'][i].get('name')=='Cangkul' for i in ti)
+          print('Validated:',len(b),'bytes,',len(d['skins']),'skins,',len(a['channels']),'animation channels')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lembah-Asri-Blender-Cangkul
+          path: blender-export/
+          if-no-files-found: error
+          retention-days: 30
