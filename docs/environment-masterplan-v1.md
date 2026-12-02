@@ -26,3 +26,7 @@ Optional ?masterplan=1&bab=pulang uses original ChapterFarm and homeChapter save
 
 
 Browser QA follow-up: the first v1.4 CI reached the final assertion after successfully collecting the kit, but recorded a failed FBX fetch when the test navigated away immediately after scene-ready on a preceding reload. Wait for walk-ready on both reloads; verify chapter kit/save after a full reload. Do not suppress loading errors or bypass the deployment gate.
+
+
+## v1.5 player HUD candidate
+Masterplan playable entry `?masterplan=play` auto-enters character control. The legacy home journal links to it and story mode preserves `bab=pulang`. Reuse the existing painted HUD assets, CSS layout, tool art, joystick and control preference key. Journal/calendar/settings replace preview controls while walking, Action retains chapter context, F/E and 1–4 work. Existing developer/export tools remain in legacy game; no default-route switch before feature parity. Browser QA adds HUD landscape/portrait screenshots and control overlap assertions.
