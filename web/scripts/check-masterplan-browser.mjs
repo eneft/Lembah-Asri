@@ -63,6 +63,24 @@ try{
  await page.getByRole('button',{name:'Run',exact:true}).click();
  await page.reload({waitUntil:'domcontentloaded'});await page.locator('[data-masterplan="ready"]').waitFor({timeout:150000});
  assert.deepEqual(await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id),saved);
+ // Real story entry and initial station interaction, without granting inventory via QA code.
+ await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1&bab=pulang',{waitUntil:'domcontentloaded'});
+ await page.locator('[data-masterplan="ready"]').waitFor({timeout:150000});
+ await page.getByRole('button',{name:'Jelajah dengan karakter'}).click({timeout:150000});
+ await page.waitForFunction(()=>document.querySelector('[data-grounded="true"]'),null,{timeout:60000});
+ assert.equal(await host.getAttribute('data-chapter-kit'),'false');
+ assert.ok(await page.getByRole('button',{name:'Cangkul',exact:true}).isDisabled());
+ // Camera basis from the fixed follow offset: W heads northwest, W+D northeast.
+ // Approach terrace using short key sweeps until its real proximity task appears.
+ await page.keyboard.down('w');await page.keyboard.down('d');
+ try{await page.waitForFunction(()=>Number(document.querySelector('[data-walk-position]').dataset.walkPosition.split(',')[2])<3.5,null,{timeout:120000})}finally{await page.keyboard.up('w');await page.keyboard.up('d')}
+ await page.keyboard.down('w');
+ try{await page.waitForFunction(()=>document.querySelector('[data-chapter-task="kit"]'),null,{timeout:120000})}finally{await page.keyboard.up('w')}
+ await page.getByRole('button',{name:'Ambil bekal',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('[data-chapter-kit="true"]'),null,{timeout:30000});
+ const story=await page.evaluate(()=>JSON.parse(localStorage.getItem('lembah-asri:bab-pulang:v1')));
+ assert.ok(story.kit&&story.seeds===4&&story.day===1);
+ await page.screenshot({path:'artifacts/masterplan/chapter.jpg'});
  assert.deepEqual(failures,[]);
  console.log('Masterplan real GLB loading, WebGL compilation, walk/run/jump, farming and save verified');
 }catch(error){console.error('Masterplan browser failed:',error);throw error}finally{await browser?.close();server.close()}

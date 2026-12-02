@@ -19,3 +19,7 @@ Reuse HomeFarm, GardenSurface, FarmPlots, stable 24 plot IDs and existing localS
 
 ## v1.3 locomotion integration candidate
 Reuse original Run/Jump clips, character movement constants, root-motion correction, jump phase, VFX and camera follow. Kinematic collision sweeps retain ground and river boundaries, disable stair/snap assist in air and restore on touchdown. Action is blocked during jump; Space jumps, E acts, Shift runs, touch Run/Jump next to Action. Browser gate verifies jump and run plus prior farm lifecycle. Story/HUD/default world migration still separate.
+
+
+## v1.4 chapter integration candidate
+Optional ?masterplan=1&bab=pulang uses original ChapterFarm and homeChapter save, inventory and day growth logic. Map terrace and well to existing assets and Bu Sari delivery point to village side of sole bridge. Station labels are interaction signs; no new NPC model. Compact story HUD and contextual Action with kit gating. Keep free farm and existing default game until browser validation and main HUD migration.

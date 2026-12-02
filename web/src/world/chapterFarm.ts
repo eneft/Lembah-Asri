@@ -1,5 +1,5 @@
 import { plantingPlaces, gardenHeightAt } from './gardenLayout.ts';
-import { reachablePlot, type FarmAction } from './farmPlots.ts';
+import { reachablePreferredPlot, type FarmAction } from './farmPlots.ts';
 import type { GardenSurface } from './gardenSurface.ts';
 import type { FarmHUD } from './homeFarm.ts';
 import { HOME } from './homeStage.ts';
@@ -17,7 +17,7 @@ export class ChapterFarm {
   private onStorage = (e: StorageEvent) => {
     if (e.key === chapterKey || e.key === null) { this.load(); this.refresh(); }
   };
-  constructor(surface: GardenSurface) {
+  constructor(surface: GardenSurface, private readonly layout: 'legacy'|'masterplan'='legacy') {
     this.surface = surface;
     try { this.storage = window.localStorage; } catch { /* Session play */ }
     this.load(); this.refresh();
@@ -38,12 +38,12 @@ export class ChapterFarm {
     this.surface.paintSoil(plots); this.surface.grow(plots, 1); this.publish();
   }
   setListener(fn?: (hud: FarmHUD | null) => void) { this.listener = fn; this.publish(); }
-  update(x:number, y:number, z:number, facing:number) {
+  update(x:number, y:number, z:number, facing:number, preferredId=-1, stationOverride?:string) {
     const near = (a:number,b:number,r:number) => Math.hypot(x-a,z-b) <= r;
-    const id = y-gardenHeightAt(x,z)<.4 ? reachablePlot(x,z,facing) : -1;
-    const station = near(HOME.house.x,HOME.house.z+HOME.house.depth/2+1,3) ? 'Teras' :
+    const id = y-gardenHeightAt(x,z)<.4 ? reachablePreferredPlot(x,z,facing,preferredId) : -1;
+    const station = stationOverride ?? (near(HOME.house.x,HOME.house.z+HOME.house.depth/2+1,3) ? 'Teras' :
       near(HOME.well.x,HOME.well.z,2.8) ? 'Sumur' :
-      near(BRIDGE_WALK.startX-.6,BRIDGE_DECK.z,1.9) ? 'Bu Sari · seberang jembatan' : '';
+      near(BRIDGE_WALK.startX-.6,BRIDGE_DECK.z,1.9) ? 'Bu Sari · seberang jembatan' : '');
     if (id === this.id && station === this.station) return;
     this.id = id; this.station = station; this.surface.select(id); this.publish();
   }
@@ -68,7 +68,7 @@ export class ChapterFarm {
     if (!this.listener) return;
     const s=this.state, p=plantingPlaces[this.id], b=s.beds[this.id], task=this.task();
     const goal = !s.kit ? 'Ambil bekal di teras rumah.' : s.delivered ? 'Titipan selesai. Tukar panen berikutnya dengan dua benih.' :
-      s.bunch ? 'Seberangi jembatan barat dan temui Bu Sari.' :
+      s.bunch ? (this.layout==='masterplan'?'Seberangi jembatan menuju desa dan temui Bu Sari.':'Seberangi jembatan barat dan temui Bu Sari.') :
       s.beds.some(b=>b.age===2) ? 'Kangkung siap dipanen.' :
       s.beds.some(b=>b.wet) ? 'Tidur di teras agar tanaman tumbuh.' :
       !s.water ? 'Isi gembor di sumur sebelah kiri rumah.' : 'Rawat kangkung di kebun sebelah kanan rumah.';

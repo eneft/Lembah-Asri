@@ -7,6 +7,9 @@ import { PLAN,RIVER,FENCE_RUNS,TREES,planHeight,riverAt,earthWeight,grassZone,ri
 import { gardenProfile } from './gardenLayout.ts';
 import {GardenSurface} from './gardenSurface.ts';
 import {HomeFarm,type FarmHUD} from './homeFarm.ts';
+import {ChapterFarm} from './chapterFarm.ts';
+import {chapterMode} from './homeChapter.ts';
+import {masterplanStation,MASTERPLAN_STATIONS} from './masterplanChapter.ts';
 import {farmKeys,farmLabels,type FarmAction} from './farmPlots.ts';
 import {FARM_OFFSET,legacyFarmPosition,masterplanPlots,masterplanFarmHeight} from './masterplanFarm.ts';
 import { makeSpringGrassGeometry } from './springMeadow.ts';
@@ -35,6 +38,7 @@ export async function mountMasterplan(root:HTMLElement){
  const buttons=document.createElement('div');buttons.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
  const status=document.createElement('div');status.textContent='Memuat terrain dan GLB…';banner.replaceChildren(status,buttons);
  for(const [k,label] of [['overview','Keseluruhan'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
+ const storyLink=document.createElement('a');storyLink.href=chapterMode()?'?masterplan=1':'?masterplan=1&bab=pulang';storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
  const link=document.createElement('a');link.href='./';link.textContent='Kembali ke game';link.style.cssText='padding:6px;color:#513f2b';buttons.append(link);
  const textureLoader=new THREE.TextureLoader();
  async function tile(name:string){const t=await textureLoader.loadAsync(TEX+name);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
@@ -64,7 +68,8 @@ export async function mountMasterplan(root:HTMLElement){
  const gardenMaterial=new THREE.MeshBasicMaterial({map:garden,toneMapped:false});
  const farmSurface=new GardenSurface();farmSurface.bind(gardenMaterial,'y');await farmSurface.loadArt();
  farmSurface.crops.position.set(FARM_OFFSET.x,FARM_OFFSET.y,FARM_OFFSET.z);scene.add(farmSurface.crops);
- const farm=new HomeFarm(farmSurface);
+ const storyMode=chapterMode();
+ const farm=storyMode?new ChapterFarm(farmSurface,'masterplan'):new HomeFarm(farmSurface);
  const gm=new THREE.Mesh(gardenG,gardenMaterial);gm.name='Existing front garden rows';scene.add(gm);
  // Stable 3D grass: one retained set of roots, no camera-distance removal.
  let seed=20261201;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
@@ -107,6 +112,14 @@ export async function mountMasterplan(root:HTMLElement){
   const bounds=new THREE.Box3().setFromObject(bridge),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
   const sx=PLAN.bridge.width/size.x,sz=PLAN.bridge.length/size.z;bridge.scale.set(sx,1.4,sz);bridge.position.set(PLAN.bridge.x-center.x*sx,.323-.42*1.4,PLAN.bridge.z-center.z*sz);bridge.name='Existing bridge — new sole village crossing';scene.add(bridge)}
  // Placeholder marker, not a claimed existing Indonesian saung asset.
+ if(storyMode){
+  for(const station of Object.values(MASTERPLAN_STATIONS)){
+   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;const ctx=canvas.getContext('2d')!;
+   ctx.fillStyle='#fff0d5';ctx.fillRect(0,0,512,96);ctx.fillStyle='#513f2b';ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(station.label,256,48,490);
+   const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+   const sign=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:true,depthWrite:false,toneMapped:false}));sign.scale.set(3.1,.58,1);sign.position.set(station.x,planHeight(station.x,station.z)+2.15,station.z);sign.name='Chapter station '+station.label;scene.add(sign);
+  }
+ }
  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,2,8),basic('#806044'));pole.position.set(PLAN.hill.x,planHeight(PLAN.hill.x,PLAN.hill.z)+1,PLAN.hill.z);pole.name='Saung reserved point — placeholder';scene.add(pole);
  // Actual bridge deck collision shares these ramps; render only the two approaches.
  const ramp=masterplanRampGeometry();
@@ -121,6 +134,10 @@ export async function mountMasterplan(root:HTMLElement){
   const b=document.createElement('button');b.textContent=label;b.style.cssText='height:54px;font-size:25px;border-radius:12px;background:#fff0d5;color:#513f2b;touch-action:none;grid-column:'+col+';grid-row:'+row;
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(key)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(key);pad.append(b);
  }host.append(pad);
+ const chapterPanel=document.createElement('div');chapterPanel.style.cssText='position:absolute;z-index:3;top:12px;right:12px;max-width:min(42vw,300px);display:none;background:#fff0d5ed;color:#513f2b;border-radius:8px;padding:10px;font:12px system-ui';host.append(chapterPanel);
+ const chapterTitle=document.createElement('strong');chapterTitle.textContent='Bab Pulang';chapterPanel.append(chapterTitle);
+ const chapterGoal=document.createElement('div');chapterGoal.style.marginTop='6px';chapterPanel.append(chapterGoal);
+ const chapterStats=document.createElement('div');chapterStats.style.marginTop='6px';chapterPanel.append(chapterStats);
  const farmPanel=document.createElement('div');farmPanel.style.cssText='position:absolute;z-index:3;right:12px;bottom:20px;max-width:42vw;display:none;padding:8px;background:#fff0d5e8;color:#513f2b;border-radius:10px;font:12px system-ui';host.append(farmPanel);
  const farmInfo=document.createElement('div');farmInfo.style.cssText='margin-bottom:5px';farmPanel.append(farmInfo);
  const toolRow=document.createElement('div');toolRow.style.cssText='display:flex;flex-wrap:wrap;gap:4px';farmPanel.append(toolRow);
@@ -128,22 +145,28 @@ export async function mountMasterplan(root:HTMLElement){
  let farmTarget:{id:number;x:number;z:number}|undefined;
  function updateFarm(){if(!walk)return;const p=walk.actor.position;
   if(farmTarget&&Math.hypot(p.x-farmTarget.x,p.z-farmTarget.z)>.24)farmTarget=undefined;
-  const q=legacyFarmPosition(p.x,p.y,p.z);farm.update(q.x,q.y,q.z,walk.actor.rotation.y,farmTarget?.id);
+  const q=legacyFarmPosition(p.x,p.y,p.z);if(farm instanceof ChapterFarm)farm.update(q.x,q.y,q.z,walk.actor.rotation.y,farmTarget?.id,walk.grounded&&!walk.jumping?masterplanStation(p.x,p.y,p.z):'');else farm.update(q.x,q.y,q.z,walk.actor.rotation.y,farmTarget?.id);
  }
  const toolButtons=new Map<FarmAction,HTMLButtonElement>();
- for(const tool of farmKeys){const b=document.createElement('button');b.textContent=farmLabels[tool];b.style.cssText='padding:6px;border:1px solid #b99a68;border-radius:5px;background:#fff8e8';b.onclick=()=>{equipped=tool;walk?.equip(tool==='hoe');refreshFarm()};toolButtons.set(tool,b);toolRow.append(b)}
+ for(const tool of farmKeys){const b=document.createElement('button');b.textContent=storyMode&&tool==='sow'?'Tanam kangkung':farmLabels[tool];b.style.cssText='padding:6px;border:1px solid #b99a68;border-radius:5px;background:#fff8e8';b.onclick=()=>{equipped=tool;walk?.equip(tool==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));refreshFarm()};toolButtons.set(tool,b);toolRow.append(b)}
  const locomotionRow=document.createElement('div');locomotionRow.style.cssText='display:flex;gap:5px;margin-top:6px';farmPanel.append(locomotionRow);
  const runButton=document.createElement('button');runButton.textContent='Run';runButton.setAttribute('aria-pressed','false');runButton.style.cssText='flex:1;padding:8px;border:1px solid #b99a68;border-radius:5px;background:#fff8e8';runButton.onclick=()=>{touchRun=!touchRun;runButton.setAttribute('aria-pressed',String(touchRun));runButton.style.background=touchRun?'#dfcb95':'#fff8e8'};locomotionRow.append(runButton);
  const jumpButton=document.createElement('button');jumpButton.textContent='Jump';jumpButton.style.cssText=runButton.style.cssText;jumpButton.onclick=()=>walk?.requestJump();locomotionRow.append(jumpButton);
  const action=document.createElement('button');action.textContent='Action';action.style.cssText='margin-top:6px;padding:9px;width:100%;background:#527c40;color:white;border:0;border-radius:6px;font-weight:bold';farmPanel.append(action);
- function refreshFarm(){for(const [key,b] of toolButtons)b.style.background=key===equipped?'#dfcb95':'#fff8e8';
-  farmInfo.textContent=selection?'Bedengan '+selection.row+' · Petak '+selection.spot+' — '+selection.description:'Dekati bedengan untuk berkebun';
-  host.dataset.farmPlot=selection?String(selection.id):'';host.dataset.farmActions=selection?.actions.join(',')??'';
-  action.disabled=!!walk&&(walk.swinging||walk.jumping||!walk.grounded)||(equipped!=='hoe'&&!selection?.actions.includes(equipped));
+ function refreshFarm(){const chapter=selection?.chapter,hasKit=!chapter||chapter.hasKit;
+  for(const [key,b] of toolButtons){b.style.background=key===equipped?'#dfcb95':'#fff8e8';b.disabled=!hasKit}
+  if(chapter){chapterGoal.textContent=chapter.goal;chapterStats.textContent='Hari '+chapter.day+' · Benih '+chapter.seeds+' · Air '+chapter.water+'/4 · Panen '+(selection?.harvests??0)+' · '+chapter.location;
+   host.dataset.chapterDay=String(chapter.day);host.dataset.chapterKit=String(chapter.hasKit);host.dataset.chapterTask=chapter.task??'';host.dataset.chapterLocation=chapter.location;
+  }
+  action.textContent=chapter?.task?chapter.label:'Action';
+  farmInfo.textContent=selection&&selection.id>=0?'Bedengan '+selection.row+' · Petak '+selection.spot+' — '+selection.description:chapter?.location??'Dekati bedengan untuk berkebun';
+  host.dataset.farmPlot=selection&&selection.id>=0?String(selection.id):'';host.dataset.farmActions=selection?.actions.join(',')??'';
+  action.disabled=!!walk&&(walk.swinging||walk.jumping||!walk.grounded)||(!chapter?.task&&(!hasKit||(equipped!=='hoe'&&!selection?.actions.includes(equipped))));
  }
  farm.setListener(hud=>{selection=hud;refreshFarm()});
  function trigger(){if(!walking||!walk||walk.swinging||walk.jumping||!walk.grounded)return;const p=walk.actor.position;
   updateFarm();
+  if(farm instanceof ChapterFarm){if(selection?.chapter?.task){farm.interact(selection.chapter.task);walk.equip(equipped==='hoe'&&farm.hasKit);refreshFarm();return}if(!farm.hasKit)return}
   if(equipped==='hoe'){
    const plot=selection&&selection.actions.includes('hoe')?masterplanPlots[selection.id]:undefined;
    const worked=!!plot&&farm.act('hoe',plot.id);
@@ -159,14 +182,14 @@ export async function mountMasterplan(root:HTMLElement){
  window.addEventListener('keydown',e=>{if(walking&&!e.repeat&&e.code==='KeyE'){trigger();e.preventDefault();return}if(walking&&e.code==='Space'){if(!e.repeat)walk?.requestJump();e.preventDefault();return}if(walking&&e.key==='Shift'){keys.add('shift');return}const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
  window.addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
  window.addEventListener('blur',()=>keys.clear());
- walkButton.onclick=()=>{if(!walk)return;walking=!walking;keys.clear();walk.actor.visible=walking;pad.style.display=walking?'grid':'none';farmPanel.style.display=walking?'block':'none';walk.equip(walking&&equipped==='hoe');walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
+ walkButton.onclick=()=>{if(!walk)return;walking=!walking;keys.clear();walk.actor.visible=walking;pad.style.display=walking?'grid':'none';farmPanel.style.display=walking?'block':'none';chapterPanel.style.display=walking&&storyMode?'block':'none';walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
   if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView('overview');
  };
  if(!missing.length&&houseAnchor){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter'}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v1.3 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | Uji eksplorasi & farming';
+ status.textContent='Lembah Asri — Masterplan 3D v1.4 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
