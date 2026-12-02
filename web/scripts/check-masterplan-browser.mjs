@@ -113,6 +113,16 @@ try{
  await page.getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByRole('combobox',{name:'Mode kontrol'}).selectOption('desktop');
  assert.ok(!(await page.locator('.mobile-joystick').isVisible()));
  assert.equal(await page.evaluate(()=>localStorage.getItem('lembah-asri:control-mode:v1')),'desktop');
+ // Developer tools export actual baked terrain and the complete static world.
+ await page.getByRole('button',{name:'Developer Mode',exact:true}).click();
+ async function download(label){const [file]=await Promise.all([page.waitForEvent('download',{timeout:180000}),page.getByRole('button',{name:label,exact:true}).click()]);return readFile(await file.path())}
+ const png=await download('Export Terrain Atlas PNG');assert.equal(png.readUInt32BE(0),0x89504e47);assert.equal(png.readUInt32BE(16),2048);assert.ok(png.length>50000);
+ const glb=await download('Export World GLB — Blender');assert.equal(glb.toString('ascii',0,4),'glTF');assert.equal(glb.readUInt32LE(8),glb.length);
+ const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
+ for(const name of ['Masterplan unified terrain','Continuous upstream downstream water','Existing front garden rows'])assert.ok(manifest.nodes.some(n=>n.name===name&&Number.isInteger(n.mesh)),'GLB must contain '+name);
+ assert.ok(manifest.images.length>=3&&manifest.textures.length>=3);
+ const json=JSON.parse((await download('Export World JSON')).toString('utf8'));
+ assert.equal(json.object.type,'Scene');assert.ok(json.object.children.some(n=>n.name==='Masterplan unified terrain'));assert.ok(json.images.length>=3);
  assert.deepEqual(failures,[]);
  console.log('Masterplan real GLB loading, WebGL compilation, walk/run/jump, farming and save verified');
 }catch(error){console.error('Masterplan browser failed:',error);throw error}finally{await browser?.close();server.close()}

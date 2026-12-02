@@ -19,7 +19,7 @@ jobs:
   build:
     name: Build Three.js Web
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout Three.js game
         uses: actions/checkout@v4
@@ -36,7 +36,7 @@ jobs:
         run: |
           npm install
           npm run build
-          node --experimental-strip-types --test tests/masterplan-layout.test.mjs tests/masterplan-farm.test.mjs tests/masterplan-motion.test.mjs tests/masterplan-chapter.test.mjs
+          node --experimental-strip-types --test tests/masterplan-layout.test.mjs tests/masterplan-farm.test.mjs tests/masterplan-motion.test.mjs tests/masterplan-chapter.test.mjs tests/masterplan-export.test.mjs
           test -s dist/index.html
 
       - name: Verify farming in the Pages build
