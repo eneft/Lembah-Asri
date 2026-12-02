@@ -47,7 +47,7 @@ try {
   page.on('console', m => { if (/House GLB unavailable/.test(m.text())) console.error(m.text()); if (m.type() === 'error' && /Shader Error|VALIDATE_STATUS|Could not initialise WebGL|World export failed/i.test(m.text()) && !(unifiedPreview && /World export failed.*Ekspor atlas terrain preview belum tersedia/.test(m.text()))) { failures.push(m.text()); console.error(m.text()); } });
   page.on('response', res => { if (res.ok()) art.add(new URL(res.url()).pathname); });
   await page.route('https://fonts.googleapis.com/**',route=>route.abort());
-  const url = 'http://127.0.0.1:' + server.address().port + prefix + (unifiedPreview?'?dev=1':'?terrain=legacy&dev=1');
+  const url = 'http://127.0.0.1:' + server.address().port + prefix + (unifiedPreview?'?masterplan=0&dev=1':'?masterplan=0&terrain=legacy&dev=1');
   await page.goto(url, {waitUntil:'domcontentloaded'});
   const ready = page.getByText('3D WORLD READY',{exact:true});
   const verifyHouse = async () => {
