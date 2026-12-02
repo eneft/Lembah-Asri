@@ -196,8 +196,16 @@ try{
   return {moon:sky?.userData.celestial,night:sky?.material.uniforms.night.value,graded:ground?.material.userData.masterplanNightGrade,water:water?.material.uniforms.visualNight?.value};
  });
  assert.deepEqual(nightStats,{moon:'moon',night:1,graded:true,water:1});
+ const nightDigest=await page.evaluate(async()=>{
+  const s=(window.masterplanQAScenes??[]).find(s=>s.getObjectByName('Masterplan painted sky — night'));
+  const canvas=s.getObjectByName('Masterplan unified terrain').material.map.image;
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(n=>n.toString(16).padStart(2,'0')).join('');
+ });
+ assert.equal(nightDigest,atlasDigest,'night mode must preserve the actual terrain albedo');
  assert.match(await page.getByRole('link',{name:'Kembali ke pagi',exact:true}).first().getAttribute('href'),/masterplan=1/);
  await page.getByRole('button',{name:'Langit',exact:true}).click();
+ await page.waitForFunction(()=>{const s=(window.masterplanQAScenes??[]).find(s=>s.getObjectByName('Masterplan painted sky — night'));const p=s?.getObjectByName('Masterplan painted sky — night')?.position;return p&&Math.abs(p.x+29)<.1&&Math.abs(p.z-9)<.1},null,{timeout:30000});
  await page.screenshot({path:'artifacts/masterplan/night-sky.jpg'});
  assert.deepEqual(failures,[]);
  console.log('Masterplan real GLB loading, WebGL compilation, walk/run/jump, farming and save verified');
