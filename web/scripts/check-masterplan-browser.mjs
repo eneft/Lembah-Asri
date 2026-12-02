@@ -23,7 +23,14 @@ try{
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();
  await page.waitForFunction(()=>document.querySelector('[data-walk-position]')?.dataset.walkPosition);
  const pos=()=>host.getAttribute('data-walk-position').then(s=>s.split(',').map(Number));
+ await page.waitForFunction(()=>document.querySelector('[data-grounded="true"]'),null,{timeout:60000});
  const start=await pos();
+ // Stationary jump from flat spawn: physical rise, touchdown, no double-trigger.
+ await page.keyboard.press('Space');
+ await page.waitForFunction(()=>document.querySelector('[data-jump-count="1"]'),null,{timeout:60000});
+ await page.waitForFunction(()=>document.querySelector('[data-jumping="false"][data-grounded="true"]'),null,{timeout:60000});
+ assert.ok(Number(await host.getAttribute('data-jump-peak'))>.85,'jump reaches a real physics apex');
+ assert.ok(Math.abs((await pos())[1]-start[1])<.15,'jump returns to ground');
  // Fixed initial camera offset (5,4,7); D+S moves east with slight +Z.
  await page.keyboard.down('d');await page.keyboard.down('s');
  await page.waitForFunction(x=>Number(document.querySelector('[data-walk-position]').dataset.walkPosition.split(',')[0])>x+.65,start[0],{timeout:60000});
@@ -50,8 +57,12 @@ try{
  const saved=await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id);
  assert.ok(saved.tilled&&saved.wateredAt>0&&saved.plantedAt>0,'actual relocated farm plot worked, watered and planted');
  await page.screenshot({path:'artifacts/masterplan/farm.jpg'});
+ await page.getByRole('button',{name:'Run',exact:true}).click();
+ await page.keyboard.down('a');await page.keyboard.down('s');
+ try{await page.waitForFunction(()=>document.querySelector('[data-motion="run"]'),null,{timeout:60000})}finally{await page.keyboard.up('a');await page.keyboard.up('s')}
+ await page.getByRole('button',{name:'Run',exact:true}).click();
  await page.reload({waitUntil:'domcontentloaded'});await page.locator('[data-masterplan="ready"]').waitFor({timeout:150000});
  assert.deepEqual(await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id),saved);
  assert.deepEqual(failures,[]);
- console.log('Masterplan real GLB loading, WebGL compilation, keyboard movement and safe free hoe action verified');
+ console.log('Masterplan real GLB loading, WebGL compilation, walk/run/jump, farming and save verified');
 }catch(error){console.error('Masterplan browser failed:',error);throw error}finally{await browser?.close();server.close()}

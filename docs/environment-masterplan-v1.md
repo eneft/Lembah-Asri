@@ -15,3 +15,7 @@ Corrected hill opening alignment. Preview adds actual 1.68m FBX with Idle/Walk c
 
 ## v1.2 farming integration candidate
 Reuse HomeFarm, GardenSurface, FarmPlots, stable 24 plot IDs and existing localStorage keys through a reversible coordinate translation. Existing HoeSwing rig and free-swing guard reused. Action HUD bottom right, E/Space and touch. Back meadow is unchanged and not a plot yet. Add browser smoke for new scene and layout/plot/save regression tests. Chapter/story, jump/run, and full main game migration are not included; default game remains unchanged until end-to-end validation.
+
+
+## v1.3 locomotion integration candidate
+Reuse original Run/Jump clips, character movement constants, root-motion correction, jump phase, VFX and camera follow. Kinematic collision sweeps retain ground and river boundaries, disable stair/snap assist in air and restore on touchdown. Action is blocked during jump; Space jumps, E acts, Shift runs, touch Run/Jump next to Action. Browser gate verifies jump and run plus prior farm lifecycle. Story/HUD/default world migration still separate.
