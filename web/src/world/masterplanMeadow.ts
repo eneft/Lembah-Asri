@@ -73,7 +73,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry){
   plants.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(.78+p.tint*.58);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});
   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
  }
- const bananas=new THREE.InstancedMesh(createBananaGeometry(makeBroadLeafGeometry),new THREE.MeshBasicMaterial({map:makePaintedLeafAlbedo(),vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),MASTERPLAN_BANANAS.length);
+ const bananas=new THREE.InstancedMesh(createBananaGeometry(makeBroadLeafGeometry),new THREE.MeshBasicMaterial({map:makePaintedLeafAlbedo(),color:'#c2dba3',vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),MASTERPLAN_BANANAS.length);
  bananas.name='Existing painted banana clumps';
  MASTERPLAN_BANANAS.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();bananas.setMatrixAt(i,dummy.matrix)});
  bananas.instanceMatrix.needsUpdate=true;bananas.computeBoundingSphere();group.add(bananas);

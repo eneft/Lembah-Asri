@@ -21,6 +21,18 @@ try{
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1',{waitUntil:'domcontentloaded'});
  const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000}).catch(error=>{throw Error('Terrain load failed: '+JSON.stringify(failures)+'; '+error.message)});
  assert.equal(await host.getAttribute('data-terrain-uv'),'masterplan-global-uv-v1');
+ assert.equal(await host.getAttribute('data-lighting'),'masterplan-warm-daylight-v1');
+ assert.equal(await host.getAttribute('data-clouds'),'ready');
+ const atmosphere=()=>page.evaluate(()=>{
+  const s=(window.masterplanQAScenes??[]).find(s=>s.userData.masterplanLighting);
+  const sun=s?.getObjectByName('Masterplan soft morning sun'),cloud=s?.getObjectByName('Awan pekarangan');
+  const ground=s?.getObjectByName('Masterplan unified terrain'),shadow=s?.getObjectByName('Masterplan shadow receiver — Masterplan unified terrain');
+  const house=s?.getObjectByName('Rumah utama existing');let casters=0;house?.traverse(o=>{if(o.isMesh&&o.castShadow)casters++});
+  const actor=s?.getObjectByName('Masterplan existing player 1.68m');let actorCasters=0;actor?.traverse(o=>{if(o.isMesh&&o.castShadow)actorCasters++});
+  return {sun:!!sun?.castShadow,map:sun?.shadow.mapSize.x,receives:!!shadow?.receiveShadow,sameGeometry:shadow?.geometry===ground?.geometry,casters,actorCasters,cloudAngle:cloud?.children[1]?.rotation.y,clouds:cloud?.children.length,contact:s?.getObjectByName('Character soft painted contact shadow')?.visible};
+ });
+ const initialLight=await atmosphere();assert.ok(initialLight.sun&&initialLight.map===1024&&initialLight.receives&&initialLight.sameGeometry&&initialLight.casters>0&&initialLight.clouds===2);
+ await page.waitForFunction(a=>{const s=(window.masterplanQAScenes??[]).find(s=>s.userData.masterplanLighting);return s?.getObjectByName('Awan pekarangan')?.children[1]?.rotation.y>a},initialLight.cloudAngle);
  const uvStats=await page.evaluate(()=>{
   const mesh=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan unified terrain')).find(m=>m?.material?.userData?.worldTerrainUV);
   if(!mesh)return null;
@@ -50,6 +62,7 @@ try{
  const pos=()=>host.getAttribute('data-walk-position').then(s=>s.split(',').map(Number));
  await page.waitForFunction(()=>document.querySelector('[data-grounded="true"]'),null,{timeout:60000});
  const start=await pos();
+ const walkLight=await atmosphere();assert.ok(walkLight.actorCasters>0&&walkLight.contact===true);
  const nearMeadow=await meadowStats();assert.equal(nearMeadow.roots,farMeadow.roots);assert.deepEqual(nearMeadow.counts,farMeadow.counts);assert.deepEqual(nearMeadow.matrices,farMeadow.matrices);assert.ok(nearMeadow.visible&&nearMeadow.lods.includes(0));assert.notDeepEqual(nearMeadow.lods,farMeadow.lods);
  // Stationary jump from flat spawn: physical rise, touchdown, no double-trigger.
  await page.keyboard.press('Space');
@@ -155,6 +168,7 @@ try{
  const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
  for(const name of ['Masterplan unified terrain','Continuous upstream downstream water','Existing front garden rows'])assert.ok(manifest.nodes.some(n=>n.name===name&&Number.isInteger(n.mesh)),'GLB must contain '+name);
  assert.ok(manifest.images.length>=3&&manifest.textures.length>=3);
+ assert.ok(!manifest.nodes.some(n=>n.name?.startsWith('Masterplan shadow receiver')||n.name==='Awan pekarangan'||n.name==='Character soft painted contact shadow'),'runtime shadows and cloud layers must not pollute world export');
  const grassNodes=manifest.nodes.filter(n=>n.name?.startsWith('Masterplan grass chunk '));
  assert.equal(grassNodes.length,farMeadow.counts.length,'every grass chunk must be in GLB');
  const instances=n=>manifest.accessors[n.extensions?.EXT_mesh_gpu_instancing?.attributes?.TRANSLATION]?.count??0;
