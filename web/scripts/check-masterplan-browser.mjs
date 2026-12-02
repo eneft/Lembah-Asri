@@ -62,6 +62,9 @@ try{
  try{await page.waitForFunction(()=>document.querySelector('[data-motion="run"]'),null,{timeout:60000})}finally{await page.keyboard.up('a');await page.keyboard.up('s')}
  await page.getByRole('button',{name:'Run',exact:true}).click();
  await page.reload({waitUntil:'domcontentloaded'});await page.locator('[data-masterplan="ready"]').waitFor({timeout:150000});
+ // The scene-ready flag precedes asynchronous FBX and clip loading. Never
+ // navigate away while the restored character is still being downloaded.
+ await page.locator('[data-walk-ready="true"]').waitFor({timeout:150000});
  assert.deepEqual(await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id),saved);
  // Real story entry and initial station interaction, without granting inventory via QA code.
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1&bab=pulang',{waitUntil:'domcontentloaded'});
@@ -81,6 +84,14 @@ try{
  const story=await page.evaluate(()=>JSON.parse(localStorage.getItem('lembah-asri:bab-pulang:v1')));
  assert.ok(story.kit&&story.seeds===4&&story.day===1);
  await page.screenshot({path:'artifacts/masterplan/chapter.jpg'});
+ // Verify the original saved chapter also survives a complete reload, not
+ // just the initial kit mutation. Wait for the actual character asset loader.
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.locator('[data-walk-ready="true"]').waitFor({timeout:150000});
+ await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();
+ await page.waitForFunction(()=>document.querySelector('[data-chapter-kit="true"][data-grounded="true"]'),null,{timeout:60000});
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('lembah-asri:bab-pulang:v1'))),story);
+ assert.ok(await page.getByRole('button',{name:'Cangkul',exact:true}).isEnabled());
  assert.deepEqual(failures,[]);
  console.log('Masterplan real GLB loading, WebGL compilation, walk/run/jump, farming and save verified');
 }catch(error){console.error('Masterplan browser failed:',error);throw error}finally{await browser?.close();server.close()}

@@ -23,3 +23,6 @@ Reuse original Run/Jump clips, character movement constants, root-motion correct
 
 ## v1.4 chapter integration candidate
 Optional ?masterplan=1&bab=pulang uses original ChapterFarm and homeChapter save, inventory and day growth logic. Map terrace and well to existing assets and Bu Sari delivery point to village side of sole bridge. Station labels are interaction signs; no new NPC model. Compact story HUD and contextual Action with kit gating. Keep free farm and existing default game until browser validation and main HUD migration.
+
+
+Browser QA follow-up: the first v1.4 CI reached the final assertion after successfully collecting the kit, but recorded a failed FBX fetch when the test navigated away immediately after scene-ready on a preceding reload. Wait for walk-ready on both reloads; verify chapter kit/save after a full reload. Do not suppress loading errors or bypass the deployment gate.
