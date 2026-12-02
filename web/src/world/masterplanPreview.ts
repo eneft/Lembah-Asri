@@ -54,7 +54,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,planHeight(x,z));weights[i]=earthWeight(x,z)}
  g.setAttribute('earthWeight',new THREE.BufferAttribute(weights,1));g.computeVertexNormals();
  const ground=createMasterplanTerrain(renderer,g,grass,earth);scene.add(ground);
- host.dataset.terrainUV=TERRAIN_UV_REVISION;host.dataset.terrainAtlas=String(ground.material.map!.image.width);
+ host.dataset.terrainUv=TERRAIN_UV_REVISION;host.dataset.terrainAtlas=String(ground.material.map!.image.width);
  // One continuous water ribbon, both banks use exactly the terrain distance field.
  const wp:number[]=[],wi:number[]=[];
  for(let i=0;i<RIVER.length;i++){const [x,z]=RIVER[i],a=RIVER[Math.max(0,i-1)],b=RIVER[Math.min(RIVER.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),r=riverAt(x,z);
