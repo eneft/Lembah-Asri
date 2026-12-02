@@ -155,6 +155,12 @@ try{
  const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
  for(const name of ['Masterplan unified terrain','Continuous upstream downstream water','Existing front garden rows'])assert.ok(manifest.nodes.some(n=>n.name===name&&Number.isInteger(n.mesh)),'GLB must contain '+name);
  assert.ok(manifest.images.length>=3&&manifest.textures.length>=3);
+ const grassNodes=manifest.nodes.filter(n=>n.name?.startsWith('Masterplan grass chunk '));
+ assert.equal(grassNodes.length,farMeadow.counts.length,'every grass chunk must be in GLB');
+ const instances=n=>manifest.accessors[n.extensions?.EXT_mesh_gpu_instancing?.attributes?.TRANSLATION]?.count??0;
+ assert.equal(grassNodes.reduce((sum,n)=>sum+instances(n),0),farMeadow.roots,'GLB retains every grass root independent of camera LOD');
+ assert.equal(instances(manifest.nodes.find(n=>n.name==='Existing painted banana clumps')??{}),4);
+ assert.ok(manifest.nodes.some(n=>n.name==='Wildflower colonies')&&manifest.nodes.some(n=>n.name==='Tropical leafy understory'));
  const json=JSON.parse((await download('Export World JSON')).toString('utf8'));
  assert.equal(json.object.type,'Scene');assert.ok(json.object.children.some(n=>n.name==='Masterplan unified terrain'));assert.ok(json.images.length>=3);
  // The canonical chapter URL also resumes the existing story without preview mode.
