@@ -57,10 +57,10 @@ try{
  const saved=await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id);
  assert.ok(saved.tilled&&saved.wateredAt>0&&saved.plantedAt>0,'actual relocated farm plot worked, watered and planted');
  await page.screenshot({path:'artifacts/masterplan/farm.jpg'});
- await page.getByRole('button',{name:'Run',exact:true}).click();
+ await page.keyboard.down('Shift');
  await page.keyboard.down('a');await page.keyboard.down('s');
  try{await page.waitForFunction(()=>document.querySelector('[data-motion="run"]'),null,{timeout:60000})}finally{await page.keyboard.up('a');await page.keyboard.up('s')}
- await page.getByRole('button',{name:'Run',exact:true}).click();
+ await page.keyboard.up('Shift');
  await page.reload({waitUntil:'domcontentloaded'});await page.locator('[data-masterplan="ready"]').waitFor({timeout:150000});
  // The scene-ready flag precedes asynchronous FBX and clip loading. Never
  // navigate away while the restored character is still being downloaded.
@@ -92,6 +92,27 @@ try{
  await page.waitForFunction(()=>document.querySelector('[data-chapter-kit="true"][data-grounded="true"]'),null,{timeout:60000});
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('lembah-asri:bab-pulang:v1'))),story);
  assert.ok(await page.getByRole('button',{name:'Cangkul',exact:true}).isEnabled());
+ // Auto-play route with actual shared HUD and persisted control preferences.
+ await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=play',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.querySelector('[data-walk-mode="active"][data-grounded="true"]'),null,{timeout:150000});
+ assert.ok(await page.locator('.masterplan-shell .tool-strip').isVisible());
+ await page.keyboard.press('2');
+ assert.equal(await page.locator('.tool-strip').getAttribute('data-equipped-tool'),'water');
+ await page.getByRole('button',{name:'Pengaturan',exact:true}).click();
+ await page.getByRole('combobox',{name:'Mode kontrol'}).selectOption('tablet');
+ assert.ok(await page.locator('.mobile-joystick').isVisible());
+ assert.ok(await page.getByRole('button',{name:'Jump',exact:true}).isVisible());
+ assert.ok(await page.getByRole('button',{name:'Run',exact:true}).isVisible());
+ await page.getByRole('button',{name:'Pengaturan',exact:true}).click();
+ await page.setViewportSize({width:896,height:414});
+ const bounds=await page.evaluate(()=>Object.fromEntries(['.mobile-joystick','.tool-strip','.tool-action','.mobile-run','.mobile-jump'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,{x:r.x,y:r.y,w:r.width,h:r.height}]})));
+ const overlaps=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+ for(const [i,a] of Object.values(bounds).entries())for(const b of Object.values(bounds).slice(i+1))assert.ok(!overlaps(a,b),'HUD controls must not overlap');
+ await page.screenshot({path:'artifacts/masterplan/player-hud-landscape.jpg'});
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:'artifacts/masterplan/player-hud-portrait.jpg'});
+ await page.getByRole('button',{name:'Pengaturan',exact:true}).click();await page.getByRole('combobox',{name:'Mode kontrol'}).selectOption('desktop');
+ assert.ok(!(await page.locator('.mobile-joystick').isVisible()));
+ assert.equal(await page.evaluate(()=>localStorage.getItem('lembah-asri:control-mode:v1')),'desktop');
  assert.deepEqual(failures,[]);
  console.log('Masterplan real GLB loading, WebGL compilation, walk/run/jump, farming and save verified');
 }catch(error){console.error('Masterplan browser failed:',error);throw error}finally{await browser?.close();server.close()}

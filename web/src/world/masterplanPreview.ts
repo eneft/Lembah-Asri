@@ -1,3 +1,4 @@
+import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
 import {followJumpCameraHeight} from './characterAnimation.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -20,16 +21,16 @@ import {createMasterplanWalk,masterplanRampGeometry} from './masterplanWalk.ts';
 const MODELS='./models/environment/';
 const TEX='./textures/terrain/';
 const basic=(color:string)=>new THREE.MeshBasicMaterial({color,toneMapped:false});
-export async function mountMasterplan(root:HTMLElement){
+export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  root.replaceChildren();
- const host=document.createElement('div');host.style.cssText='position:fixed;inset:0;background:#b5d8df;overflow:hidden';
+ const host=document.createElement('div');host.className='game-shell masterplan-shell';host.style.cssText='position:fixed;inset:0;background:#b5d8df;overflow:hidden';
  root.append(host);
  const banner=document.createElement('div');
  banner.style.cssText='position:absolute;z-index:2;top:12px;left:12px;max-width:min(92vw,640px);padding:12px 16px;background:#fff0d5;color:#513f2b;border:1px solid #b99a68;border-radius:8px;font:14px system-ui;box-shadow:0 3px 15px #0002';
  banner.textContent='Lembah Asri — Masterplan 3D | Memuat aset asli…';host.append(banner);
  const scene=new THREE.Scene();scene.background=new THREE.Color('#a6d4e8');scene.fog=new THREE.Fog('#a6d4e8',95,180);
  const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);
- renderer.outputColorSpace=THREE.SRGBColorSpace;host.append(renderer.domElement);
+ renderer.outputColorSpace=THREE.SRGBColorSpace;const canvasHost=document.createElement('div');canvasHost.className='game-canvas';canvasHost.append(renderer.domElement);host.append(canvasHost);
  const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,240);
  const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.47;controls.minDistance=12;controls.maxDistance=170;
  const views={overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10]} as const;
@@ -38,7 +39,7 @@ export async function mountMasterplan(root:HTMLElement){
  const buttons=document.createElement('div');buttons.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
  const status=document.createElement('div');status.textContent='Memuat terrain dan GLB…';banner.replaceChildren(status,buttons);
  for(const [k,label] of [['overview','Keseluruhan'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
- const storyLink=document.createElement('a');storyLink.href=chapterMode()?'?masterplan=1':'?masterplan=1&bab=pulang';storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
+ const storyLink=document.createElement('a');storyLink.href=(autoPlay?'?masterplan=play':'?masterplan=1')+(chapterMode()?'':'&bab=pulang');storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
  const link=document.createElement('a');link.href='./';link.textContent='Kembali ke game';link.style.cssText='padding:6px;color:#513f2b';buttons.append(link);
  const textureLoader=new THREE.TextureLoader();
  async function tile(name:string){const t=await textureLoader.loadAsync(TEX+name);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
@@ -128,19 +129,40 @@ export async function mountMasterplan(root:HTMLElement){
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(points.length);
  let walking=false,touchRun=false,cameraY=0;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;
  const walkButton=document.createElement('button');walkButton.textContent='Memuat karakter…';walkButton.disabled=true;buttons.append(walkButton);
- const pad=document.createElement('div');pad.style.cssText='position:absolute;z-index:3;bottom:22px;left:22px;display:none;grid-template-columns:repeat(3,54px);gap:5px;touch-action:none';
  const keys=new Set<string>();const keymap:Record<string,string>={w:'w',arrowup:'w',a:'a',arrowleft:'a',s:'s',arrowdown:'s',d:'d',arrowright:'d'};
- for(const [key,label,col,row] of [['w','↑',2,1],['a','←',1,2],['s','↓',2,2],['d','→',3,2]] as const){
-  const b=document.createElement('button');b.textContent=label;b.style.cssText='height:54px;font-size:25px;border-radius:12px;background:#fff0d5;color:#513f2b;touch-action:none;grid-column:'+col+';grid-row:'+row;
-  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(key)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(key);pad.append(b);
- }host.append(pad);
- const chapterPanel=document.createElement('div');chapterPanel.style.cssText='position:absolute;z-index:3;top:12px;right:12px;max-width:min(42vw,300px);display:none;background:#fff0d5ed;color:#513f2b;border-radius:8px;padding:10px;font:12px system-ui';host.append(chapterPanel);
- const chapterTitle=document.createElement('strong');chapterTitle.textContent='Bab Pulang';chapterPanel.append(chapterTitle);
- const chapterGoal=document.createElement('div');chapterGoal.style.marginTop='6px';chapterPanel.append(chapterGoal);
- const chapterStats=document.createElement('div');chapterStats.style.marginTop='6px';chapterPanel.append(chapterStats);
- const farmPanel=document.createElement('div');farmPanel.style.cssText='position:absolute;z-index:3;right:12px;bottom:20px;max-width:42vw;display:none;padding:8px;background:#fff0d5e8;color:#513f2b;border-radius:10px;font:12px system-ui';host.append(farmPanel);
- const farmInfo=document.createElement('div');farmInfo.style.cssText='margin-bottom:5px';farmPanel.append(farmInfo);
- const toolRow=document.createElement('div');toolRow.style.cssText='display:flex;flex-wrap:wrap;gap:4px';farmPanel.append(toolRow);
+ let touchX=0,touchY=0,preference:ControlPreference='auto';
+ try{preference=parseControlPreference(localStorage.getItem(CONTROL_MODE_KEY))}catch{}
+ const coarse=matchMedia('(pointer: coarse)'),compact=matchMedia('(max-width: 700px)');
+ const pad=document.createElement('div');pad.className='mobile-joystick';pad.setAttribute('aria-label','Joystick untuk bergerak');
+ const ring=document.createElement('div');ring.className='joystick-ring';pad.append(ring);
+ for(const [direction,arrow] of [['up','▲'],['down','▼'],['left','◀'],['right','▶']]){const s=document.createElement('span');s.className='joystick-direction '+direction;s.textContent=arrow;ring.append(s)}
+ const thumb=document.createElement('div');thumb.className='joystick-thumb';ring.append(thumb);host.append(pad);
+ function releaseStick(){touchX=touchY=0;thumb.style.transform='translate(-50%,-50%)'}
+ function stick(e:PointerEvent){const bounds=pad.getBoundingClientRect(),r=bounds.width*.34,dx=e.clientX-bounds.left-bounds.width/2,dy=e.clientY-bounds.top-bounds.height/2,div=Math.max(r,Math.hypot(dx,dy));touchX=dx/div;touchY=dy/div;thumb.style.transform='translate(calc(-50% + '+touchX*34+'px),calc(-50% + '+touchY*34+'px))'}
+ pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);stick(e)};pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))stick(e)};pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=releaseStick;
+ const journal=document.createElement('div');journal.className='player-journal';host.append(journal);
+ const journalButton=document.createElement('button');journalButton.className='journal-toggle';journalButton.setAttribute('aria-expanded','false');
+ journalButton.innerHTML='<span><small>CATATAN PERJALANAN</small><b>'+ (storyMode?'Pulang ke Rumah':'Rumah Masa Kecil')+'</b></span>⌄';journal.append(journalButton);
+ const journalBody=document.createElement('section');journalBody.className='journal-content';journalBody.hidden=true;journal.append(journalBody);
+ const chapterGoal=document.createElement('p');chapterGoal.textContent='Jelajahi rumah masa kecil dan dekati bedengan.';journalBody.append(chapterGoal);
+ const modeLink=document.createElement('a');modeLink.href='?masterplan=play'+(storyMode?'':'&bab=pulang');modeLink.textContent=storyMode?'Kembali ke eksplorasi bebas':'Mulai Bab Pulang';journalBody.append(modeLink);
+ journalButton.onclick=()=>{journalBody.hidden=!journalBody.hidden;journalButton.setAttribute('aria-expanded',String(!journalBody.hidden))};
+ const chapterPanel=document.createElement('aside');chapterPanel.className='player-status';host.append(chapterPanel);
+ const calendar=document.createElement('div');calendar.className='calendar-hud';calendar.innerHTML='<span aria-hidden="true" style="font-size:27px;color:#d49b4b">☀</span>';
+ const day=document.createElement('div');day.innerHTML='<small>Musim Kemarau</small><strong>Pagi</strong>';calendar.append(day);
+ const settings=document.createElement('button');settings.className='hud-settings';settings.setAttribute('aria-label','Pengaturan');settings.setAttribute('aria-expanded','false');settings.textContent='⚙';calendar.append(settings);chapterPanel.append(calendar);
+ const chapterStats=document.createElement('div');chapterStats.className='chapter-supplies';chapterPanel.append(chapterStats);
+ const settingsPanel=document.createElement('section');settingsPanel.className='settings-panel';settingsPanel.hidden=true;chapterPanel.append(settingsPanel);
+ settings.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settings.setAttribute('aria-expanded',String(!settingsPanel.hidden))};
+ const modePicker=document.createElement('div');modePicker.className='control-mode-picker';modePicker.innerHTML='<label for="masterplan-control">Kontrol</label><select id="masterplan-control" aria-label="Mode kontrol"><option value="auto">Otomatis</option><option value="desktop">Desktop</option><option value="tablet">Tablet</option></select>';settingsPanel.append(modePicker);
+ const modeSelect=modePicker.querySelector('select')!;modeSelect.value=preference;
+ const oldLink=document.createElement('a');oldLink.href='./'+(storyMode?'?bab=pulang':'');oldLink.textContent='Game lama / Developer tools';settingsPanel.append(oldLink);
+ const overviewButton=document.createElement('button');overviewButton.textContent='Lihat masterplan';overviewButton.onclick=()=>walkButton.click();settingsPanel.append(overviewButton);
+ const farmPanel=document.createElement('section');farmPanel.className='farm-panel';farmPanel.setAttribute('aria-label','Rawat kebun');host.append(farmPanel);
+ const farmInfo=document.createElement('strong');farmPanel.append(farmInfo);
+ const toolStrip=document.createElement('section');toolStrip.className='tool-strip';toolStrip.setAttribute('aria-label','Peralatan aktif');host.append(toolStrip);
+ const toolRow=document.createElement('div');toolRow.className='tool-slots';toolStrip.append(toolRow);
+ const footer=document.createElement('footer');footer.className='controls';footer.innerHTML='<b>WASD</b> Bergerak <b>Mouse</b> Kamera <b>Shift</b> Lari <b>Space</b> Lompat <b>1–4</b> Alat <b>F / E</b> Action';host.append(footer);
  let selection:FarmHUD|null=null;let equipped:FarmAction='hoe';
  let farmTarget:{id:number;x:number;z:number}|undefined;
  function updateFarm(){if(!walk)return;const p=walk.actor.position;
@@ -148,22 +170,29 @@ export async function mountMasterplan(root:HTMLElement){
   const q=legacyFarmPosition(p.x,p.y,p.z);if(farm instanceof ChapterFarm)farm.update(q.x,q.y,q.z,walk.actor.rotation.y,farmTarget?.id,walk.grounded&&!walk.jumping?masterplanStation(p.x,p.y,p.z):'');else farm.update(q.x,q.y,q.z,walk.actor.rotation.y,farmTarget?.id);
  }
  const toolButtons=new Map<FarmAction,HTMLButtonElement>();
- for(const tool of farmKeys){const b=document.createElement('button');b.textContent=storyMode&&tool==='sow'?'Tanam kangkung':farmLabels[tool];b.style.cssText='padding:6px;border:1px solid #b99a68;border-radius:5px;background:#fff8e8';b.onclick=()=>{equipped=tool;walk?.equip(tool==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));refreshFarm()};toolButtons.set(tool,b);toolRow.append(b)}
- const locomotionRow=document.createElement('div');locomotionRow.style.cssText='display:flex;gap:5px;margin-top:6px';farmPanel.append(locomotionRow);
- const runButton=document.createElement('button');runButton.textContent='Run';runButton.setAttribute('aria-pressed','false');runButton.style.cssText='flex:1;padding:8px;border:1px solid #b99a68;border-radius:5px;background:#fff8e8';runButton.onclick=()=>{touchRun=!touchRun;runButton.setAttribute('aria-pressed',String(touchRun));runButton.style.background=touchRun?'#dfcb95':'#fff8e8'};locomotionRow.append(runButton);
- const jumpButton=document.createElement('button');jumpButton.textContent='Jump';jumpButton.style.cssText=runButton.style.cssText;jumpButton.onclick=()=>walk?.requestJump();locomotionRow.append(jumpButton);
- const action=document.createElement('button');action.textContent='Action';action.style.cssText='margin-top:6px;padding:9px;width:100%;background:#527c40;color:white;border:0;border-radius:6px;font-weight:bold';farmPanel.append(action);
+ const icons={hoe:new URL('../ui/assets/tile-hoe.webp',import.meta.url).href,water:new URL('../ui/assets/tile-water.webp',import.meta.url).href,sow:new URL('../ui/assets/tile-seed.webp',import.meta.url).href,harvest:new URL('../ui/assets/tile-crop.webp',import.meta.url).href};
+ const labels={hoe:'Cangkul',water:'Gembor',sow:'Benih',harvest:'Panen'};
+ function selectTool(tool:FarmAction){if(farm instanceof ChapterFarm&&!farm.hasKit)return;equipped=tool;walk?.equip(tool==='hoe');refreshFarm()}
+ for(const [i,tool] of farmKeys.entries()){const b=document.createElement('button');b.className='tool-slot';b.setAttribute('aria-label',storyMode&&tool==='sow'?'Tanam kangkung':farmLabels[tool]);b.title=labels[tool]+' ('+(i+1)+')';const img=document.createElement('img');img.src=icons[tool];img.alt='';img.draggable=false;const label=document.createElement('small');label.textContent=labels[tool];const k=document.createElement('kbd');k.textContent=String(i+1);b.append(img,label,k);b.onclick=()=>selectTool(tool);toolButtons.set(tool,b);toolRow.append(b)}
+ const runButton=document.createElement('button');runButton.className='mobile-run';runButton.textContent='Run';runButton.setAttribute('aria-pressed','false');runButton.onclick=()=>{touchRun=!touchRun;runButton.setAttribute('aria-pressed',String(touchRun));runButton.classList.toggle('is-running',touchRun)};host.append(runButton);
+ const jumpButton=document.createElement('button');jumpButton.className='mobile-jump';jumpButton.textContent='Jump';jumpButton.onclick=()=>walk?.requestJump();host.append(jumpButton);
+ const action=document.createElement('button');action.className='tool-action';const actionTitle=document.createElement('strong');actionTitle.textContent='ACTION';const actionLabel=document.createElement('span');const actionKey=document.createElement('kbd');actionKey.textContent='F';action.append(actionTitle,actionLabel,actionKey);host.append(action);
+ function controlMode(){host.dataset.controlMode=resolveControlMode(preference,coarse.matches,compact.matches)}
+ function resetInput(){keys.clear();releaseStick();touchRun=false;runButton.setAttribute('aria-pressed','false');runButton.classList.remove('is-running')}
+ modeSelect.onchange=()=>{resetInput();preference=parseControlPreference(modeSelect.value);try{localStorage.setItem(CONTROL_MODE_KEY,preference)}catch{}controlMode()};
+ coarse.addEventListener('change',()=>{resetInput();controlMode()});compact.addEventListener('change',()=>{resetInput();controlMode()});controlMode();
+ function showPlayerHUD(){host.classList.toggle('masterplan-playing',walking);banner.hidden=walking;journal.hidden=!walking;chapterPanel.hidden=!walking;toolStrip.hidden=!walking;footer.hidden=!walking;action.hidden=!walking;chapterStats.hidden=!storyMode;settingsPanel.hidden=true;settings.setAttribute('aria-expanded','false');journalBody.hidden=true;journalButton.setAttribute('aria-expanded','false');refreshFarm()}
  function refreshFarm(){const chapter=selection?.chapter,hasKit=!chapter||chapter.hasKit;
-  for(const [key,b] of toolButtons){b.style.background=key===equipped?'#dfcb95':'#fff8e8';b.disabled=!hasKit}
-  if(chapter){chapterGoal.textContent=chapter.goal;chapterStats.textContent='Hari '+chapter.day+' · Benih '+chapter.seeds+' · Air '+chapter.water+'/4 · Panen '+(selection?.harvests??0)+' · '+chapter.location;
+  for(const [key,b] of toolButtons){b.setAttribute('aria-pressed',String(key===equipped));b.disabled=!hasKit}toolStrip.dataset.equippedTool=equipped;
+  if(chapter){chapterGoal.textContent=chapter.goal;day.querySelector('small')!.textContent='Musim Kemarau · Hari '+chapter.day;chapterStats.textContent='Benih '+chapter.seeds+' · Air '+chapter.water+'/4 · Panen '+(selection?.harvests??0);
    host.dataset.chapterDay=String(chapter.day);host.dataset.chapterKit=String(chapter.hasKit);host.dataset.chapterTask=chapter.task??'';host.dataset.chapterLocation=chapter.location;
   }
-  action.textContent=chapter?.task?chapter.label:'Action';
+  action.setAttribute('aria-label',chapter?.task?chapter.label:'Action');actionLabel.textContent=chapter?.task?chapter.label:labels[equipped];farmPanel.hidden=!walking||!(selection&&(selection.id>=0||chapter?.task));
   farmInfo.textContent=selection&&selection.id>=0?'Bedengan '+selection.row+' · Petak '+selection.spot+' — '+selection.description:chapter?.location??'Dekati bedengan untuk berkebun';
   host.dataset.farmPlot=selection&&selection.id>=0?String(selection.id):'';host.dataset.farmActions=selection?.actions.join(',')??'';
   action.disabled=!!walk&&(walk.swinging||walk.jumping||!walk.grounded)||(!chapter?.task&&(!hasKit||(equipped!=='hoe'&&!selection?.actions.includes(equipped))));
  }
- farm.setListener(hud=>{selection=hud;refreshFarm()});
+ farm.setListener(hud=>{selection=hud;refreshFarm()});showPlayerHUD();
  function trigger(){if(!walking||!walk||walk.swinging||walk.jumping||!walk.grounded)return;const p=walk.actor.position;
   updateFarm();
   if(farm instanceof ChapterFarm){if(selection?.chapter?.task){farm.interact(selection.chapter.task);walk.equip(equipped==='hoe'&&farm.hasKit);refreshFarm();return}if(!farm.hasKit)return}
@@ -179,24 +208,24 @@ export async function mountMasterplan(root:HTMLElement){
   refreshFarm();
  }
  action.onclick=trigger;
- window.addEventListener('keydown',e=>{if(walking&&!e.repeat&&e.code==='KeyE'){trigger();e.preventDefault();return}if(walking&&e.code==='Space'){if(!e.repeat)walk?.requestJump();e.preventDefault();return}if(walking&&e.key==='Shift'){keys.add('shift');return}const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
+ window.addEventListener('keydown',e=>{if(e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement)return;if(walking&&!e.repeat&&/^Digit[1-4]$/.test(e.code)){selectTool(farmKeys[Number(e.code.slice(-1))-1]);e.preventDefault();return}if(walking&&!e.repeat&&(e.code==='KeyE'||e.code==='KeyF')){trigger();e.preventDefault();return}if(walking&&e.code==='Space'){if(!e.repeat)walk?.requestJump();e.preventDefault();return}if(walking&&e.key==='Shift'){keys.add('shift');return}const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
  window.addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
- window.addEventListener('blur',()=>keys.clear());
- walkButton.onclick=()=>{if(!walk)return;walking=!walking;keys.clear();walk.actor.visible=walking;pad.style.display=walking?'grid':'none';farmPanel.style.display=walking?'block':'none';chapterPanel.style.display=walking&&storyMode?'block':'none';walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
+ window.addEventListener('blur',resetInput);
+ walkButton.onclick=()=>{if(!walk)return;walking=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
   if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView('overview');
  };
  if(!missing.length&&houseAnchor){
-  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter'}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
+  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v1.4 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
+ status.textContent='Lembah Asri — Masterplan 3D v1.5 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
  renderer.setAnimationLoop(()=>{
   // Keep physics steps bounded, without slowing the action clock on low FPS.
   const frameTime=Math.min(.25,Math.max(0,clock.getDelta())),dt=Math.min(.05,frameTime);elapsed+=frameTime;water.material.uniforms.time.value=elapsed;
-  if(walking&&walk){const forward=Number(keys.has('w'))-Number(keys.has('s')),side=Number(keys.has('d'))-Number(keys.has('a'));
+  if(walking&&walk){const forward=THREE.MathUtils.clamp(Number(keys.has('w'))-Number(keys.has('s'))-touchY,-1,1),side=THREE.MathUtils.clamp(Number(keys.has('d'))-Number(keys.has('a'))+touchX,-1,1);
    const heading=new THREE.Vector3();camera.getWorldDirection(heading);heading.y=0;heading.normalize();
    const right=new THREE.Vector3(-heading.z,0,heading.x),before=walk.actor.position.clone();
    const dir=heading.multiplyScalar(forward).addScaledVector(right,side);walk.move(dir.x,dir.z,dt,frameTime,touchRun||keys.has('shift'));

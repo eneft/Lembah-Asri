@@ -234,3 +234,13 @@
   .game-shell[data-control-mode="tablet"] .tool-action{right:max(89px,calc(env(safe-area-inset-right) + 74px));bottom:max(14px,env(safe-area-inset-bottom));width:64px;height:64px}
   .game-shell[data-control-mode="tablet"] .farm-panel{bottom:max(146px,calc(env(safe-area-inset-bottom) + 134px));max-width:min(290px,calc(100% - 225px))}
 }
+
+/* Masterplan playable route uses the existing player HUD assets and responsive geometry. */
+.masterplan-shell [hidden]{display:none!important}
+.masterplan-shell:not(.masterplan-playing) .mobile-joystick,
+.masterplan-shell:not(.masterplan-playing) .mobile-run,
+.masterplan-shell:not(.masterplan-playing) .mobile-jump{display:none!important}
+.masterplan-shell .chapter-supplies{font-size:11px}
+.masterplan-shell .tool-action span{max-width:64px;overflow-wrap:anywhere}
+.masterplan-shell .settings-panel a{color:#536c3b;font-size:12px;font-weight:800}
+.masterplan-shell .settings-panel button{padding:6px;border:1px solid #c5aa75;background:#f5e7c6;border-radius:7px;color:#5a4732}
