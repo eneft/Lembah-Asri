@@ -16,6 +16,7 @@ import {chapterMode} from './homeChapter.ts';
 import {masterplanStation,MASTERPLAN_STATIONS} from './masterplanChapter.ts';
 import {farmKeys,farmLabels,type FarmAction} from './farmPlots.ts';
 import {FARM_OFFSET,legacyFarmPosition,masterplanPlots,masterplanFarmHeight} from './masterplanFarm.ts';
+import {resolveSkyMood,skyMoodURL} from './masterplanSky.ts';
 import {createMasterplanDaylight,MASTERPLAN_LIGHT} from './masterplanDaylight.ts';
 import {createMasterplanMeadow} from './masterplanMeadow.ts';
 import {loadPaintedTreeSource} from './treeAsset.ts';
@@ -28,6 +29,7 @@ const MODELS='./models/environment/';
 const TEX='./textures/terrain/';
 const basic=(color:string)=>new THREE.MeshBasicMaterial({color,toneMapped:false});
 export async function mountMasterplan(root:HTMLElement,autoPlay=false){
+ const mood=resolveSkyMood(location.search),night=mood==='night';
  root.replaceChildren();
  const host=document.createElement('div');host.className='game-shell masterplan-shell';host.style.cssText='position:fixed;inset:0;background:#b5d8df;overflow:hidden';
  root.append(host);
@@ -39,14 +41,15 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  renderer.outputColorSpace=THREE.SRGBColorSpace;const canvasHost=document.createElement('div');canvasHost.className='game-canvas';canvasHost.append(renderer.domElement);host.append(canvasHost);
  const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,240);
  const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.47;controls.minDistance=12;controls.maxDistance=170;
- const views={overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10]} as const;
+ const views={overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10],sky:[-29,3,9,-49,3,-15]} as const;
  function setView(key:keyof typeof views){const v=views[key];camera.position.set(v[0],v[1],v[2]);controls.target.set(v[3],v[4],v[5]);controls.update()}
  setView('overview');
  const buttons=document.createElement('div');buttons.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
  const status=document.createElement('div');status.textContent='Memuat terrain dan GLB…';banner.replaceChildren(status,buttons);
- for(const [k,label] of [['overview','Keseluruhan'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
+ for(const [k,label] of [['overview','Keseluruhan'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas'],['sky','Langit']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
  const storyLink=document.createElement('a');storyLink.href=autoPlay?(chapterMode()?'?':'?bab=pulang'):'?masterplan=1'+(chapterMode()?'':'&bab=pulang');storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
  const link=document.createElement('a');link.href=previousWorldURL(storyModeQuery());link.textContent='Game sebelumnya';link.style.cssText='padding:6px;color:#513f2b';buttons.append(link);
+ const moodLink=document.createElement('a');moodLink.href=skyMoodURL(location.search,night?'morning':'night');moodLink.textContent=night?'Kembali ke pagi':'Preview malam';moodLink.style.cssText='padding:6px;color:#513f2b';buttons.append(moodLink);
  function storyModeQuery(){const q=new URLSearchParams(location.search);q.delete('masterplan');return q.toString()}
  const textureLoader=new THREE.TextureLoader();
  async function tile(name:string){const t=await textureLoader.loadAsync(TEX+name);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
@@ -123,7 +126,9 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const ramp=masterplanRampGeometry();
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
  const wood=new THREE.Mesh(approach,basic('#956d48'));wood.name='Bridge approach ramps';scene.add(wood);
- const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches);
+ const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
+ host.dataset.skyMood=mood;
+ if(night){water.material.uniforms.visualNight={value:1};water.material.fragmentShader='uniform float visualNight;\n'+water.material.fragmentShader.replace('gl_FragColor=vec4(c,1.);','gl_FragColor=vec4(c*mix(vec3(1.),vec3(.18,.28,.46),visualNight),1.);');water.material.needsUpdate=true;}
  for(const o of scene.children){if(/^(Rumah utama existing|Sumur existing|Gudang existing|Existing tropical tree|Existing bamboo fence|Existing bridge)/.test(o.name))daylight.markCaster(o)}
  const cloudReady=await daylight.loadClouds();host.dataset.clouds=cloudReady?'ready':'fallback';host.dataset.lighting=MASTERPLAN_LIGHT;
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(meadow.roots);host.dataset.meadowRevision=meadow.group.userData.revision;
@@ -148,8 +153,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const modeLink=document.createElement('a');modeLink.href=storyMode?'?':'?bab=pulang';modeLink.textContent=storyMode?'Kembali ke eksplorasi bebas':'Mulai Bab Pulang';journalBody.append(modeLink);
  journalButton.onclick=()=>{journalBody.hidden=!journalBody.hidden;journalButton.setAttribute('aria-expanded',String(!journalBody.hidden))};
  const chapterPanel=document.createElement('aside');chapterPanel.className='player-status';host.append(chapterPanel);
- const calendar=document.createElement('div');calendar.className='calendar-hud';calendar.innerHTML='<span aria-hidden="true" style="font-size:27px;color:#d49b4b">☀</span>';
- const day=document.createElement('div');day.innerHTML='<small>Musim Kemarau</small><strong>Pagi</strong>';calendar.append(day);
+ const calendar=document.createElement('div');calendar.className='calendar-hud';calendar.innerHTML='<span aria-hidden="true" style="font-size:27px;color:#d49b4b">'+(night?'☾':'☀')+'</span>';
+ const day=document.createElement('div');day.innerHTML='<small>Musim Kemarau</small><strong>'+(night?'Malam':'Pagi')+'</strong>';calendar.append(day);
  const settings=document.createElement('button');settings.className='hud-settings';settings.setAttribute('aria-label','Pengaturan');settings.setAttribute('aria-expanded','false');settings.textContent='⚙';calendar.append(settings);chapterPanel.append(calendar);
  const chapterStats=document.createElement('div');chapterStats.className='chapter-supplies';chapterPanel.append(chapterStats);
  const settingsPanel=document.createElement('section');settingsPanel.className='settings-panel';settingsPanel.hidden=true;chapterPanel.append(settingsPanel);
@@ -157,6 +162,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const modePicker=document.createElement('div');modePicker.className='control-mode-picker';modePicker.innerHTML='<label for="masterplan-control">Kontrol</label><select id="masterplan-control" aria-label="Mode kontrol"><option value="auto">Otomatis</option><option value="desktop">Desktop</option><option value="tablet">Tablet</option></select>';settingsPanel.append(modePicker);
  const modeSelect=modePicker.querySelector('select')!;modeSelect.value=preference;
  const oldLink=document.createElement('a');oldLink.href=previousWorldURL(storyModeQuery());oldLink.textContent='Game sebelumnya';settingsPanel.append(oldLink);
+ const skyLink=moodLink.cloneNode(true) as HTMLAnchorElement;skyLink.removeAttribute('style');settingsPanel.append(skyLink);
  const overviewButton=document.createElement('button');overviewButton.textContent='Lihat masterplan';overviewButton.onclick=()=>walkButton.click();settingsPanel.append(overviewButton);
  const devToggle=document.createElement('button');devToggle.className='dev-mode-toggle';devToggle.textContent='Developer Mode';devToggle.setAttribute('aria-pressed',String(developerMode));settingsPanel.append(devToggle);
  const devPanel=document.createElement('section');devPanel.className='developer-panel';devPanel.hidden=true;chapterPanel.append(devPanel);
@@ -171,7 +177,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    await new Promise<void>(r=>setTimeout(r,0));
    const exclude=new Set<THREE.Object3D>([walk.actor]);
    scene.traverse(o=>{if(o.userData.masterplanRuntimeOnly||o.name.startsWith('Chapter station ')||o.name.startsWith('Saung reserved point'))exclude.add(o)});
-   const blob=await exportMasterplan(renderer,scene,ground,water,gm,exclude,kind);
+   const visualNight=water.material.uniforms.visualNight;if(visualNight)visualNight.value=0;
+   let blob:Blob;try{blob=await exportMasterplan(renderer,scene,ground,water,gm,exclude,kind)}finally{if(visualNight)visualNight.value=1;}
    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Lembah-Asri-Masterplan-'+(kind==='png'?'Terrain-Albedo.png':'World.'+kind);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
    exportNotice.textContent='Export '+kind.toUpperCase()+' berhasil.';
   }catch(error){console.error('Masterplan export failed',error);exportNotice.textContent='Export gagal: '+String(error)}
@@ -241,7 +248,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v2.0 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
+ status.textContent='Lembah Asri — Masterplan 3D v2.1 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
@@ -258,7 +265,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    const delta=walk.actor.position.clone().sub(before);const nextY=followJumpCameraHeight(cameraY,walk.actor.position.y,walk.takeoffY,walk.jumping,frameTime);delta.y=nextY-cameraY;cameraY=nextY;camera.position.add(delta);controls.target.add(delta);
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
   }
-  controls.update();meadow.update(camera,elapsed);daylight.update(camera,controls.target,walk?.actor,frameTime,elapsed);renderer.render(scene,camera);
+  controls.update();meadow.update(camera,elapsed);daylight.gradeDynamic(farmSurface.crops);daylight.update(camera,controls.target,walk?.actor,frameTime,elapsed);renderer.render(scene,camera);
   if(showFPS){perfSeconds+=rawTime;perfFrames++;if(perfSeconds>=1){perfReading.textContent=Math.round(perfFrames/perfSeconds)+' FPS · '+renderer.info.render.calls+' draw · '+renderer.info.render.triangles.toLocaleString('id-ID')+' tris';perfSeconds=perfFrames=0}}
  });
 }

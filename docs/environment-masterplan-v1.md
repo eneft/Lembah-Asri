@@ -59,3 +59,7 @@ Stage 6 follow-up: reuse existing `bananaGeometry.ts` and painted leaf albedo fr
 
 ## v2.0 stage 7 — warm daylight candidate
 Reuse approved legacy warm morning light rig and cloud artwork, two moving cloud bands scaled to masterplan camera range, fog, actual terrain/garden/ramp shadow receivers sharing their geometries, one bounded 1024px sun shadow map tracking the player, and character contact shadow on bridge and land. No change to geometry/physics/UV or game rules. Runtime atmospheric helpers excluded from world export. Slightly restore green banana pigment. Browser verifies real cloud movement, light/receiver installation, actor shadow and prior gameplay and exports. First daylight pass only; nighttime/moon, sky gradient, coconut palm and final art review remain pending.
+
+
+## v2.1 — stage 7 sky and night preview candidate
+Camera-centred gradient sky with a sun or moon disc, subtle night stars, reused moving cloud layers. `?waktu=malam` is an explicit visual preview only; no clock/day progression changes, chapter or farm save keys untouched. A reversible URL switch preserves route/chapter/dev parameters. Night pigment chains existing material shaders, leaving actual albedo and UVs unchanged. Water night tint is suspended during export. Runtime sky helpers excluded from portable world export. A low-angle Langit overview view allows checking celestial artwork. Pending CI/visual review; not an automatic day/night cycle.

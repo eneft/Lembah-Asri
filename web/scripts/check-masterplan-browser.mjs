@@ -23,6 +23,7 @@ try{
  assert.equal(await host.getAttribute('data-terrain-uv'),'masterplan-global-uv-v1');
  assert.equal(await host.getAttribute('data-lighting'),'masterplan-warm-daylight-v1');
  assert.equal(await host.getAttribute('data-clouds'),'ready');
+ assert.equal(await host.getAttribute('data-sky-mood'),'morning');
  const atmosphere=()=>page.evaluate(()=>{
   const s=(window.masterplanQAScenes??[]).find(s=>s.userData.masterplanLighting);
   const sun=s?.getObjectByName('Masterplan soft morning sun'),cloud=s?.getObjectByName('Awan pekarangan');
@@ -168,7 +169,7 @@ try{
  const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
  for(const name of ['Masterplan unified terrain','Continuous upstream downstream water','Existing front garden rows'])assert.ok(manifest.nodes.some(n=>n.name===name&&Number.isInteger(n.mesh)),'GLB must contain '+name);
  assert.ok(manifest.images.length>=3&&manifest.textures.length>=3);
- assert.ok(!manifest.nodes.some(n=>n.name?.startsWith('Masterplan shadow receiver')||n.name==='Awan pekarangan'||n.name==='Character soft painted contact shadow'),'runtime shadows and cloud layers must not pollute world export');
+ assert.ok(!manifest.nodes.some(n=>n.name?.startsWith('Masterplan shadow receiver')||n.name==='Awan pekarangan'||n.name==='Character soft painted contact shadow'||n.name?.startsWith('Masterplan painted sky')),'runtime shadows and cloud layers must not pollute world export');
  const grassNodes=manifest.nodes.filter(n=>n.name?.startsWith('Masterplan grass chunk '));
  assert.equal(grassNodes.length,farMeadow.counts.length,'every grass chunk must be in GLB');
  const instances=n=>manifest.accessors[n.extensions?.EXT_mesh_gpu_instancing?.attributes?.TRANSLATION]?.count??0;
@@ -185,6 +186,27 @@ try{
  const fallback=page.getByRole('link',{name:'Game sebelumnya',exact:true});
  assert.match(await fallback.getAttribute('href'),/masterplan=0/);
  assert.match(await fallback.getAttribute('href'),/bab=pulang/);
+ await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1&waktu=malam',{waitUntil:'domcontentloaded'});
+ await host.waitFor({timeout:150000});
+ assert.equal(await host.getAttribute('data-sky-mood'),'night');
+ assert.equal(await host.getAttribute('data-clouds'),'ready');
+ const nightStats=await page.evaluate(()=>{
+  const s=(window.masterplanQAScenes??[]).find(s=>s.getObjectByName('Masterplan painted sky — night'));
+  const sky=s?.getObjectByName('Masterplan painted sky — night'),ground=s?.getObjectByName('Masterplan unified terrain'),water=s?.getObjectByName('Continuous upstream downstream water');
+  return {moon:sky?.userData.celestial,night:sky?.material.uniforms.night.value,graded:ground?.material.userData.masterplanNightGrade,water:water?.material.uniforms.visualNight?.value};
+ });
+ assert.deepEqual(nightStats,{moon:'moon',night:1,graded:true,water:1});
+ const nightDigest=await page.evaluate(async()=>{
+  const s=(window.masterplanQAScenes??[]).find(s=>s.getObjectByName('Masterplan painted sky — night'));
+  const canvas=s.getObjectByName('Masterplan unified terrain').material.map.image;
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(n=>n.toString(16).padStart(2,'0')).join('');
+ });
+ assert.equal(nightDigest,atlasDigest,'night mode must preserve the actual terrain albedo');
+ assert.match(await page.getByRole('link',{name:'Kembali ke pagi',exact:true}).first().getAttribute('href'),/masterplan=1/);
+ await page.getByRole('button',{name:'Langit',exact:true}).click();
+ await page.waitForFunction(()=>{const s=(window.masterplanQAScenes??[]).find(s=>s.getObjectByName('Masterplan painted sky — night'));const p=s?.getObjectByName('Masterplan painted sky — night')?.position;const polar=Math.PI*.47,expected=[-49+20*Math.sin(polar),3+Math.hypot(20,24)*Math.cos(polar),-15+24*Math.sin(polar)];return p&&Math.hypot(p.x-expected[0],p.y-expected[1],p.z-expected[2])<.15},null,{timeout:30000});
+ await page.screenshot({path:'artifacts/masterplan/night-sky.jpg'});
  assert.deepEqual(failures,[]);
  console.log('Masterplan real GLB loading, WebGL compilation, walk/run/jump, farming and save verified');
 }catch(error){console.error('Masterplan browser failed:',error);throw error}finally{await browser?.close();server.close()}
