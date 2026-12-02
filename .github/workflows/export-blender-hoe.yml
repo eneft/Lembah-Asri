@@ -18,6 +18,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install Blender Python
+        run: python -m pip install bpy==4.5.3
       - name: Bake production HoeSwing to editable GLB
         shell: bash
         run: |
@@ -65,6 +67,10 @@ jobs:
             swing.start(0,.82,false);
             const tool=actor.getObjectByName('Cangkul'); if(!tool)throw Error('Missing hoe');
             const nodes:THREE.Object3D[]=[...bones,tool];
+            const skin=model.getObjectByProperty('isSkinnedMesh',true) as THREE.SkinnedMesh;
+            const originalBind=Object.fromEntries(skin.skeleton.bones.map((b,i)=>[b.name,skin.skeleton.boneInverses[i].clone().invert().toArray()]));
+            const normalization=new THREE.Matrix4().makeScale(scale,scale,scale); normalization.setPosition(0,offset.position.y,0);
+            const worldFrames:any[]=[];
             const samples=nodes.map(()=>({p:[] as number[],q:[] as number[],s:[] as number[]}));
             const times:number[]=[];
             let previous=0, breath=0;
@@ -83,6 +89,7 @@ jobs:
               }
               actor.updateMatrixWorld(true);
               times.push(t);
+              worldFrames.push({t,bones:Object.fromEntries(bones.map(b=>[b.name,b.matrixWorld.toArray()])),tool:tool.matrixWorld.toArray()});
               nodes.forEach((n,k)=>{
                 const a=samples[k],q=n.quaternion.clone();
                 if(a.q.length>=4){const z=a.q.length-4;if(q.x*a.q[z]+q.y*a.q[z+1]+q.z*a.q[z+2]+q.w*a.q[z+3]<0)q.set(-q.x,-q.y,-q.z,-q.w);}
@@ -104,7 +111,7 @@ jobs:
             const glb=await new GLTFExporter().parseAsync(actor,{binary:true,animations:[clip],onlyVisible:false,trs:true});
             if(!(glb instanceof ArrayBuffer))throw Error('Expected binary GLB');
             const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([glb],{type:'model/gltf-binary'}));a.download='Lembah-Asri_Cangkul.glb';a.click();
-            return {duration,fps,frames:times.length,bones:bones.length,skinnedMeshes:meshes,tracks:tracks.length,ground:0,distance:.82,bytes:glb.byteLength};
+            return {duration,fps,frames:times.length,bones:bones.length,skinnedMeshes:meshes,tracks:tracks.length,ground:0,distance:.82,bytes:glb.byteLength,worldFrames,originalBind,normalization:normalization.toArray()};
           };
           TS
           cat > hoe-export-run.mjs <<'JS'
@@ -122,8 +129,10 @@ jobs:
             const download=page.waitForEvent('download',{timeout:180000});
             const [file,metadata]=await Promise.all([download,page.evaluate(()=>window.bakeHoe())]);
             await file.saveAs('../blender-export/Lembah-Asri_Cangkul.glb');
-            await writeFile('../blender-export/bake-metadata.json',JSON.stringify(metadata,null,2));
-            console.log(metadata);
+            const {worldFrames,originalBind,normalization,...summary}=metadata;
+            await writeFile('../blender-export/hoe-world-poses.json',JSON.stringify({worldFrames,originalBind,normalization}));
+            await writeFile('../blender-export/bake-metadata.json',JSON.stringify(summary,null,2));
+            console.log(summary);
           } finally {await browser.close();}
           JS
           if ! command -v google-chrome && ! command -v google-chrome-stable && ! command -v chromium; then npx playwright-core install chromium; fi
@@ -135,27 +144,14 @@ jobs:
           cp public/models/character/shaded.png ../blender-export/shaded.png
           cp src/world/hoeSwing.ts ../blender-export/hoeSwing-source.ts
           echo "Blender: File > Import > glTF 2.0 > Lembah-Asri_Cangkul.glb. Select the armature and use Dope Sheet > Action Editor, Cangkul_HoeSwing. Frame rate 60 fps. Original FBX and shaded atlas included. Bake uses level ground and default 0.82 m reach; soil effects excluded. Rig/weights not edited." > ../blender-export/README.txt
-      - name: Validate exported GLB
+      - name: Build native Blender file from original FBX and world-space bake
         run: |
-          python - <<'PY'
-          import json,struct,pathlib
-          p=pathlib.Path('../blender-export/Lembah-Asri_Cangkul.glb')
-          b=p.read_bytes()
-          magic,version,total,length,typ=struct.unpack_from('<4sIIII',b)
-          assert magic==b'glTF' and version==2 and total==len(b) and typ==0x4e4f534a
-          d=json.loads(b[20:20+length])
-          assert d.get('skins') and d.get('images') and d.get('animations')
-          a=d['animations'][0]
-          assert a['name']=='Cangkul_HoeSwing'
-          assert len(a['channels'])>=30
-          assert any(n.get('name')=='Cangkul' for n in d['nodes'])
-          ti=[x['target']['node'] for x in a['channels']]
-          assert any(d['nodes'][i].get('name')=='Cangkul' for i in ti)
-          print('Validated:',len(b),'bytes,',len(d['skins']),'skins,',len(a['channels']),'animation channels')
-          PY
+          python ../tools/export_hoe_blend.py
+          rm -f ../blender-export/Lembah-Asri_Cangkul.glb
+          echo "Open Lembah-Asri_Cangkul_FIXED.blend directly. Space to play. Original FBX imported natively, original weights kept. Idle and Hoe actions saved. Cangkul has a synchronized object action. 60 FPS, frame 1-87. Ground flat, reach 0.82m. See validation report." > ../blender-export/README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Lembah-Asri-Blender-Cangkul
+          name: Lembah-Asri-Blender-Cangkul-FIXED
           path: blender-export/
           if-no-files-found: error
           retention-days: 30
