@@ -1,4 +1,5 @@
 import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
+import {exportMasterplan} from './masterplanExport.ts';
 import {followJumpCameraHeight} from './characterAnimation.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -127,7 +128,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
  const wood=new THREE.Mesh(approach,basic('#956d48'));wood.name='Bridge approach ramps';scene.add(wood);
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(points.length);
- let walking=false,touchRun=false,cameraY=0;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;
+ let walking=false,touchRun=false,cameraY=0,exporting=false,developerMode=new URLSearchParams(location.search).get('dev')==='1',showFPS=false,perfSeconds=0,perfFrames=0;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;
  const walkButton=document.createElement('button');walkButton.textContent='Memuat karakter…';walkButton.disabled=true;buttons.append(walkButton);
  const keys=new Set<string>();const keymap:Record<string,string>={w:'w',arrowup:'w',a:'a',arrowleft:'a',s:'s',arrowdown:'s',d:'d',arrowright:'d'};
  let touchX=0,touchY=0,preference:ControlPreference='auto';
@@ -156,8 +157,31 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  settings.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settings.setAttribute('aria-expanded',String(!settingsPanel.hidden))};
  const modePicker=document.createElement('div');modePicker.className='control-mode-picker';modePicker.innerHTML='<label for="masterplan-control">Kontrol</label><select id="masterplan-control" aria-label="Mode kontrol"><option value="auto">Otomatis</option><option value="desktop">Desktop</option><option value="tablet">Tablet</option></select>';settingsPanel.append(modePicker);
  const modeSelect=modePicker.querySelector('select')!;modeSelect.value=preference;
- const oldLink=document.createElement('a');oldLink.href='./'+(storyMode?'?bab=pulang':'');oldLink.textContent='Game lama / Developer tools';settingsPanel.append(oldLink);
+ const oldLink=document.createElement('a');oldLink.href='./'+(storyMode?'?bab=pulang':'');oldLink.textContent='Game lama';settingsPanel.append(oldLink);
  const overviewButton=document.createElement('button');overviewButton.textContent='Lihat masterplan';overviewButton.onclick=()=>walkButton.click();settingsPanel.append(overviewButton);
+ const devToggle=document.createElement('button');devToggle.className='dev-mode-toggle';devToggle.textContent='Developer Mode';devToggle.setAttribute('aria-pressed',String(developerMode));settingsPanel.append(devToggle);
+ const devPanel=document.createElement('section');devPanel.className='developer-panel';devPanel.hidden=true;chapterPanel.append(devPanel);
+ const devTitle=document.createElement('b');devTitle.textContent='Developer Mode';devPanel.append(devTitle);
+ const exportNotice=document.createElement('small');exportNotice.className='perf-reading';exportNotice.setAttribute('role','status');devPanel.append(exportNotice);
+ const exportButtons:HTMLButtonElement[]=[];
+ function refreshDeveloper(){devPanel.hidden=!walking||!developerMode;devToggle.setAttribute('aria-pressed',String(developerMode));}
+ devToggle.onclick=()=>{developerMode=!developerMode;refreshDeveloper()};
+ async function exportAsset(kind:'png'|'json'|'glb'){
+  if(exporting||!walk)return;exporting=true;resetInput();for(const b of exportButtons)b.disabled=true;exportNotice.textContent='Menyiapkan '+kind.toUpperCase()+'…';
+  try{
+   await new Promise<void>(r=>setTimeout(r,0));
+   const exclude=new Set<THREE.Object3D>([walk.actor]);
+   scene.traverse(o=>{if(o.name.startsWith('Chapter station ')||o.name.startsWith('Saung reserved point'))exclude.add(o)});
+   const blob=await exportMasterplan(renderer,scene,ground,water,gm,exclude,kind);
+   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Lembah-Asri-Masterplan-'+(kind==='png'?'Terrain-Albedo.png':'World.'+kind);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   exportNotice.textContent='Export '+kind.toUpperCase()+' berhasil.';
+  }catch(error){console.error('Masterplan export failed',error);exportNotice.textContent='Export gagal: '+String(error)}
+  finally{exporting=false;for(const b of exportButtons)b.disabled=false;clock.getDelta()}
+ }
+ for(const [kind,label] of [['glb','Export World GLB — Blender'],['json','Export World JSON'],['png','Export Terrain Atlas PNG']] as const){const b=document.createElement('button');b.className='perf-toggle';b.textContent=label;b.onclick=()=>void exportAsset(kind);exportButtons.push(b);devPanel.append(b)}
+ const fps=document.createElement('button');fps.className='perf-toggle';fps.textContent='FPS';fps.setAttribute('aria-pressed','false');devPanel.append(fps);
+ const perfReading=document.createElement('small');perfReading.className='perf-reading';perfReading.hidden=true;devPanel.append(perfReading);
+ fps.onclick=()=>{showFPS=!showFPS;fps.setAttribute('aria-pressed',String(showFPS));perfReading.hidden=!showFPS;perfSeconds=perfFrames=0};
  const farmPanel=document.createElement('section');farmPanel.className='farm-panel';farmPanel.setAttribute('aria-label','Rawat kebun');host.append(farmPanel);
  const farmInfo=document.createElement('strong');farmPanel.append(farmInfo);
  const toolStrip=document.createElement('section');toolStrip.className='tool-strip';toolStrip.setAttribute('aria-label','Peralatan aktif');host.append(toolStrip);
@@ -181,7 +205,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  function resetInput(){keys.clear();releaseStick();touchRun=false;runButton.setAttribute('aria-pressed','false');runButton.classList.remove('is-running')}
  modeSelect.onchange=()=>{resetInput();preference=parseControlPreference(modeSelect.value);try{localStorage.setItem(CONTROL_MODE_KEY,preference)}catch{}controlMode()};
  coarse.addEventListener('change',()=>{resetInput();controlMode()});compact.addEventListener('change',()=>{resetInput();controlMode()});controlMode();
- function showPlayerHUD(){host.classList.toggle('masterplan-playing',walking);banner.hidden=walking;journal.hidden=!walking;chapterPanel.hidden=!walking;toolStrip.hidden=!walking;footer.hidden=!walking;action.hidden=!walking;chapterStats.hidden=!storyMode;settingsPanel.hidden=true;settings.setAttribute('aria-expanded','false');journalBody.hidden=true;journalButton.setAttribute('aria-expanded','false');refreshFarm()}
+ function showPlayerHUD(){refreshDeveloper();host.classList.toggle('masterplan-playing',walking);banner.hidden=walking;journal.hidden=!walking;chapterPanel.hidden=!walking;toolStrip.hidden=!walking;footer.hidden=!walking;action.hidden=!walking;chapterStats.hidden=!storyMode;settingsPanel.hidden=true;settings.setAttribute('aria-expanded','false');journalBody.hidden=true;journalButton.setAttribute('aria-expanded','false');refreshFarm()}
  function refreshFarm(){const chapter=selection?.chapter,hasKit=!chapter||chapter.hasKit;
   for(const [key,b] of toolButtons){b.setAttribute('aria-pressed',String(key===equipped));b.disabled=!hasKit}toolStrip.dataset.equippedTool=equipped;
   if(chapter){chapterGoal.textContent=chapter.goal;day.querySelector('small')!.textContent='Musim Kemarau · Hari '+chapter.day;chapterStats.textContent='Benih '+chapter.seeds+' · Air '+chapter.water+'/4 · Panen '+(selection?.harvests??0);
@@ -193,7 +217,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   action.disabled=!!walk&&(walk.swinging||walk.jumping||!walk.grounded)||(!chapter?.task&&(!hasKit||(equipped!=='hoe'&&!selection?.actions.includes(equipped))));
  }
  farm.setListener(hud=>{selection=hud;refreshFarm()});showPlayerHUD();
- function trigger(){if(!walking||!walk||walk.swinging||walk.jumping||!walk.grounded)return;const p=walk.actor.position;
+ function trigger(){if(exporting||!walking||!walk||walk.swinging||walk.jumping||!walk.grounded)return;const p=walk.actor.position;
   updateFarm();
   if(farm instanceof ChapterFarm){if(selection?.chapter?.task){farm.interact(selection.chapter.task);walk.equip(equipped==='hoe'&&farm.hasKit);refreshFarm();return}if(!farm.hasKit)return}
   if(equipped==='hoe'){
@@ -208,7 +232,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   refreshFarm();
  }
  action.onclick=trigger;
- window.addEventListener('keydown',e=>{if(e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement)return;if(walking&&!e.repeat&&/^Digit[1-4]$/.test(e.code)){selectTool(farmKeys[Number(e.code.slice(-1))-1]);e.preventDefault();return}if(walking&&!e.repeat&&(e.code==='KeyE'||e.code==='KeyF')){trigger();e.preventDefault();return}if(walking&&e.code==='Space'){if(!e.repeat)walk?.requestJump();e.preventDefault();return}if(walking&&e.key==='Shift'){keys.add('shift');return}const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
+ window.addEventListener('keydown',e=>{if(exporting||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement)return;if(walking&&!e.repeat&&/^Digit[1-4]$/.test(e.code)){selectTool(farmKeys[Number(e.code.slice(-1))-1]);e.preventDefault();return}if(walking&&!e.repeat&&(e.code==='KeyE'||e.code==='KeyF')){trigger();e.preventDefault();return}if(walking&&e.code==='Space'){if(!e.repeat)walk?.requestJump();e.preventDefault();return}if(walking&&e.key==='Shift'){keys.add('shift');return}const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
  window.addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
  window.addEventListener('blur',resetInput);
  walkButton.onclick=()=>{if(!walk)return;walking=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
@@ -218,13 +242,14 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v1.5 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
+ status.textContent='Lembah Asri — Masterplan 3D v1.6 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
  renderer.setAnimationLoop(()=>{
   // Keep physics steps bounded, without slowing the action clock on low FPS.
-  const frameTime=Math.min(.25,Math.max(0,clock.getDelta())),dt=Math.min(.05,frameTime);elapsed+=frameTime;water.material.uniforms.time.value=elapsed;
+  const rawTime=Math.max(0,clock.getDelta());if(exporting)return;
+  const frameTime=Math.min(.25,rawTime),dt=Math.min(.05,frameTime);elapsed+=frameTime;water.material.uniforms.time.value=elapsed;
   if(walking&&walk){const forward=THREE.MathUtils.clamp(Number(keys.has('w'))-Number(keys.has('s'))-touchY,-1,1),side=THREE.MathUtils.clamp(Number(keys.has('d'))-Number(keys.has('a'))+touchX,-1,1);
    const heading=new THREE.Vector3();camera.getWorldDirection(heading);heading.y=0;heading.normalize();
    const right=new THREE.Vector3(-heading.z,0,heading.x),before=walk.actor.position.clone();
@@ -234,6 +259,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    const delta=walk.actor.position.clone().sub(before);const nextY=followJumpCameraHeight(cameraY,walk.actor.position.y,walk.takeoffY,walk.jumping,frameTime);delta.y=nextY-cameraY;cameraY=nextY;camera.position.add(delta);controls.target.add(delta);
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
   }
-  controls.update();renderer.render(scene,camera)
+  controls.update();renderer.render(scene,camera);
+  if(showFPS){perfSeconds+=rawTime;perfFrames++;if(perfSeconds>=1){perfReading.textContent=Math.round(perfFrames/perfSeconds)+' FPS · '+renderer.info.render.calls+' draw · '+renderer.info.render.triangles.toLocaleString('id-ID')+' tris';perfSeconds=perfFrames=0}}
  });
 }

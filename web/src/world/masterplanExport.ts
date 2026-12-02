@@ -1,0 +1,57 @@
+import * as THREE from 'three';
+import {createWorldExportSnapshot,serializeWorldScene} from './worldExport.ts';
+import {PLAN} from './masterplanLayout.ts';
+
+type Bounds={minX:number;maxX:number;minZ:number;maxZ:number};
+export function masterplanExportUV(x:number,z:number,b:Bounds){
+ return [(x-b.minX)/(b.maxX-b.minX), (b.maxZ-z)/(b.maxZ-b.minZ)] as const;
+}
+export function exportSurfaceGeometry(source:THREE.BufferGeometry,b:Bounds){
+ const geometry=new THREE.BufferGeometry().copy(source);
+ const p=geometry.getAttribute('position'),uv=new Float32Array(p.count*2);
+ for(let i=0;i<p.count;i++)uv.set(masterplanExportUV(p.getX(i),p.getZ(i),b),i*2);
+ geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));return geometry;
+}
+/** Render the actual shader from directly above, then embed its pixels as
+ * a portable sRGB canvas texture. No mutation of the gameplay mesh/material. */
+function bakeSurface(renderer:THREE.WebGLRenderer,source:THREE.Mesh,b:Bounds,size:number){
+ const width=size,height=Math.max(1,Math.round(size*(b.maxZ-b.minZ)/(b.maxX-b.minX)));
+ const target=new THREE.WebGLRenderTarget(width,height,{depthBuffer:true,stencilBuffer:false});
+ target.texture.colorSpace=THREE.SRGBColorSpace;
+ const camera=new THREE.OrthographicCamera(-(b.maxX-b.minX)/2,(b.maxX-b.minX)/2,(b.maxZ-b.minZ)/2,-(b.maxZ-b.minZ)/2,.1,200);
+ camera.position.set((b.minX+b.maxX)/2,100,(b.minZ+b.maxZ)/2);camera.up.set(0,0,-1);camera.lookAt(camera.position.x,0,camera.position.z);
+ const bakeScene=new THREE.Scene();bakeScene.add(source.clone(false));
+ const previous=renderer.getRenderTarget(),color=renderer.getClearColor(new THREE.Color()),alpha=renderer.getClearAlpha();
+ const bytes=new Uint8Array(width*height*4);
+ try{renderer.setRenderTarget(target);renderer.setClearColor(0,1);renderer.clear();renderer.render(bakeScene,camera);renderer.readRenderTargetPixels(target,0,0,width,height,bytes)}
+ finally{renderer.setRenderTarget(previous);renderer.setClearColor(color,alpha);target.dispose()}
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas atlas tidak tersedia');
+ const image=ctx.createImageData(width,height);
+ for(let y=0;y<height;y++)image.data.set(bytes.subarray((height-1-y)*width*4,(height-y)*width*4),y*width*4);
+ ctx.putImageData(image,0,0);
+ const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.name=source.name+' baked albedo';
+ map.userData.worldAtlasRevision='masterplan-v1-baked';
+ const geometry=exportSurfaceGeometry(source.geometry,b);
+ const material=new THREE.MeshBasicMaterial({map,toneMapped:false,side:THREE.DoubleSide});
+ const mesh=new THREE.Mesh(geometry,material);mesh.name=source.name;return {mesh,map,canvas};
+}
+function meshBounds(mesh:THREE.Mesh):Bounds{
+ const b=new THREE.Box3().setFromObject(mesh);return {minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z};
+}
+export async function exportMasterplan(renderer:THREE.WebGLRenderer,scene:THREE.Scene,ground:THREE.Mesh,water:THREE.Mesh,garden:THREE.Mesh,excluded:ReadonlySet<THREE.Object3D>,kind:'png'|'json'|'glb'){
+ const terrain=bakeSurface(renderer,ground,PLAN.bounds,2048);
+ const baked=[terrain];
+ try{
+  if(kind==='png')return await new Promise<Blob>((resolve,reject)=>terrain.canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG atlas gagal')),'image/png'));
+  baked.push(bakeSurface(renderer,water,meshBounds(water),1024),bakeSurface(renderer,garden,meshBounds(garden),512));
+  const omit=new Set([...excluded,ground,water,garden]);
+  // Static scene omits transient sprites and runtime-only shader helpers;
+  // the three real surfaces are reinserted with portable UVs and textures.
+  const {snapshot}=createWorldExportSnapshot(scene,omit,true);
+  for(const b of baked)snapshot.add(b.mesh);
+  if(kind==='json')return new Blob([serializeWorldScene(snapshot)],{type:'application/json'});
+  const {exportWorldGLB}=await import('./worldGlbExport.ts');
+  return new Blob([await exportWorldGLB(snapshot)],{type:'model/gltf-binary'});
+ }finally{for(const b of baked){b.mesh.geometry.dispose();b.mesh.material.dispose();b.map.dispose();b.canvas.width=b.canvas.height=0}}
+}

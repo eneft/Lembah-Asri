@@ -30,3 +30,7 @@ Browser QA follow-up: the first v1.4 CI reached the final assertion after succes
 
 ## v1.5 player HUD candidate
 Masterplan playable entry `?masterplan=play` auto-enters character control. The legacy home journal links to it and story mode preserves `bab=pulang`. Reuse the existing painted HUD assets, CSS layout, tool art, joystick and control preference key. Journal/calendar/settings replace preview controls while walking, Action retains chapter context, F/E and 1–4 work. Existing developer/export tools remain in legacy game; no default-route switch before feature parity. Browser QA adds HUD landscape/portrait screenshots and control overlap assertions.
+
+
+## v1.6 developer parity candidate
+Developer mode in playable masterplan supports FPS/draw/triangle diagnostics and PNG/JSON/GLB downloads. Bake the actual ground, water and garden shader through an orthographic render target into portable UV textures, rather than discarding custom-shader meshes in GLB. Export static world only, without player, transient VFX, or placeholder markers. Keep old game default until export/browser gates and full parity review pass. The static export atlas is not yet a replacement for stage 5 runtime UV material.
