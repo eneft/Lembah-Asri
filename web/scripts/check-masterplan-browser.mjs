@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
@@ -15,9 +16,22 @@ let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
  const page=await browser.newPage({viewport:{width:960,height:640},deviceScaleFactor:.75});
+ await page.addInitScript(()=>{const events=new EventTarget();window.__THREE_DEVTOOLS__=events;events.addEventListener('observe',e=>{if(e.detail?.isScene)(window.masterplanQAScenes??=[]).push(e.detail)})});
  const failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|Masterplan walk failed/i.test(m.text()))failures.push(m.text())});
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1',{waitUntil:'domcontentloaded'});
- const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000});
+ const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000}).catch(error=>{throw Error('Terrain load failed: '+JSON.stringify(failures)+'; '+error.message)});
+ assert.equal(await host.getAttribute('data-terrain-uv'),'masterplan-global-uv-v1');
+ const uvStats=await page.evaluate(()=>{
+  const mesh=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan unified terrain')).find(m=>m?.material?.userData?.worldTerrainUV);
+  if(!mesh)return null;
+  const uv=mesh.geometry.getAttribute('uv'),p=mesh.geometry.getAttribute('position'),map=mesh.material.map;
+  const ctx=map.image.getContext('2d');
+  const at=(x,z)=>Array.from(ctx.getImageData(Math.round((x+80)/120*(map.image.width-1)),Math.round((z+65)/110*(map.image.height-1)),1,1).data);
+  return {vertices:p.count,uv:uv.count,canvas:map.isCanvasTexture,width:map.image.width,road:at(-32,5),meadow:at(-30,-25),detail:mesh.material.userData.liveDetail};
+ });
+ assert.ok(uvStats?.canvas&&uvStats.width===2048&&uvStats.uv===uvStats.vertices&&uvStats.detail==='same-pigment-near-far');
+ assert.deepEqual(failures,[],'Terrain shader must compile before checking pigments');
+ assert.ok(uvStats.road[0]>uvStats.road[2]&&uvStats.meadow[1]>uvStats.meadow[0]&&uvStats.meadow[1]>uvStats.meadow[2],'earth and meadow pigments remain distinct: '+JSON.stringify(uvStats));
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).waitFor({timeout:150000});
  await mkdir('artifacts/masterplan',{recursive:true});await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();
@@ -117,7 +131,14 @@ try{
  // Developer tools export actual baked terrain and the complete static world.
  await page.getByRole('button',{name:'Developer Mode',exact:true}).click();
  async function download(label){const [file]=await Promise.all([page.waitForEvent('download',{timeout:180000}),page.getByRole('button',{name:label,exact:true}).click()]);return readFile(await file.path())}
- const png=await download('Export Terrain Atlas PNG');assert.equal(png.readUInt32BE(0),0x89504e47);assert.equal(png.readUInt32BE(16),2048);assert.ok(png.length>50000);
+ const atlasDigest=await page.evaluate(async()=>{
+  const mesh=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan unified terrain')).find(m=>m?.material?.userData?.worldTerrainUV);
+  const canvas=mesh.material.map.image;
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(n=>n.toString(16).padStart(2,'0')).join('');
+ });
+ const png=await download('Export Terrain Atlas PNG');
+ assert.equal(createHash('sha256').update(png).digest('hex'),atlasDigest,'download must be the exact runtime atlas, not a second bake');assert.equal(png.readUInt32BE(0),0x89504e47);assert.equal(png.readUInt32BE(16),2048);assert.ok(png.length>50000);
  const glb=await download('Export World GLB — Blender');assert.equal(glb.toString('ascii',0,4),'glTF');assert.equal(glb.readUInt32LE(8),glb.length);
  const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
  for(const name of ['Masterplan unified terrain','Continuous upstream downstream water','Existing front garden rows'])assert.ok(manifest.nodes.some(n=>n.name===name&&Number.isInteger(n.mesh)),'GLB must contain '+name);

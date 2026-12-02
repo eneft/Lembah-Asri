@@ -14,7 +14,7 @@ export function exportSurfaceGeometry(source:THREE.BufferGeometry,b:Bounds){
 }
 /** Render the actual shader from directly above, then embed its pixels as
  * a portable sRGB canvas texture. No mutation of the gameplay mesh/material. */
-function bakeSurface(renderer:THREE.WebGLRenderer,source:THREE.Mesh,b:Bounds,size:number){
+export function bakeMasterplanSurface(renderer:THREE.WebGLRenderer,source:THREE.Mesh,b:Bounds,size:number){
  const width=size,height=Math.max(1,Math.round(size*(b.maxZ-b.minZ)/(b.maxX-b.minX)));
  const target=new THREE.WebGLRenderTarget(width,height,{depthBuffer:true,stencilBuffer:false});
  target.texture.colorSpace=THREE.SRGBColorSpace;
@@ -22,9 +22,12 @@ function bakeSurface(renderer:THREE.WebGLRenderer,source:THREE.Mesh,b:Bounds,siz
  camera.position.set((b.minX+b.maxX)/2,100,(b.minZ+b.maxZ)/2);camera.up.set(0,0,-1);camera.lookAt(camera.position.x,0,camera.position.z);
  const bakeScene=new THREE.Scene();bakeScene.add(source.clone(false));
  const previous=renderer.getRenderTarget(),color=renderer.getClearColor(new THREE.Color()),alpha=renderer.getClearAlpha();
+ const viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest(),xr=renderer.xr.enabled;
  const bytes=new Uint8Array(width*height*4);
- try{renderer.setRenderTarget(target);renderer.setClearColor(0,1);renderer.clear();renderer.render(bakeScene,camera);renderer.readRenderTargetPixels(target,0,0,width,height,bytes)}
- finally{renderer.setRenderTarget(previous);renderer.setClearColor(color,alpha);target.dispose()}
+ try{renderer.xr.enabled=false;renderer.setRenderTarget(target);renderer.setScissorTest(false);renderer.setClearColor(0,1);renderer.clear();renderer.render(bakeScene,camera);renderer.readRenderTargetPixels(target,0,0,width,height,bytes)}
+ finally{renderer.setRenderTarget(previous);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.xr.enabled=xr;renderer.setClearColor(color,alpha);target.dispose()}
+ let colored=0;for(let i=0;i<bytes.length;i+=4*113){if(bytes[i]+bytes[i+1]+bytes[i+2]>12&&bytes[i+3]===255)colored++}
+ if(colored===0)throw new Error('Empty baked surface: '+source.name);
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas atlas tidak tersedia');
  const image=ctx.createImageData(width,height);
@@ -40,12 +43,20 @@ function meshBounds(mesh:THREE.Mesh):Bounds{
  const b=new THREE.Box3().setFromObject(mesh);return {minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z};
 }
 export async function exportMasterplan(renderer:THREE.WebGLRenderer,scene:THREE.Scene,ground:THREE.Mesh,water:THREE.Mesh,garden:THREE.Mesh,excluded:ReadonlySet<THREE.Object3D>,kind:'png'|'json'|'glb'){
- const terrain=bakeSurface(renderer,ground,PLAN.bounds,2048);
- const baked=[terrain];
+ // The stage-5 live terrain already owns a portable, globally mapped atlas.
+ // Export that very texture instead of re-rendering/recompressing it.
+ const native=ground.material instanceof THREE.MeshBasicMaterial&&
+  ground.material.map instanceof THREE.CanvasTexture&&
+  ground.material.userData.worldTerrainUV&&
+  ground.material.map.userData.worldAtlasRevision===ground.material.userData.worldTerrainUV
+  ?ground.material.map:undefined;
+ const terrain=native?undefined:bakeMasterplanSurface(renderer,ground,PLAN.bounds,2048);
+ const canvas=native?native.image as HTMLCanvasElement:terrain!.canvas;
+ const baked=terrain?[terrain]:[];
  try{
-  if(kind==='png')return await new Promise<Blob>((resolve,reject)=>terrain.canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG atlas gagal')),'image/png'));
-  baked.push(bakeSurface(renderer,water,meshBounds(water),1024),bakeSurface(renderer,garden,meshBounds(garden),512));
-  const omit=new Set([...excluded,ground,water,garden]);
+  if(kind==='png')return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG atlas gagal')),'image/png'));
+  baked.push(bakeMasterplanSurface(renderer,water,meshBounds(water),1024),bakeMasterplanSurface(renderer,garden,meshBounds(garden),512));
+  const omit=new Set([...excluded,water,garden]);if(!native)omit.add(ground);
   // Static scene omits transient sprites and runtime-only shader helpers;
   // the three real surfaces are reinserted with portable UVs and textures.
   const {snapshot}=createWorldExportSnapshot(scene,omit,true);
