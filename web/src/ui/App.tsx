@@ -200,9 +200,9 @@ export default function App() {
       </button>
       {journalOpen && <section id="player-journal-content" className="journal-content" aria-label="Catatan perjalanan">
         <p>{chapter?.goal ?? 'Jelajahi rumah masa kecil dan dekati bedeng untuk mulai berkebun.'}</p>
-        {!inChapter && ready && <a href="?bab=pulang">Mulai bab Pulang ke Rumah</a>}
+        {!inChapter && ready && <a href="?masterplan=0&bab=pulang">Mulai bab Pulang ke Rumah</a>}
         {ready && <p style={{marginTop:8}}><a href={'?masterplan=play'+(inChapter?'&bab=pulang':'')}>Jelajahi masterplan baru</a></p>}
-        {inChapter && <a href="?">Kembali ke eksplorasi bebas</a>}
+        {inChapter && <a href="?masterplan=0">Kembali ke eksplorasi bebas</a>}
         {!ready && <small>{error ? 'Gagal memuat dunia' : 'Memuat dunia...'}</small>}
       </section>}
     </div>

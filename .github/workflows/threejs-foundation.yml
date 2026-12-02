@@ -116,7 +116,7 @@ jobs:
       - name: Verify native Three.js world JSON round-trip
         run: node --experimental-strip-types --test tests/world-export.test.mjs
       - name: Verify masterplan layout and relocated plot identity
-        run: node --experimental-strip-types --test tests/masterplan-layout.test.mjs tests/masterplan-farm.test.mjs tests/masterplan-motion.test.mjs tests/masterplan-chapter.test.mjs tests/masterplan-export.test.mjs
+        run: node --experimental-strip-types --test tests/masterplan-layout.test.mjs tests/masterplan-farm.test.mjs tests/masterplan-motion.test.mjs tests/masterplan-chapter.test.mjs tests/masterplan-export.test.mjs tests/world-route.test.mjs
       - name: Type-check and build
         run: npm run build
       - name: Verify production entry point
@@ -134,7 +134,7 @@ jobs:
         env:
           UNIFIED_TERRAIN_PREVIEW: '0'
         run: npm run test:farm-browser
-      - name: Render default unified terrain and verify actual farming and movement
+      - name: Render previous unified terrain and verify actual farming and movement
         env:
           UNIFIED_TERRAIN_PREVIEW: '1'
         run: npm run test:farm-browser

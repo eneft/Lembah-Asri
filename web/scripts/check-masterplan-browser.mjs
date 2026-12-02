@@ -93,9 +93,10 @@ try{
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('lembah-asri:bab-pulang:v1'))),story);
  assert.ok(await page.getByRole('button',{name:'Cangkul',exact:true}).isEnabled());
  // Auto-play route with actual shared HUD and persisted control preferences.
- await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=play',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:'+server.address().port+prefix,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.querySelector('[data-walk-mode="active"][data-grounded="true"]'),null,{timeout:150000});
  assert.ok(await page.locator('.masterplan-shell .tool-strip').isVisible());
+ assert.equal(new URL(page.url()).search,'','canonical URL must enter the new world automatically');
  await page.keyboard.press('2');
  assert.equal(await page.locator('.tool-strip').getAttribute('data-equipped-tool'),'water');
  await page.getByRole('button',{name:'Pengaturan',exact:true}).click();
@@ -123,6 +124,14 @@ try{
  assert.ok(manifest.images.length>=3&&manifest.textures.length>=3);
  const json=JSON.parse((await download('Export World JSON')).toString('utf8'));
  assert.equal(json.object.type,'Scene');assert.ok(json.object.children.some(n=>n.name==='Masterplan unified terrain'));assert.ok(json.images.length>=3);
+ // The canonical chapter URL also resumes the existing story without preview mode.
+ await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?bab=pulang',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.querySelector('[data-walk-mode="active"][data-grounded="true"][data-chapter-kit="true"]'),null,{timeout:150000});
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('lembah-asri:bab-pulang:v1'))),story);
+ await page.getByRole('button',{name:'Pengaturan',exact:true}).click();
+ const fallback=page.getByRole('link',{name:'Game sebelumnya',exact:true});
+ assert.match(await fallback.getAttribute('href'),/masterplan=0/);
+ assert.match(await fallback.getAttribute('href'),/bab=pulang/);
  assert.deepEqual(failures,[]);
  console.log('Masterplan real GLB loading, WebGL compilation, walk/run/jump, farming and save verified');
 }catch(error){console.error('Masterplan browser failed:',error);throw error}finally{await browser?.close();server.close()}

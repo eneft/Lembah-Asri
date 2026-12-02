@@ -34,3 +34,7 @@ Masterplan playable entry `?masterplan=play` auto-enters character control. The 
 
 ## v1.6 developer parity candidate
 Developer mode in playable masterplan supports FPS/draw/triangle diagnostics and PNG/JSON/GLB downloads. Bake the actual ground, water and garden shader through an orthographic render target into portable UV textures, rather than discarding custom-shader meshes in GLB. Export static world only, without player, transient VFX, or placeholder markers. Keep old game default until export/browser gates and full parity review pass. The static export atlas is not yet a replacement for stage 5 runtime UV material.
+
+
+## v1.7 canonical scene candidate
+The root and `?bab=pulang` auto-enter masterplan gameplay. `?masterplan=1` remains the overview; `?masterplan=play` is retained; `?masterplan=0`, existing `scene`, `terrain` and `view` routes preserve the previous game and diagnostics. Fallback is explicit, with saved story/query context retained. CI checks the canonical root and chapter save as well as both previous terrain modes. NPC delivery is still represented by a station sign, and whole-route physical traversal plus visual art parity remain QA items; stage 5–7 improve terrain, vegetation and light.

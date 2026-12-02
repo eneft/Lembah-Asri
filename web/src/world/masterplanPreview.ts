@@ -1,4 +1,5 @@
 import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
+import {previousWorldURL} from './worldRoute.ts';
 import {exportMasterplan} from './masterplanExport.ts';
 import {followJumpCameraHeight} from './characterAnimation.ts';
 import * as THREE from 'three';
@@ -40,8 +41,9 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const buttons=document.createElement('div');buttons.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
  const status=document.createElement('div');status.textContent='Memuat terrain dan GLB…';banner.replaceChildren(status,buttons);
  for(const [k,label] of [['overview','Keseluruhan'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
- const storyLink=document.createElement('a');storyLink.href=(autoPlay?'?masterplan=play':'?masterplan=1')+(chapterMode()?'':'&bab=pulang');storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
- const link=document.createElement('a');link.href='./';link.textContent='Kembali ke game';link.style.cssText='padding:6px;color:#513f2b';buttons.append(link);
+ const storyLink=document.createElement('a');storyLink.href=autoPlay?(chapterMode()?'?':'?bab=pulang'):'?masterplan=1'+(chapterMode()?'':'&bab=pulang');storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
+ const link=document.createElement('a');link.href=previousWorldURL(storyModeQuery());link.textContent='Game sebelumnya';link.style.cssText='padding:6px;color:#513f2b';buttons.append(link);
+ function storyModeQuery(){const q=new URLSearchParams(location.search);q.delete('masterplan');return q.toString()}
  const textureLoader=new THREE.TextureLoader();
  async function tile(name:string){const t=await textureLoader.loadAsync(TEX+name);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
  const [grass,earth,garden]=await Promise.all([tile('spring_meadow_ground.webp'),tile('spring_earth_ground.webp?v=33ae152'),tile('home_garden_rows.webp')]);
@@ -146,7 +148,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  journalButton.innerHTML='<span><small>CATATAN PERJALANAN</small><b>'+ (storyMode?'Pulang ke Rumah':'Rumah Masa Kecil')+'</b></span>⌄';journal.append(journalButton);
  const journalBody=document.createElement('section');journalBody.className='journal-content';journalBody.hidden=true;journal.append(journalBody);
  const chapterGoal=document.createElement('p');chapterGoal.textContent='Jelajahi rumah masa kecil dan dekati bedengan.';journalBody.append(chapterGoal);
- const modeLink=document.createElement('a');modeLink.href='?masterplan=play'+(storyMode?'':'&bab=pulang');modeLink.textContent=storyMode?'Kembali ke eksplorasi bebas':'Mulai Bab Pulang';journalBody.append(modeLink);
+ const modeLink=document.createElement('a');modeLink.href=storyMode?'?':'?bab=pulang';modeLink.textContent=storyMode?'Kembali ke eksplorasi bebas':'Mulai Bab Pulang';journalBody.append(modeLink);
  journalButton.onclick=()=>{journalBody.hidden=!journalBody.hidden;journalButton.setAttribute('aria-expanded',String(!journalBody.hidden))};
  const chapterPanel=document.createElement('aside');chapterPanel.className='player-status';host.append(chapterPanel);
  const calendar=document.createElement('div');calendar.className='calendar-hud';calendar.innerHTML='<span aria-hidden="true" style="font-size:27px;color:#d49b4b">☀</span>';
@@ -157,7 +159,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  settings.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settings.setAttribute('aria-expanded',String(!settingsPanel.hidden))};
  const modePicker=document.createElement('div');modePicker.className='control-mode-picker';modePicker.innerHTML='<label for="masterplan-control">Kontrol</label><select id="masterplan-control" aria-label="Mode kontrol"><option value="auto">Otomatis</option><option value="desktop">Desktop</option><option value="tablet">Tablet</option></select>';settingsPanel.append(modePicker);
  const modeSelect=modePicker.querySelector('select')!;modeSelect.value=preference;
- const oldLink=document.createElement('a');oldLink.href='./'+(storyMode?'?bab=pulang':'');oldLink.textContent='Game lama';settingsPanel.append(oldLink);
+ const oldLink=document.createElement('a');oldLink.href=previousWorldURL(storyModeQuery());oldLink.textContent='Game sebelumnya';settingsPanel.append(oldLink);
  const overviewButton=document.createElement('button');overviewButton.textContent='Lihat masterplan';overviewButton.onclick=()=>walkButton.click();settingsPanel.append(overviewButton);
  const devToggle=document.createElement('button');devToggle.className='dev-mode-toggle';devToggle.textContent='Developer Mode';devToggle.setAttribute('aria-pressed',String(developerMode));settingsPanel.append(devToggle);
  const devPanel=document.createElement('section');devPanel.className='developer-panel';devPanel.hidden=true;chapterPanel.append(devPanel);
@@ -242,7 +244,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v1.6 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
+ status.textContent='Lembah Asri — Masterplan 3D v1.7 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
