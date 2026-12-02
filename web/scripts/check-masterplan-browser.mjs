@@ -32,12 +32,21 @@ try{
  assert.ok(uvStats?.canvas&&uvStats.width===2048&&uvStats.uv===uvStats.vertices&&uvStats.detail==='same-pigment-near-far');
  assert.ok(uvStats.road[0]>uvStats.road[2]&&uvStats.meadow[1]>uvStats.meadow[0]&&uvStats.meadow[1]>uvStats.meadow[2],'earth and meadow pigments remain distinct: '+JSON.stringify(uvStats));
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).waitFor({timeout:150000});
- await mkdir('artifacts/masterplan',{recursive:true});await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
+ await mkdir('artifacts/masterplan',{recursive:true});
+ const meadowStats=()=>page.evaluate(()=>{
+  const g=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan meadow — stable 3D roots')).find(Boolean);
+  if(!g)return null;
+  const chunks=g.children.filter(o=>o.userData.masterplanMeadow);
+  return {roots:chunks.reduce((s,o)=>s+o.count,0),lods:chunks.map(o=>o.userData.lod),counts:chunks.map(o=>o.count),visible:chunks.every(o=>o.visible),flowers:g.userData.flowers,leaves:g.userData.leaves,matrices:chunks.map(o=>Array.from(o.instanceMatrix.array.slice(0,16)))};
+ });
+ const farMeadow=await meadowStats();assert.ok(farMeadow?.roots>30000&&farMeadow.flowers>300&&farMeadow.leaves>200&&farMeadow.visible);
+ await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();
  await page.waitForFunction(()=>document.querySelector('[data-walk-position]')?.dataset.walkPosition);
  const pos=()=>host.getAttribute('data-walk-position').then(s=>s.split(',').map(Number));
  await page.waitForFunction(()=>document.querySelector('[data-grounded="true"]'),null,{timeout:60000});
  const start=await pos();
+ const nearMeadow=await meadowStats();assert.equal(nearMeadow.roots,farMeadow.roots);assert.deepEqual(nearMeadow.counts,farMeadow.counts);assert.deepEqual(nearMeadow.matrices,farMeadow.matrices);assert.ok(nearMeadow.visible&&nearMeadow.lods.includes(0));assert.notDeepEqual(nearMeadow.lods,farMeadow.lods);
  // Stationary jump from flat spawn: physical rise, touchdown, no double-trigger.
  await page.keyboard.press('Space');
  await page.waitForFunction(()=>document.querySelector('[data-jump-count="1"]'),null,{timeout:60000});

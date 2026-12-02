@@ -45,3 +45,7 @@ Use a native 2048px world albedo canvas texture and a global UV across the entir
 
 
 Stage 5 follow-up: UV stamping changes only the UV attribute, not the geometry/index buffer. Terrain PNG now uses the exact resident global canvas atlas; GLB/JSON preserve that material, while water and garden remain independently baked. Browser checks SHA-256 equality between native atlas PNG and downloaded PNG, plus shader and export gates. Added world-spanning UV and road/reserve mask tests. No visual approval implied.
+
+
+## v1.9 stage 6 — stable meadow candidate
+Fixed deterministic .53m scatter, zoned root heights, eight blade variants in spatial chunks, small curved leaf clusters and wildflowers. Ground roots sample the actual mesh triangles. All root matrices/counts remain constant as hysteretic LOD changes blade complexity, no distance-based root disappearance. Reserve remains grass-only; paths and existing assets remain protected. Exports normalize grass to medium-detail geometry independent of camera. This is a procedural first pass; species-specific trees and visual approval remain pending.
