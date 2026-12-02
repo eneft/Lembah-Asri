@@ -40,12 +40,20 @@ function meshBounds(mesh:THREE.Mesh):Bounds{
  const b=new THREE.Box3().setFromObject(mesh);return {minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z};
 }
 export async function exportMasterplan(renderer:THREE.WebGLRenderer,scene:THREE.Scene,ground:THREE.Mesh,water:THREE.Mesh,garden:THREE.Mesh,excluded:ReadonlySet<THREE.Object3D>,kind:'png'|'json'|'glb'){
- const terrain=bakeMasterplanSurface(renderer,ground,PLAN.bounds,2048);
- const baked=[terrain];
+ // The stage-5 live terrain already owns a portable, globally mapped atlas.
+ // Export that very texture instead of re-rendering/recompressing it.
+ const native=ground.material instanceof THREE.MeshBasicMaterial&&
+  ground.material.map instanceof THREE.CanvasTexture&&
+  ground.material.userData.worldTerrainUV&&
+  ground.material.map.userData.worldAtlasRevision===ground.material.userData.worldTerrainUV
+  ?ground.material.map:undefined;
+ const terrain=native?undefined:bakeMasterplanSurface(renderer,ground,PLAN.bounds,2048);
+ const canvas=native?native.image as HTMLCanvasElement:terrain!.canvas;
+ const baked=terrain?[terrain]:[];
  try{
-  if(kind==='png')return await new Promise<Blob>((resolve,reject)=>terrain.canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG atlas gagal')),'image/png'));
+  if(kind==='png')return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG atlas gagal')),'image/png'));
   baked.push(bakeMasterplanSurface(renderer,water,meshBounds(water),1024),bakeMasterplanSurface(renderer,garden,meshBounds(garden),512));
-  const omit=new Set([...excluded,ground,water,garden]);
+  const omit=new Set([...excluded,water,garden]);if(!native)omit.add(ground);
   // Static scene omits transient sprites and runtime-only shader helpers;
   // the three real surfaces are reinserted with portable UVs and textures.
   const {snapshot}=createWorldExportSnapshot(scene,omit,true);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {PLAN} from './masterplanLayout.ts';
-import {bakeMasterplanSurface,exportSurfaceGeometry} from './masterplanExport.ts';
+import {bakeMasterplanSurface,masterplanExportUV} from './masterplanExport.ts';
 
 const bounds=PLAN.bounds;
 export const MASTERPLAN_ATLAS_SIZE=2048;
@@ -22,9 +22,10 @@ vec3 terrainPaint(vec2 q,float dirt,vec3 n){
 }
 `;
 export function createMasterplanTerrain(renderer:THREE.WebGLRenderer,geometry:THREE.BufferGeometry,grass:THREE.Texture,earth:THREE.Texture){
- const uvGeometry=exportSurfaceGeometry(geometry,bounds);
- // Reuse the same topology for physical collision; only replace the UV channel.
- geometry.setAttribute('uv',uvGeometry.getAttribute('uv').clone());uvGeometry.dispose();
+ // Stamp only UV; no copy of the full physical terrain or its index buffer.
+ const positions=geometry.getAttribute('position'),uv=new Float32Array(positions.count*2);
+ for(let i=0;i<positions.count;i++)uv.set(masterplanExportUV(positions.getX(i),positions.getZ(i),bounds),i*2);
+ geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
  const uniforms={grass:{value:grass},earth:{value:earth}};
  const sourceMat=new THREE.ShaderMaterial({uniforms,vertexShader:`
  attribute float earthWeight;varying vec2 worldXZ;varying float dirt;varying vec3 n;

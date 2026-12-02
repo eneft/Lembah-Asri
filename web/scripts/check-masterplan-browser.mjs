@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
@@ -129,7 +130,14 @@ try{
  // Developer tools export actual baked terrain and the complete static world.
  await page.getByRole('button',{name:'Developer Mode',exact:true}).click();
  async function download(label){const [file]=await Promise.all([page.waitForEvent('download',{timeout:180000}),page.getByRole('button',{name:label,exact:true}).click()]);return readFile(await file.path())}
- const png=await download('Export Terrain Atlas PNG');assert.equal(png.readUInt32BE(0),0x89504e47);assert.equal(png.readUInt32BE(16),2048);assert.ok(png.length>50000);
+ const atlasDigest=await page.evaluate(async()=>{
+  const mesh=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan unified terrain')).find(m=>m?.material?.userData?.worldTerrainUV);
+  const canvas=mesh.material.map.image;
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(n=>n.toString(16).padStart(2,'0')).join('');
+ });
+ const png=await download('Export Terrain Atlas PNG');
+ assert.equal(createHash('sha256').update(png).digest('hex'),atlasDigest,'download must be the exact runtime atlas, not a second bake');assert.equal(png.readUInt32BE(0),0x89504e47);assert.equal(png.readUInt32BE(16),2048);assert.ok(png.length>50000);
  const glb=await download('Export World GLB — Blender');assert.equal(glb.toString('ascii',0,4),'glTF');assert.equal(glb.readUInt32LE(8),glb.length);
  const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
  for(const name of ['Masterplan unified terrain','Continuous upstream downstream water','Existing front garden rows'])assert.ok(manifest.nodes.some(n=>n.name===name&&Number.isInteger(n.mesh)),'GLB must contain '+name);

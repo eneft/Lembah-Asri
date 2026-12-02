@@ -42,3 +42,6 @@ The root and `?bab=pulang` auto-enter masterplan gameplay. `?masterplan=1` remai
 
 ## v1.8 stage 5 — unified runtime terrain UV candidate
 Use a native 2048px world albedo canvas texture and a global UV across the entire 120×110m sculpted mesh, with the same coordinate paint function for atlas and near detail. Three-scale meadow blend and restrained macro pigment variation reduce obvious repeated patterns. Retain all terrain geometry, paths, masks, farm local UV, grass root positions and collision. Browser verifies the real native atlas, UV coverage, pigment separation, shader compilation and prior gameplay/export. This is the first runtime UV pass, not final visual approval; evaluate screenshot quality and refine separately.
+
+
+Stage 5 follow-up: UV stamping changes only the UV attribute, not the geometry/index buffer. Terrain PNG now uses the exact resident global canvas atlas; GLB/JSON preserve that material, while water and garden remain independently baked. Browser checks SHA-256 equality between native atlas PNG and downloaded PNG, plus shader and export gates. Added world-spanning UV and road/reserve mask tests. No visual approval implied.
