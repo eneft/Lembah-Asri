@@ -15,9 +15,21 @@ let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
  const page=await browser.newPage({viewport:{width:960,height:640},deviceScaleFactor:.75});
+ await page.addInitScript(()=>{const events=new EventTarget();window.__THREE_DEVTOOLS__=events;events.addEventListener('observe',e=>{if(e.detail?.isScene)(window.masterplanQAScenes??=[]).push(e.detail)})});
  const failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|Masterplan walk failed/i.test(m.text()))failures.push(m.text())});
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1',{waitUntil:'domcontentloaded'});
  const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000});
+ assert.equal(await host.getAttribute('data-terrain-uv'),'masterplan-global-uv-v1');
+ const uvStats=await page.evaluate(()=>{
+  const mesh=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan unified terrain')).find(m=>m?.material?.userData?.worldTerrainUV);
+  if(!mesh)return null;
+  const uv=mesh.geometry.getAttribute('uv'),p=mesh.geometry.getAttribute('position'),map=mesh.material.map;
+  const ctx=map.image.getContext('2d');
+  const at=(x,z)=>Array.from(ctx.getImageData(Math.round((x+80)/120*(map.image.width-1)),Math.round((z+65)/110*(map.image.height-1)),1,1).data);
+  return {vertices:p.count,uv:uv.count,canvas:map.isCanvasTexture,width:map.image.width,road:at(-32,5),meadow:at(-30,-25),detail:mesh.material.userData.liveDetail};
+ });
+ assert.ok(uvStats?.canvas&&uvStats.width===2048&&uvStats.uv===uvStats.vertices&&uvStats.detail==='same-pigment-near-far');
+ assert.ok(uvStats.road[0]>uvStats.road[2]&&uvStats.meadow[1]>uvStats.meadow[0]&&uvStats.meadow[1]>uvStats.meadow[2],'earth and meadow pigments remain distinct: '+JSON.stringify(uvStats));
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).waitFor({timeout:150000});
  await mkdir('artifacts/masterplan',{recursive:true});await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();

@@ -38,3 +38,7 @@ Developer mode in playable masterplan supports FPS/draw/triangle diagnostics and
 
 ## v1.7 canonical scene candidate
 The root and `?bab=pulang` auto-enter masterplan gameplay. `?masterplan=1` remains the overview; `?masterplan=play` is retained; `?masterplan=0`, existing `scene`, `terrain` and `view` routes preserve the previous game and diagnostics. Fallback is explicit, with saved story/query context retained. CI checks the canonical root and chapter save as well as both previous terrain modes. NPC delivery is still represented by a station sign, and whole-route physical traversal plus visual art parity remain QA items; stage 5–7 improve terrain, vegetation and light.
+
+
+## v1.8 stage 5 — unified runtime terrain UV candidate
+Use a native 2048px world albedo canvas texture and a global UV across the entire 120×110m sculpted mesh, with the same coordinate paint function for atlas and near detail. Three-scale meadow blend and restrained macro pigment variation reduce obvious repeated patterns. Retain all terrain geometry, paths, masks, farm local UV, grass root positions and collision. Browser verifies the real native atlas, UV coverage, pigment separation, shader compilation and prior gameplay/export. This is the first runtime UV pass, not final visual approval; evaluate screenshot quality and refine separately.

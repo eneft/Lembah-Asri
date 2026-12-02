@@ -14,7 +14,7 @@ export function exportSurfaceGeometry(source:THREE.BufferGeometry,b:Bounds){
 }
 /** Render the actual shader from directly above, then embed its pixels as
  * a portable sRGB canvas texture. No mutation of the gameplay mesh/material. */
-function bakeSurface(renderer:THREE.WebGLRenderer,source:THREE.Mesh,b:Bounds,size:number){
+export function bakeMasterplanSurface(renderer:THREE.WebGLRenderer,source:THREE.Mesh,b:Bounds,size:number){
  const width=size,height=Math.max(1,Math.round(size*(b.maxZ-b.minZ)/(b.maxX-b.minX)));
  const target=new THREE.WebGLRenderTarget(width,height,{depthBuffer:true,stencilBuffer:false});
  target.texture.colorSpace=THREE.SRGBColorSpace;
@@ -40,11 +40,11 @@ function meshBounds(mesh:THREE.Mesh):Bounds{
  const b=new THREE.Box3().setFromObject(mesh);return {minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z};
 }
 export async function exportMasterplan(renderer:THREE.WebGLRenderer,scene:THREE.Scene,ground:THREE.Mesh,water:THREE.Mesh,garden:THREE.Mesh,excluded:ReadonlySet<THREE.Object3D>,kind:'png'|'json'|'glb'){
- const terrain=bakeSurface(renderer,ground,PLAN.bounds,2048);
+ const terrain=bakeMasterplanSurface(renderer,ground,PLAN.bounds,2048);
  const baked=[terrain];
  try{
   if(kind==='png')return await new Promise<Blob>((resolve,reject)=>terrain.canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG atlas gagal')),'image/png'));
-  baked.push(bakeSurface(renderer,water,meshBounds(water),1024),bakeSurface(renderer,garden,meshBounds(garden),512));
+  baked.push(bakeMasterplanSurface(renderer,water,meshBounds(water),1024),bakeMasterplanSurface(renderer,garden,meshBounds(garden),512));
   const omit=new Set([...excluded,ground,water,garden]);
   // Static scene omits transient sprites and runtime-only shader helpers;
   // the three real surfaces are reinserted with portable UVs and textures.

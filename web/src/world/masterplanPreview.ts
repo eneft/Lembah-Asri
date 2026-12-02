@@ -1,5 +1,6 @@
 import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
 import {previousWorldURL} from './worldRoute.ts';
+import {createMasterplanTerrain,TERRAIN_UV_REVISION} from './masterplanTerrain.ts';
 import {exportMasterplan} from './masterplanExport.ts';
 import {followJumpCameraHeight} from './characterAnimation.ts';
 import * as THREE from 'three';
@@ -52,10 +53,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const p=g.attributes.position,weights=new Float32Array(p.count);
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,planHeight(x,z));weights[i]=earthWeight(x,z)}
  g.setAttribute('earthWeight',new THREE.BufferAttribute(weights,1));g.computeVertexNormals();
- const terrainMat=new THREE.ShaderMaterial({uniforms:{grass:{value:grass},earth:{value:earth}},vertexShader:
- 'attribute float earthWeight; varying vec2 worldXZ; varying float dirt; varying vec3 n; void main(){worldXZ=position.xz;dirt=earthWeight;n=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:'uniform sampler2D grass,earth; varying vec2 worldXZ; varying float dirt; varying vec3 n; void main(){vec2 q=worldXZ;vec3 a=mix(texture2D(grass,q*.25).rgb,texture2D(grass,mat2(.81,-.39,.39,.81)*q*.61).rgb,.34);a*=vec3(.86,1.03,.84);vec3 b=mix(texture2D(earth,q*.40).rgb,texture2D(earth,q*.83+vec2(.41,.17)).rgb,.32);vec3 c=mix(a,b,smoothstep(.06,.94,dirt));float slope=.85+.15*max(0.,dot(normalize(n),normalize(vec3(-.35,1.,.22))));gl_FragColor=vec4(c*slope,1.);\n#include <colorspace_fragment>\n}'});
- const ground=new THREE.Mesh(g,terrainMat);ground.name='Masterplan unified terrain';scene.add(ground);
+ const ground=createMasterplanTerrain(renderer,g,grass,earth);scene.add(ground);
+ host.dataset.terrainUV=TERRAIN_UV_REVISION;host.dataset.terrainAtlas=String(ground.material.map!.image.width);
  // One continuous water ribbon, both banks use exactly the terrain distance field.
  const wp:number[]=[],wi:number[]=[];
  for(let i=0;i<RIVER.length;i++){const [x,z]=RIVER[i],a=RIVER[Math.max(0,i-1)],b=RIVER[Math.min(RIVER.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),r=riverAt(x,z);
@@ -244,7 +243,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v1.7 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
+ status.textContent='Lembah Asri — Masterplan 3D v1.8 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
