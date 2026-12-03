@@ -20,6 +20,8 @@ import {resolveSkyMood,skyMoodURL} from './masterplanSky.ts';
 import {createMasterplanDaylight,MASTERPLAN_LIGHT} from './masterplanDaylight.ts';
 import {createMasterplanMeadow} from './masterplanMeadow.ts';
 import {loadPaintedTreeSource} from './treeAsset.ts';
+import {loadImportedTree03,placeImportedTree03} from './importedTree03.ts';
+import {IMPORTED_TREE_03,validImportedTree,type ImportedTreePlacement} from './importedTreeLayout.ts';
 import {masterplanTreeKind} from './masterplanMeadowLayout.ts';
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
 import { createHousePainterlyMaterial } from './housePainterlyMaterial.ts';
@@ -95,7 +97,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const loaded=await Promise.allSettled([
  model('rumah_utama_red_roof.glb',true),model('sumur_pekarangan.glb'),model('garden_tool_shed_optimized.glb',true),
- model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene),loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard')
+ model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene),loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard'),loadImportedTree03()
  ]);
  const missing:string[]=[];const names=['rumah','sumur','gudang','pohon','pagar','jembatan','pohon rindang','pohon buah'];
  const asset=(i:number)=>{const a=loaded[i];if(a.status==='fulfilled')return a.value;missing.push(names[i]);console.error(a.reason);return undefined};
@@ -106,6 +108,13 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const treeSources={courtyard:tree,shade,orchard};
  TREES.forEach(([x,z,h],i)=>{const kind=masterplanTreeKind(i),source=treeSources[kind];if(source){const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);anchor.userData.masterplanTreeKind=kind;}});
  host.dataset.treeKinds=String(new Set(TREES.map((_,i)=>masterplanTreeKind(i))).size);
+ const importedPlacements:ImportedTreePlacement[]=[];
+ const imported=loaded[8];
+ if(imported.status==='fulfilled'){
+  for(const [i,p] of IMPORTED_TREE_03.entries())if(validImportedTree(p)){scene.add(placeImportedTree03(imported.value,p,i));importedPlacements.push(p)}
+ }else console.warn('Optional tree 03 could not load',imported.reason);
+ host.dataset.importedTrees=String(importedPlacements.length);
+ host.dataset.importedTreeMaterial=importedPlacements.length?'temporary':'unavailable';
  const fence=asset(4);if(fence){const fb=new THREE.Box3().setFromObject(fence),fs=fb.getSize(new THREE.Vector3()),s=1.45/fs.y,module=fs.x*s*.86;
   for(const run of FENCE_RUNS)for(let i=1;i<run.length;i++){const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(len/module));for(let j=0;j<count;j++){const t=(j+.5)/count;place(fence,'Existing bamboo fence',a[0]+t*dx,a[1]+t*dz,fs.x*s,fs.z*s,1.45,-Math.atan2(dz,dx))}}
  }
@@ -129,7 +138,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
  host.dataset.skyMood=mood;
  if(night){water.material.uniforms.visualNight={value:1};water.material.fragmentShader='uniform float visualNight;\n'+water.material.fragmentShader.replace('gl_FragColor=vec4(c,1.);','gl_FragColor=vec4(c*mix(vec3(1.),vec3(.18,.28,.46),visualNight),1.);');water.material.needsUpdate=true;}
- for(const o of scene.children){if(/^(Rumah utama existing|Sumur existing|Gudang existing|Existing tropical tree|Existing bamboo fence|Existing bridge)/.test(o.name))daylight.markCaster(o)}
+ for(const o of scene.children){if(/^(Rumah utama existing|Sumur existing|Gudang existing|Existing tropical tree|Imported tree 03|Existing bamboo fence|Existing bridge)/.test(o.name))daylight.markCaster(o)}
  const cloudReady=await daylight.loadClouds();host.dataset.clouds=cloudReady?'ready':'fallback';host.dataset.lighting=MASTERPLAN_LIGHT;
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(meadow.roots);host.dataset.meadowRevision=meadow.group.userData.revision;
  let walking=false,touchRun=false,cameraY=0,exporting=false,developerMode=new URLSearchParams(location.search).get('dev')==='1',showFPS=false,perfSeconds=0,perfFrames=0;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;
@@ -245,10 +254,10 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView('overview');
  };
  if(!missing.length&&houseAnchor){
-  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4).then(result=>{walk=result;daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
+  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements).then(result=>{walk=result;daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v2.2 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
+ status.textContent='Lembah Asri — Masterplan 3D v2.3 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;

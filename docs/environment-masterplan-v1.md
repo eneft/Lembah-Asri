@@ -67,3 +67,7 @@ Camera-centred gradient sky with a sun or moon disc, subtle night stars, reused 
 
 ## v2.2 — brighter grass atlas, distinct darker 3D blades
 User requested bright sunlit grass atlas contrasting existing dark green 3D tufts, matching supplied color reference. Lift meadow pigment in linear RGB (0.40, 0.35, 0.045) toward white, before earth blend. Same function bakes global atlas and live near detail. Preserve source texture, soil pigment, geometric grass colors, density, layout, UVs, gameplay, lights and night pass. Bump atlas revision; browser compares actual baked atlas luminance with vertex/instance/material blade pigment, retaining existing export/night equality checks. Visual brightness is a first tuning choice subject to rendered review.
+
+
+## v2.3 — imported tree 03
+Exact user-supplied OBJ, Git blob a40d6b69839c35fcc26cc5501795c3a36788ce4b, 1008 triangles, authored UVs. Missing referenced PNG; temporary original procedurally painted UV texture with cutout foliage and woody bark, no claim of original coloration. Two proposed locations, 4.8m/5.4m tall, retain existing 18 tree placements and gameplay routes. Optional asset loading; only create trunk colliders for successfully placed trees. Browser verifies mesh, UV, alpha, shadows and GLB export. Review final original texture once supplied.

@@ -9,6 +9,7 @@ import {JumpVfx} from './jumpVfx.ts';
 import {RunVfx} from './runVfx.ts';
 import {HoeSwing} from './hoeSwing.ts';
 import {makeHouseCollisionMesh} from './houseCollision.ts';
+import {importedTreeRadius,type ImportedTreePlacement} from './importedTreeLayout.ts';
 import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
 import {PLAN,PLAN_WALK,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk} from './masterplanLayout.ts';
 export function masterplanRampGeometry(){
@@ -20,7 +21,7 @@ export function masterplanRampGeometry(){
  for(let i=0;i<3;i++){const a=i*2,c=a+2;indices.push(a,c,a+1,a+1,c,c+1)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();return g;
 }
-export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number){
+export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number,importedTrees:readonly ImportedTreePlacement[]=[]){
  await RAPIER.init();
  const world=new RAPIER.World({x:0,y:-9.81,z:0});
  const fixed=world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -39,6 +40,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  }
  solid(PLAN.well.x,PLAN.well.z,.94,.94,2.6);solid(PLAN.shed.x,PLAN.shed.z,1.65,1.45,2.65);
  for(const [x,z,h] of TREES)solid(x,z,h*.075,h*.075,2);
+ for(const p of importedTrees)solid(p.x,p.z,importedTreeRadius(p.height),importedTreeRadius(p.height),2,p.yaw);
  for(const p of MASTERPLAN_BANANAS)solid(p.x,p.z,.36*p.scale,.34*p.scale,1.4*p.scale,p.yaw);
  // Collision on the two rail sides, never across the walking surface.
  const b=PLAN.bridge;for(const side of [-1,1]){
