@@ -63,3 +63,7 @@ Reuse approved legacy warm morning light rig and cloud artwork, two moving cloud
 
 ## v2.1 — stage 7 sky and night preview candidate
 Camera-centred gradient sky with a sun or moon disc, subtle night stars, reused moving cloud layers. `?waktu=malam` is an explicit visual preview only; no clock/day progression changes, chapter or farm save keys untouched. A reversible URL switch preserves route/chapter/dev parameters. Night pigment chains existing material shaders, leaving actual albedo and UVs unchanged. Water night tint is suspended during export. Runtime sky helpers excluded from portable world export. A low-angle Langit overview view allows checking celestial artwork. Pending CI/visual review; not an automatic day/night cycle.
+
+
+## v2.2 — brighter grass atlas, distinct darker 3D blades
+User requested bright sunlit grass atlas contrasting existing dark green 3D tufts, matching supplied color reference. Lift meadow pigment in linear RGB (0.40, 0.35, 0.045) toward white, before earth blend. Same function bakes global atlas and live near detail. Preserve source texture, soil pigment, geometric grass colors, density, layout, UVs, gameplay, lights and night pass. Bump atlas revision; browser compares actual baked atlas luminance with vertex/instance/material blade pigment, retaining existing export/night equality checks. Visual brightness is a first tuning choice subject to rendered review.
