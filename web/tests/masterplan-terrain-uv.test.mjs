@@ -19,3 +19,11 @@ test('earth and grass masks keep the same continuous trail and reserve throughou
  }
  for(const [x,z] of [[-30,-25],[-23,-32],[-40,-30]]){assert.equal(earthWeight(x,z),0);assert.equal(grassZone(x,z),'reserve')}
 });
+
+import {MEADOW_ATLAS_LIFT,TERRAIN_UV_REVISION} from '../src/world/masterplanTerrain.ts';
+test('sunlit meadow lift is bounded, warms the ground without modifying blade pigment',()=>{
+ assert.equal(TERRAIN_UV_REVISION,'masterplan-global-uv-v2');
+ const base=[.21,.40,.09],c=base.map((v,i)=>v+(1-v)*MEADOW_ATLAS_LIFT[i]);
+ assert.ok(c[0]>base[0]&&c[1]>base[1]&&c[1]>c[0]&&c[0]>c[2]);
+ assert.ok(c[1]-base[1]>.20&&c.every(v=>v>=0&&v<=1));
+});

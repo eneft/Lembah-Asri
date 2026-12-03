@@ -4,9 +4,13 @@ import {bakeMasterplanSurface,masterplanExportUV} from './masterplanExport.ts';
 
 const bounds=PLAN.bounds;
 export const MASTERPLAN_ATLAS_SIZE=2048;
-export const TERRAIN_UV_REVISION='masterplan-global-uv-v1';
+export const TERRAIN_UV_REVISION='masterplan-global-uv-v2';
 // Same paint function for the global atlas and live detail. The coordinate
 // blend is continuous across the entire world, including inside/outside fences.
+// Lift only meadow albedo towards sunlit yellow-green, in linear RGB.
+// The original texture detail remains in every channel; avoid hard clipping.
+// Applied before the earth mask, so paths and garden remain unchanged.
+export const MEADOW_ATLAS_LIFT=[.40,.35,.045] as const;
 const paint=`
 uniform sampler2D grass,earth;
 vec3 terrainPaint(vec2 q,float dirt,vec3 n){
@@ -15,6 +19,7 @@ vec3 terrainPaint(vec2 q,float dirt,vec3 n){
  vec3 a=mix(texture2D(grass,q*.25).rgb,texture2D(grass,rotated*.61).rgb,.26+.16*meadowVariation);
  a=mix(a,texture2D(grass,mat2(.56,.83,-.83,.56)*q*.115+vec2(.23,.47)).rgb,.13);
  a*=vec3(.86,1.03,.84)*mix(.95,1.035,meadowVariation);
+ a=mix(a,vec3(1.),vec3(${MEADOW_ATLAS_LIFT.join(',')}));
  vec3 b=mix(texture2D(earth,q*.40).rgb,texture2D(earth,q*.83+vec2(.41,.17)).rgb,.32);
  vec3 c=mix(a,b,smoothstep(.06,.94,dirt));
  float slope=.85+.15*max(0.,dot(normalize(n),normalize(vec3(-.35,1.,.22))));
@@ -43,6 +48,7 @@ baked.mesh.geometry.dispose();baked.mesh.material.dispose();
  const material=new THREE.MeshBasicMaterial({map,toneMapped:false});
  material.userData.worldTerrainUV=TERRAIN_UV_REVISION;material.userData.worldAtlasRevision=TERRAIN_UV_REVISION;
  material.userData.liveDetail='same-pigment-near-far';
+ material.userData.meadowPalette='sunlit-atlas-dark-blades-v1';
  material.onBeforeCompile=shader=>{
   shader.uniforms.grass=uniforms.grass;shader.uniforms.earth=uniforms.earth;
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
