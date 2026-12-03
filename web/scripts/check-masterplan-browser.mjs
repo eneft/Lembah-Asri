@@ -78,6 +78,17 @@ try{
  });
  const farMeadow=await meadowStats();assert.ok(farMeadow?.roots>30000&&farMeadow.flowers>300&&farMeadow.leaves>200&&farMeadow.visible);
  assert.deepEqual(farMeadow.treeKinds.sort(),['courtyard','orchard','shade']);assert.equal(farMeadow.trees,18);assert.equal(farMeadow.bananas,4);
+ assert.equal(await host.getAttribute('data-imported-trees'),'2');
+ assert.equal(await host.getAttribute('data-imported-tree-material'),'temporary');
+ const importedTrees=await page.evaluate(()=>{
+  const scene=(window.masterplanQAScenes??[]).find(s=>s.children.some(o=>o.userData.importedTree03));
+  return scene?.children.filter(o=>o.userData.importedTree03).map(o=>{
+   let triangles=0,uv=true,alpha=true,shadow=true;
+   o.traverse(m=>{if(m.isMesh){triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;uv&&=!!m.geometry.attributes.uv;alpha&&=m.material.alphaTest>.4&&m.material.map?.isCanvasTexture;shadow&&=m.castShadow;}});
+   return {triangles,uv,alpha,shadow};
+  });
+ });
+ assert.deepEqual(importedTrees,[{triangles:1008,uv:true,alpha:true,shadow:true},{triangles:1008,uv:true,alpha:true,shadow:true}]);
  await page.screenshot({path:'artifacts/masterplan/overview.jpg'});
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).click();
  await page.waitForFunction(()=>document.querySelector('[data-walk-position]')?.dataset.walkPosition);
@@ -190,6 +201,7 @@ try{
  const manifest=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
  for(const name of ['Masterplan unified terrain','Continuous upstream downstream water','Existing front garden rows'])assert.ok(manifest.nodes.some(n=>n.name===name&&Number.isInteger(n.mesh)),'GLB must contain '+name);
  assert.ok(manifest.images.length>=3&&manifest.textures.length>=3);
+ assert.equal(manifest.nodes.filter(n=>n.name?.startsWith('Imported tree 03 — ')).length,2,'Both imported trees must remain in editable world export');
  assert.ok(!manifest.nodes.some(n=>n.name?.startsWith('Masterplan shadow receiver')||n.name==='Awan pekarangan'||n.name==='Character soft painted contact shadow'||n.name?.startsWith('Masterplan painted sky')),'runtime shadows and cloud layers must not pollute world export');
  const grassNodes=manifest.nodes.filter(n=>n.name?.startsWith('Masterplan grass chunk '));
  assert.equal(grassNodes.length,farMeadow.counts.length,'every grass chunk must be in GLB');
