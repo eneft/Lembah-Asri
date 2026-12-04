@@ -13,7 +13,7 @@ export const WORLD_ALBEDO_FILES = {
   // riverside art pass; it matches the front-yard brush shapes rather than
   // copying the yellow distant hillside from the same reference screenshot.
   grass: './textures/terrain/spring_meadow_ground.webp',
-  dirt: './textures/terrain/spring_earth_ground.webp'
+  dirt: './textures/terrain/garden_footway_33ae152.webp'
 } as const;
 
 export const ORIGINAL_WORLD_ALBEDO_FILES={grass:'./textures/terrain/creek_meadow.webp',dirt:HOME_FOOTPATH_PAINT.url} as const;
@@ -25,10 +25,10 @@ export function loadWorldTerrainAlbedos() {
     const loader = new THREE.TextureLoader();
     worldAlbedos = Promise.all([
       loader.loadAsync(WORLD_ALBEDO_FILES.grass).catch(()=>loader.loadAsync(ORIGINAL_WORLD_ALBEDO_FILES.grass)),
-      loader.loadAsync(WORLD_ALBEDO_FILES.dirt).catch(()=>loader.loadAsync(ORIGINAL_WORLD_ALBEDO_FILES.dirt))
+      loader.loadAsync(WORLD_ALBEDO_FILES.dirt)
     ]).then(([grass, dirt]) => ({grass, dirt})).catch(error => {
       worldAlbedos = undefined;
-      console.warn('[LembahAsri] Could not load the painted world terrain', error);
+      console.error('[LembahAsri] Required garden-footway terrain could not load; unified terrain not activated', error);
       return undefined;
     });
   }

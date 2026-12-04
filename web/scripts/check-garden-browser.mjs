@@ -94,7 +94,7 @@ try {
         !!get('Shallow stream west of childhood home');
     },null,{timeout:150_000});
     assert.ok(art.has(prefix+'textures/terrain/spring_meadow_ground.webp'),'coordinate meadow pigment loaded');
-    assert.ok(art.has(prefix+'textures/terrain/spring_earth_ground.webp'),'coordinate earth pigment loaded');
+    assert.ok(art.has(prefix+'textures/terrain/garden_footway_33ae152.webp'),'coordinate earth pigment loaded');
     assert.ok(art.has(prefix+'textures/terrain/home_dirt_path_painterly.webp'));
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.deepEqual(failures,[],'unified scene must compile and render without WebGL shader errors');
