@@ -24,3 +24,11 @@ test('existing banana clumps stay out of walking routes, crop beds, reserve, riv
  for(const p of MASTERPLAN_BANANAS){assert.equal(futureFarm(p.x,p.z),false);assert.ok(earthWeight(p.x,p.z)<.05,JSON.stringify(p));assert.notEqual(grassZone(p.x,p.z),'none');const r=riverAt(p.x,p.z);assert.ok(r.distance>r.half+2);for(const f of FENCE_RUNS)assert.ok(nearest(p.x,p.z,f).distance>1);assert.equal(bananaRootClear(p.x,p.z),false)}
  for(const p of scatterMasterplanMeadow())assert.ok(bananaRootClear(p.x,p.z));
 });
+
+import {sampleMeadowStyle} from '../src/world/masterplanMeadowStyle.ts';
+test('organic meadow blades preserve clear trunks and vary in size without adding geometry budget',()=>{
+ const roots=scatterMasterplanMeadow();
+ assert.ok(roots.length>30000&&roots.length<=35597);
+ assert.ok(roots.every(p=>sampleMeadowStyle(p.x,p.z).clear));
+ const h=roots.map(p=>p.height);assert.ok(Math.min(...h)<.09&&Math.max(...h)>.32);
+});

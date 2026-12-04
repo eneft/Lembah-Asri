@@ -1,5 +1,6 @@
+import {meadowBladeProfile} from './masterplanMeadowStyle.ts';
 import {PLAN,grassZone,earthWeight,riverAt,futureFarm} from './masterplanLayout.ts';
-export const MEADOW=Object.freeze({spacing:.53,chunk:12,near:18,mid:38,hysteresis:3,variants:8,revision:'masterplan-stable-meadow-v1'});
+export const MEADOW=Object.freeze({spacing:.53,chunk:12,near:18,mid:38,hysteresis:3,variants:8,revision:'masterplan-stable-meadow-v2'});
 export type MeadowRoot={x:number;z:number;height:number;width:number;yaw:number;tint:number;variant:number;accent:'none'|'flower'|'leaf'};
 export function randomMeadow(seed:number){let state=seed>>>0;return()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}}
 export function scatterMasterplanMeadow(seed=20261202):MeadowRoot[]{
@@ -14,7 +15,8 @@ export function scatterMasterplanMeadow(seed=20261202):MeadowRoot[]{
   const r=riverAt(xx,zz),clear=earthWeight(xx,zz)<.045&&r.distance>r.half+1;
   const accentRandom=rng();
   const accent=clear&&!futureFarm(xx,zz)?(accentRandom<.022+patch*.015?'flower':accentRandom<.037+patch*.025?'leaf':'none'):'none';
-  out.push({x:xx,z:zz,height,width:.82+patch*.22+rng()*.18,yaw:rng()*Math.PI*2,tint,variant:Math.floor(rng()*MEADOW.variants),accent});
+  const profile=meadowBladeProfile(xx,zz),width=(.82+patch*.22+rng()*.18)*profile.width,yaw=rng()*Math.PI*2,variant=Math.floor(rng()*MEADOW.variants);
+  if(profile.clear)out.push({x:xx,z:zz,height:height*profile.height,width,yaw,tint,variant,accent});
  }
  return out;
 }

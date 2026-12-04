@@ -75,3 +75,7 @@ Exact user-supplied OBJ, Git blob a40d6b69839c35fcc26cc5501795c3a36788ce4b, 1008
 
 ## v2.4 — actual textured tree 912
 Use the supplied tree_912_stage03.glb (SHA256 bafe97232c70fecdd9fb82567b3c3c6b02995f2207c78e7f92ecf7bdcb1289e4). 1036 triangles, exact original embedded tex_crp_frt_912_02_01 PNG, alpha MASK 0.45, double-sided unlit material. Replace only the two temporary imported 907 placements; keep all 18 existing trees, height, positions, collision and terrain. Archive original 907 OBJ; do not mix its missing texture with the 912 atlas. Browser verifies actual texture resolution, cutout material, shadow and GLB export. Other FBX growth stages and companion assets are not introduced in this change.
+
+
+## v2.5 — soft organic meadow
+Reference: user's AFTER screenshot of Tessera meadow. Adapt the color and ground-to-grass relationship, not the tree model or gameplay. Replace uniform yellow-green lift with two softer green linear pigments and a continuous spatial field, retaining texture detail. A vertex-sampled canopy shelter field affects only grass pigment before earth blending. Existing deterministic root scatter and LOD budget retained, with shorter open meadow, irregular taller/wider root fringes and clear trunks for both 912 trees. Existing 20 trees, UV mapping, terrain heights, roads, collision, farm and night/export invariants preserved. Palette is an initial interpretation; visual and performance verification pending CI.

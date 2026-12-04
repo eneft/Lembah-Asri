@@ -20,7 +20,7 @@ try{
  const failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|Masterplan walk failed/i.test(m.text()))failures.push(m.text())});
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1',{waitUntil:'domcontentloaded'});
  const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000}).catch(error=>{throw Error('Terrain load failed: '+JSON.stringify(failures)+'; '+error.message)});
- assert.equal(await host.getAttribute('data-terrain-uv'),'masterplan-global-uv-v2');
+ assert.equal(await host.getAttribute('data-terrain-uv'),'masterplan-global-uv-v3');
  assert.equal(await host.getAttribute('data-lighting'),'masterplan-warm-daylight-v1');
  assert.equal(await host.getAttribute('data-clouds'),'ready');
  assert.equal(await host.getAttribute('data-sky-mood'),'morning');
@@ -40,9 +40,9 @@ try{
   const uv=mesh.geometry.getAttribute('uv'),p=mesh.geometry.getAttribute('position'),map=mesh.material.map;
   const ctx=map.image.getContext('2d');
   const at=(x,z)=>Array.from(ctx.getImageData(Math.round((x+80)/120*(map.image.width-1)),Math.round((z+65)/110*(map.image.height-1)),1,1).data);
-  return {vertices:p.count,uv:uv.count,canvas:map.isCanvasTexture,width:map.image.width,road:at(-32,5),meadow:at(-30,-25),detail:mesh.material.userData.liveDetail};
+  return {vertices:p.count,uv:uv.count,canvas:map.isCanvasTexture,width:map.image.width,road:at(-32,5),meadow:at(-30,-25),detail:mesh.material.userData.liveDetail,style:mesh.geometry.getAttribute('meadowStyle')?.count};
  });
- assert.ok(uvStats?.canvas&&uvStats.width===2048&&uvStats.uv===uvStats.vertices&&uvStats.detail==='same-pigment-near-far');
+ assert.ok(uvStats?.canvas&&uvStats.width===2048&&uvStats.uv===uvStats.vertices&&uvStats.style===uvStats.vertices&&uvStats.detail==='same-pigment-near-far');
  assert.deepEqual(failures,[],'Terrain shader must compile before checking pigments');
  assert.ok(uvStats.road[0]>uvStats.road[2]&&uvStats.meadow[1]>uvStats.meadow[0]&&uvStats.meadow[1]>uvStats.meadow[2],'earth and meadow pigments remain distinct: '+JSON.stringify(uvStats));
  // Measure actual atlas pixels and existing geometry colors separately.
@@ -63,8 +63,8 @@ try{
   for(let i=0;i<colors.count;i++)blades+=luminance(colors.getX(i)*c.r*ic.getX(0),colors.getY(i)*c.g*ic.getY(0),colors.getZ(i)*c.b*ic.getZ(0));
   return {atlas:atlas/n,blades:blades/colors.count,palette:ground.material.userData.meadowPalette};
  });
- assert.equal(contrast.palette,'sunlit-atlas-dark-blades-v1');
- assert.ok(contrast.atlas>contrast.blades+.12,'Atlas must be visibly brighter than actual 3D blade pigment: '+JSON.stringify(contrast));
+ assert.equal(contrast.palette,'soft-organic-meadow-v1');
+ assert.ok(contrast.atlas>contrast.blades+.06,'Atlas must be visibly brighter than actual 3D blade pigment: '+JSON.stringify(contrast));
  console.log('Actual terrain / blade luminance contrast',JSON.stringify(contrast));
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).waitFor({timeout:150000});
  await mkdir('artifacts/masterplan',{recursive:true});
