@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {meadowBladeProfile,MEADOW_STYLE} from './masterplanMeadowStyle.ts';
 import {PLAN} from './masterplanLayout.ts';
 import {MEADOW,scatterMasterplanMeadow,meadowLOD,triangleHeight,type MeadowRoot} from './masterplanMeadowLayout.ts';
 import {createBananaGeometry} from './bananaGeometry.ts';
@@ -62,7 +63,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry){
  for(const b of buckets.values()){
   const x=PLAN.bounds.minX+(b.ix+.5)*MEADOW.chunk,z=PLAN.bounds.minZ+(b.iz+.5)*MEADOW.chunk,mesh=new THREE.InstancedMesh(levels[b.variant][2],material,b.roots.length);
   mesh.position.set(x,0,z);mesh.name='Masterplan grass chunk '+b.ix+':'+b.iz;
-  b.roots.forEach((p,i)=>{dummy.position.set(p.x-x,sample(p.x,p.z)-.012,p.z-z);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(p.width,p.height,p.width);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);const v=.86+p.tint*.15;mesh.setColorAt(i,color.setRGB(v*(.94+p.tint*.08),v,v*(1.03-p.tint*.06)))});
+  b.roots.forEach((p,i)=>{dummy.position.set(p.x-x,sample(p.x,p.z)-.012,p.z-z);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(p.width,p.height,p.width);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);const v=(.86+p.tint*.15)*meadowBladeProfile(p.x,p.z).tint;mesh.setColorAt(i,color.setRGB(v*(.94+p.tint*.08),v,v*(1.03-p.tint*.06)))});
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();if(mesh.boundingSphere)mesh.boundingSphere.radius+=.45;
   mesh.userData={masterplanMeadow:MEADOW.revision,capacity:b.roots.length,variant:b.variant,lod:2};
   group.add(mesh);chunks.push({mesh,variant:b.variant,x,z,level:2});
@@ -77,7 +78,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry){
  bananas.name='Existing painted banana clumps';
  MASTERPLAN_BANANAS.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();bananas.setMatrixAt(i,dummy.matrix)});
  bananas.instanceMatrix.needsUpdate=true;bananas.computeBoundingSphere();group.add(bananas);
- group.userData={revision:MEADOW.revision,roots:roots.length,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
+ group.userData={revision:MEADOW.revision,meadowStyle:MEADOW_STYLE.revision,roots:roots.length,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
  return {group,roots:roots.length,update(camera:THREE.Camera,time:number){
   wind.value=time;
   for(const c of chunks){const distance=camera.position.distanceTo(dummy.position.set(c.x,0,c.z));const next=meadowLOD(distance,c.level);
