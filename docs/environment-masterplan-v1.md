@@ -71,3 +71,7 @@ User requested bright sunlit grass atlas contrasting existing dark green 3D tuft
 
 ## v2.3 — imported tree 03
 Exact user-supplied OBJ, Git blob a40d6b69839c35fcc26cc5501795c3a36788ce4b, 1008 triangles, authored UVs. Missing referenced PNG; temporary original procedurally painted UV texture with cutout foliage and woody bark, no claim of original coloration. Two proposed locations, 4.8m/5.4m tall, retain existing 18 tree placements and gameplay routes. Optional asset loading; only create trunk colliders for successfully placed trees. Browser verifies mesh, UV, alpha, shadows and GLB export. Review final original texture once supplied.
+
+
+## v2.4 — actual textured tree 912
+Use the supplied tree_912_stage03.glb (SHA256 bafe97232c70fecdd9fb82567b3c3c6b02995f2207c78e7f92ecf7bdcb1289e4). 1036 triangles, exact original embedded tex_crp_frt_912_02_01 PNG, alpha MASK 0.45, double-sided unlit material. Replace only the two temporary imported 907 placements; keep all 18 existing trees, height, positions, collision and terrain. Archive original 907 OBJ; do not mix its missing texture with the 912 atlas. Browser verifies actual texture resolution, cutout material, shadow and GLB export. Other FBX growth stages and companion assets are not introduced in this change.

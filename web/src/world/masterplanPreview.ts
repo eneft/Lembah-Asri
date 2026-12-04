@@ -20,7 +20,7 @@ import {resolveSkyMood,skyMoodURL} from './masterplanSky.ts';
 import {createMasterplanDaylight,MASTERPLAN_LIGHT} from './masterplanDaylight.ts';
 import {createMasterplanMeadow} from './masterplanMeadow.ts';
 import {loadPaintedTreeSource} from './treeAsset.ts';
-import {loadImportedTree03,placeImportedTree03} from './importedTree03.ts';
+import {loadImportedTree03,placeImportedTree03,TREE_03_TEXTURE_STATUS} from './importedTree03.ts';
 import {IMPORTED_TREE_03,validImportedTree,type ImportedTreePlacement} from './importedTreeLayout.ts';
 import {masterplanTreeKind} from './masterplanMeadowLayout.ts';
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
@@ -114,7 +114,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   for(const [i,p] of IMPORTED_TREE_03.entries())if(validImportedTree(p)){scene.add(placeImportedTree03(imported.value,p,i));importedPlacements.push(p)}
  }else console.warn('Optional tree 03 could not load',imported.reason);
  host.dataset.importedTrees=String(importedPlacements.length);
- host.dataset.importedTreeMaterial=importedPlacements.length?'temporary':'unavailable';
+ host.dataset.importedTreeMaterial=importedPlacements.length?TREE_03_TEXTURE_STATUS:'unavailable';
  const fence=asset(4);if(fence){const fb=new THREE.Box3().setFromObject(fence),fs=fb.getSize(new THREE.Vector3()),s=1.45/fs.y,module=fs.x*s*.86;
   for(const run of FENCE_RUNS)for(let i=1;i<run.length;i++){const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(len/module));for(let j=0;j<count;j++){const t=(j+.5)/count;place(fence,'Existing bamboo fence',a[0]+t*dx,a[1]+t*dz,fs.x*s,fs.z*s,1.45,-Math.atan2(dz,dx))}}
  }
@@ -257,7 +257,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements).then(result=>{walk=result;daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
- status.textContent='Lembah Asri — Masterplan 3D v2.3 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
+ status.textContent='Lembah Asri — Masterplan 3D v2.4 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
  let elapsed=0;
