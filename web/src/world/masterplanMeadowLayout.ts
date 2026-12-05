@@ -1,20 +1,20 @@
 import {meadowCluster,meadowGrowth} from './masterplanMeadowStructure.ts';
 import {PLAN,grassZone,earthWeight,riverAt,futureFarm} from './masterplanLayout.ts';
-export const MEADOW=Object.freeze({spacing:.53,chunk:12,near:18,mid:38,hysteresis:3,variants:8,revision:'masterplan-stable-meadow-v4'});
+export const MEADOW=Object.freeze({spacing:.43,chunk:12,near:18,mid:38,hysteresis:3,variants:8,revision:'masterplan-stable-meadow-v5'});
 export type MeadowRoot={x:number;z:number;height:number;width:number;yaw:number;tint:number;variant:number;accent:'none'|'flower'|'leaf'};
 export function randomMeadow(seed:number){let state=seed>>>0;return()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}}
 export function scatterMasterplanMeadow(seed=20261202):MeadowRoot[]{
  const rng=randomMeadow(seed),out:MeadowRoot[]=[],s=MEADOW.spacing,b=PLAN.bounds;
  for(let z=b.minZ+s/2;z<b.maxZ;z+=s)for(let x=b.minX+s/2;x<b.maxX;x+=s){
-  const xx=x+(rng()-.5)*s*.92,zz=z+(rng()-.5)*s*.92,zone=grassZone(xx,zz);
+  const xx=x+(rng()-.5)*s*.72,zz=z+(rng()-.5)*s*.72,zone=grassZone(xx,zz);
   if(xx<=b.minX+.16||xx>=b.maxX-.16||zz<=b.minZ+.16||zz>=b.maxZ-.16||zone==='none'||!bananaRootClear(xx,zz))continue;
   const patch=meadowCluster(xx,zz);
-  const density=zone==='reserve'?.90+.08*patch:zone==='yard'?.62+.32*patch:.69+.30*patch;
+  const density=.94+.06*patch;
   if(rng()>density)continue;
   const tint=rng(),growth=meadowGrowth(xx,zz,rng());
   const r=riverAt(xx,zz),clear=earthWeight(xx,zz)<.045&&r.distance>r.half+1;
   const accentRandom=rng();
-  const accent=clear&&!futureFarm(xx,zz)?(accentRandom<.009+patch*.012?'flower':accentRandom<.024+patch*.022?'leaf':'none'):'none';
+  const accent=clear&&!futureFarm(xx,zz)?(accentRandom<.005+patch*.007?'flower':accentRandom<.014+patch*.013?'leaf':'none'):'none';
   const width=growth.width*(.93+rng()*.14),yaw=rng()*Math.PI*2,variant=Math.floor(rng()*MEADOW.variants);
   if(growth.clear)out.push({x:xx,z:zz,height:growth.height,width,yaw,tint,variant,accent});
  }

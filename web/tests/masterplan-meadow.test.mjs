@@ -26,9 +26,9 @@ test('existing banana clumps stay out of walking routes, crop beds, reserve, riv
 });
 
 import {sampleMeadowStyle} from '../src/world/masterplanMeadowStyle.ts';
-test('organic meadow blades preserve clear trunks and vary in size without adding geometry budget',()=>{
+test('organic meadow blades preserve clear trunks and vary in size within the denser meadow budget',()=>{
  const roots=scatterMasterplanMeadow();
- assert.ok(roots.length>30000&&roots.length<=35597);
+ assert.ok(roots.length>55000&&roots.length<=65000);
  assert.ok(roots.every(p=>sampleMeadowStyle(p.x,p.z).clear));
  const h=roots.map(p=>p.height);assert.ok(Math.min(...h)<.09&&Math.max(...h)>.32);
 });
