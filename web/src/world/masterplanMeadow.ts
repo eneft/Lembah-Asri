@@ -73,10 +73,24 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
   shader.uniforms.meadowWind=wind;
   shader.vertexShader='uniform float meadowWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
   vec2 root=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz;
-  float sway=sin(meadowWind*1.65+dot(root,vec2(.31,.23)));
-  transformed.xz+=vec2(.035,.017)*sway*pow(clamp(position.y,0.,1.),2.);
+  // A shared travelling gust remains coherent across chunk and LOD boundaries.
+  float phase=dot(root,vec2(.83,.38))-meadowWind*2.45;
+  float gust=sin(phase+.48*sin(dot(root,vec2(.21,-.36))-meadowWind*.86));
+  float ripple=sin(phase*1.73+root.y*.71-meadowWind*.65);
+  float h=clamp(position.y,0.,1.);
+  float flex=h*(.42+.58*h);
+  float height=instanceMatrix[1].y;
+  vec2 drift=vec2(.92,.39)*(.13+.69*gust+.14*ripple)
+            +vec2(-.39,.92)*(.12*ripple);
+  vec2 offset=drift*(.028+.43*height)*flex;
+  // Undo each tuft's random yaw and width so adjacent tips bend together.
+  vec2 axisX=instanceMatrix[0].xz,axisZ=instanceMatrix[2].xz;
+  transformed.xz+=vec2(dot(offset,axisX),dot(offset,axisZ))/dot(axisX,axisX);
+  transformed.y-=.10*dot(drift,drift)*flex*h;
+  // Moving highlights keep the gust readable at gameplay zoom.
+  vColor.rgb*=1.+(.17*gust+.035*ripple)*flex;
   `);
- };material.customProgramCacheKey=()=>MEADOW.revision;
+ };material.customProgramCacheKey=()=>MEADOW.revision+'-wind-v2';
  const levels=Array.from({length:MEADOW.variants},(_,v)=>([0,1,2] as const).map(l=>masterplanBladeGeometry(v,l)));
  const buckets=new Map<string,{ix:number;iz:number;variant:number;roots:MeadowRoot[]}>();
  // One geometry variant per spatial chunk, not 8 draw calls in each chunk.
