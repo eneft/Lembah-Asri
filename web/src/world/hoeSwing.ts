@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import {JUMP_FLIGHT_SECONDS,JUMP_GRAVITY,JUMP_UPWARD_SPEED,jumpPoseTime} from './characterAnimation.ts';
 
+// Shorter takeoff under the same gravity. Replay the full leg pose in less time.
+const STRIKE_SPEED_SCALE=.65;
+const STRIKE_FLIGHT=JUMP_FLIGHT_SECONDS*STRIKE_SPEED_SCALE;
 const vec = () => new THREE.Vector3();
 const quat = () => new THREE.Quaternion();
 const smooth = THREE.MathUtils.smoothstep;
@@ -581,10 +584,11 @@ export class HoeSwing {
     this.frameDt=dt;
     this.strikeClock+=dt;
     const jumping=this.jumpTracks.length>0;
-    const flight=THREE.MathUtils.clamp(this.strikeClock-.21,0,JUMP_FLIGHT_SECONDS);
-    const remaining=JUMP_FLIGHT_SECONDS-flight;
+    const flight=THREE.MathUtils.clamp(this.strikeClock-.21,0,STRIKE_FLIGHT);
+    const remaining=STRIKE_FLIGHT-flight;
+    const poseTime=flight/STRIKE_SPEED_SCALE,poseRemaining=remaining/STRIKE_SPEED_SCALE;
     // Extend the overhead lift, keeping the final downswing fast.
-    const extra=JUMP_FLIGHT_SECONDS-(HOE_TIMING.impact-.21);
+    const extra=STRIKE_FLIGHT-(HOE_TIMING.impact-.21);
     const raisedUntil=HOE_TIMING.windup+extra;
     this.elapsed=!jumping||this.strikeClock<=.21?this.strikeClock:
       this.strikeClock<raisedUntil ? .21+(this.strikeClock-.21)*(HOE_TIMING.windup-.21)/(raisedUntil-.21):
@@ -600,11 +604,11 @@ export class HoeSwing {
     const beat=sampleHoeBody(this.elapsed);
     const hop=jumping?0:hoeHop(this.elapsed);
     const load=smooth(this.elapsed,.04,.15)*(1-smooth(this.elapsed,.15,.24));
-    const lift=(jumping?flight*(JUMP_UPWARD_SPEED-.5*JUMP_GRAVITY*flight):.34*hop)-.09*load;
+    const lift=(jumping?flight*(JUMP_UPWARD_SPEED*STRIKE_SPEED_SCALE-.5*JUMP_GRAVITY*flight):.34*hop)-.09*load;
     // Raise the hands during ascent, brace overhead, then lead the descent
     // with the elbows. Keep the support elbow target in the moving body frame.
     this.bodyLift=jumping?lift:0;
-    this.armLift=jumping?smooth(flight,.015,.37)*smooth(remaining,.07,.31):0;
+    this.armLift=jumping?smooth(poseTime,.015,.37)*smooth(remaining,.07,.24):0;
     pose.angle-=.17*this.armLift;
     pose.y+=lift;
     const feet=this.plantedFeet;
@@ -636,8 +640,8 @@ export class HoeSwing {
     // Fade back to planted feet before impact, without moving the plot,
     // camera target or collision capsule away from the selected tile.
     if(jumping&&flight>0&&remaining>0){
-      const weight=smooth(flight,0,.11)*smooth(remaining,0,.16);
-      const t=jumpPoseTime(this.jumpDuration,flight,-1);
+      const weight=smooth(poseTime,0,.11)*smooth(poseRemaining,0,.16);
+      const t=jumpPoseTime(this.jumpDuration,poseTime,-1);
       for(const {bone,sampler} of this.jumpTracks){
         this.remember(bone);
         bone.quaternion.slerp(quat().fromArray(sampler.evaluate(t)),weight);
