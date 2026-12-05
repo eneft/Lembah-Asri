@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {JUMP_FLIGHT_SECONDS,JUMP_GRAVITY,JUMP_UPWARD_SPEED,jumpPoseTime} from './characterAnimation.ts';
 
 const vec = () => new THREE.Vector3();
 const quat = () => new THREE.Quaternion();
@@ -223,7 +224,20 @@ export class HoeSwing {
   private readonly dustTransform = new THREE.Object3D();
   get active() { return this.tool.visible; }
 
-  constructor(root: THREE.Group) {
+  private strikeClock=0;
+  private readonly jumpTracks:{bone:THREE.Bone,sampler:THREE.Interpolant}[]=[];
+  private jumpDuration=0;
+  constructor(root: THREE.Group,jump?:THREE.AnimationClip) {
+    // Sample the same lower-body rotations as a normal jump. The arms
+    // remain under the two-handed grip solver throughout the strike.
+    if(jump){
+      this.jumpDuration=jump.duration;
+      for(const track of jump.tracks){
+        if(!/^mixamorig(Left|Right)(UpLeg|Leg|Foot|ToeBase)\.quaternion$/.test(track.name))continue;
+        const joint=root.getObjectByName(track.name.split('.')[0]);
+        if(joint instanceof THREE.Bone)this.jumpTracks.push({bone:joint,sampler:track.createInterpolant()});
+      }
+    }
     this.root=root;
     const bone = (suffix: string) => {
       const object=root.getObjectByName('mixamorig'+suffix);
@@ -295,6 +309,7 @@ export class HoeSwing {
     this.assistDeltas.clear();this.frameDt=0;
     this.carry.visible=false;
     this.restore();
+    this.strikeClock=0;
     this.elapsed = 0;
     this.plantedFeet=this.legs.map(leg=>({leg,target:this.root.worldToLocal(leg.hand.getWorldPosition(vec())),
       rotation:this.root.getWorldQuaternion(quat()).invert().multiply(leg.hand.getWorldQuaternion(quat())),
@@ -541,7 +556,16 @@ export class HoeSwing {
     // Also safe when called without an animation mixer (tests, first frame).
     this.restore();
     this.frameDt=dt;
-    this.elapsed += dt;
+    this.strikeClock+=dt;
+    const jumping=this.jumpTracks.length>0;
+    const flight=THREE.MathUtils.clamp(this.strikeClock-.21,0,JUMP_FLIGHT_SECONDS);
+    const remaining=JUMP_FLIGHT_SECONDS-flight;
+    // Extend the overhead lift, keeping the final downswing fast.
+    const extra=JUMP_FLIGHT_SECONDS-(HOE_TIMING.impact-.21);
+    const raisedUntil=HOE_TIMING.windup+extra;
+    this.elapsed=!jumping||this.strikeClock<=.21?this.strikeClock:
+      this.strikeClock<raisedUntil ? .21+(this.strikeClock-.21)*(HOE_TIMING.windup-.21)/(raisedUntil-.21):
+      this.strikeClock-extra;
     if(this.elapsed>=HOE_TIMING.impact && this.onImpact){
       const strike=this.onImpact;
       this.onImpact=undefined;
@@ -551,9 +575,9 @@ export class HoeSwing {
     const pose=sampleHoePose(this.elapsed,this.ground,this.distance);
     const root=this.root;
     const beat=sampleHoeBody(this.elapsed);
-    const hop=hoeHop(this.elapsed);
+    const hop=jumping?0:hoeHop(this.elapsed);
     const load=smooth(this.elapsed,.04,.15)*(1-smooth(this.elapsed,.15,.24));
-    const lift=.34*hop-.09*load;
+    const lift=(jumping?flight*(JUMP_UPWARD_SPEED-.5*JUMP_GRAVITY*flight):.34*hop)-.09*load;
     pose.y+=lift;
     const feet=this.plantedFeet;
     const rootQ=root.getWorldQuaternion(quat());
@@ -579,6 +603,16 @@ export class HoeSwing {
         grip(leg,root.localToWorld(localTarget),root.localToWorld(pole),pose.grip);
         const desired=rootQ.clone().multiply(heelQ).multiply(rotation);
         if(leg.hand.parent)leg.hand.quaternion.slerp(leg.hand.parent.getWorldQuaternion(quat()).invert().multiply(desired),pose.grip);
+      }
+    }
+    // Fade back to planted feet before impact, without moving the plot,
+    // camera target or collision capsule away from the selected tile.
+    if(jumping&&flight>0&&remaining>0){
+      const weight=smooth(flight,0,.11)*smooth(remaining,0,.16);
+      const t=jumpPoseTime(this.jumpDuration,flight,-1);
+      for(const {bone,sampler} of this.jumpTracks){
+        this.remember(bone);
+        bone.quaternion.slerp(quat().fromArray(sampler.evaluate(t)),weight);
       }
     }
     // Distribute the bend, avoiding concentrated jacket deformation.
