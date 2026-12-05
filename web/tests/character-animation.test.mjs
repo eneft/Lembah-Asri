@@ -372,21 +372,21 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
   for(let frame=1;frame<=125;frame++){
     strike.restore();mixer.update(1/60);strike.update(1/60);
     peak=Math.max(peak,y()-base);
-    if(frame>=13&&frame<=62){
+    if(frame>=13&&frame<=45){
       const u=prop.userData;
       assert.ok(u.hoePrimarySocketError<.002);
       assert.ok(u.hoeArmAudit.every(a=>a.finite&&a.wristDelta<.001));
       maxGap=Math.max(maxGap,u.hoePalmErrors[0]);
       clearance=Math.min(clearance,u.hoeClearance.headShaft);
     }
-    if(frame===37){
+    if(frame===28){
       const track=jump.tracks.find(t=>t.name===leg.name+'.quaternion');
       const {jumpPoseTime}=await import('../src/world/characterAnimation.ts');
-      const q=new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(jumpPoseTime(jump.duration,frame/60-.21,-1)));
+      const q=new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(jumpPoseTime(jump.duration,(frame/60-.21)/.65,-1)));
       assert.ok(leg.quaternion.angleTo(q)<.002);
       assert.equal(hits,0);
     }
-    if(frame===62){
+    if(frame===45){
       assert.equal(hits,1);
       assert.ok(Math.abs(y()-base)<.08);
       assert.ok(Math.abs(prop.userData.hoeBlade[1])<.13);
@@ -394,7 +394,7 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
   }
   console.log('Jump strike', {peak,maxGap,clearance});
   assert.ok(maxGap<.065&&clearance>.16);
-  assert.ok(peak>1);
+  assert.ok(peak>.60&&peak<.90);
   assert.equal(hits,1);
   assert.equal(strike.active,false);
   strike.dispose();
