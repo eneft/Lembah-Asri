@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {JUMP_FLIGHT_SECONDS,JUMP_GRAVITY,JUMP_UPWARD_SPEED,jumpPoseTime} from './characterAnimation.ts';
 
 // Shorter takeoff under the same gravity. Replay the full leg pose in less time.
-const STRIKE_SPEED_SCALE=.50;
+const STRIKE_SPEED_SCALE=.65;
 const STRIKE_FLIGHT=JUMP_FLIGHT_SECONDS*STRIKE_SPEED_SCALE;
 const vec = () => new THREE.Vector3();
 const quat = () => new THREE.Quaternion();
