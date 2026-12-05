@@ -367,11 +367,18 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
   const foot=model.getObjectByName('mixamorigLeftFoot');
   const y=()=>foot.getWorldPosition(new THREE.Vector3()).y;
   const base=y();
-  let hits=0,peak=0;
+  let hits=0,peak=0,maxGap=0,clearance=Infinity;
   strike.start(0,.82,true,()=>hits++);
   for(let frame=1;frame<=125;frame++){
     strike.restore();mixer.update(1/60);strike.update(1/60);
     peak=Math.max(peak,y()-base);
+    if(frame>=13&&frame<=62){
+      const u=prop.userData;
+      assert.ok(u.hoePrimarySocketError<.002);
+      assert.ok(u.hoeArmAudit.every(a=>a.finite&&a.wristDelta<.001));
+      maxGap=Math.max(maxGap,u.hoePalmErrors[0]);
+      clearance=Math.min(clearance,u.hoeClearance.headShaft);
+    }
     if(frame===37){
       const track=jump.tracks.find(t=>t.name===leg.name+'.quaternion');
       const {jumpPoseTime}=await import('../src/world/characterAnimation.ts');
@@ -385,7 +392,8 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
       assert.ok(Math.abs(prop.userData.hoeBlade[1])<.13);
     }
   }
-  console.log('Jump strike foot rise',peak);
+  console.log('Jump strike', {peak,maxGap,clearance});
+  assert.ok(maxGap<.065&&clearance>.16);
   assert.ok(peak>1);
   assert.equal(hits,1);
   assert.equal(strike.active,false);

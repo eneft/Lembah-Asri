@@ -225,6 +225,8 @@ export class HoeSwing {
   get active() { return this.tool.visible; }
 
   private strikeClock=0;
+  private armLift=0;
+  private bodyLift=0;
   private readonly jumpTracks:{bone:THREE.Bone,sampler:THREE.Interpolant}[]=[];
   private jumpDuration=0;
   constructor(root: THREE.Group,jump?:THREE.AnimationClip) {
@@ -385,16 +387,16 @@ export class HoeSwing {
     // contact stance while the blade approaches the selected soil plot.
     const windup=(1-smooth(pose.angle,.3,1.65))*pose.grip;
     const lateral=THREE.MathUtils.lerp(.26+strike*.10,this.outward(arm)*.42,windup);
-    const localDir=vec().set(lateral,-.82+high*.65,.52+high*.36);
+    const localDir=vec().set(lateral,-.82+high*.65+.24*this.armLift,.52+high*.36);
     const desired=localDir.normalize().applyQuaternion(this.root.getWorldQuaternion(quat()));
     const world=quat().setFromUnitVectors(current,desired).multiply(upper.getWorldQuaternion(quat()));
     const local=upper.parent!.getWorldQuaternion(quat()).invert().multiply(world);
-    upper.quaternion.copy(base).slerp(limitArmSwing(base,local,fore.position,1.02,.16),pose.grip);
+    upper.quaternion.copy(base).slerp(limitArmSwing(base,local,fore.position,1.02+.14*this.armLift,.16),pose.grip);
     const a=fore.getWorldPosition(vec()).sub(upper.getWorldPosition(vec()));
     const b=hand.getWorldPosition(vec()).sub(fore.getWorldPosition(vec()));
     const hinge=this.foreAxes.get(fore);
     if(hinge){
-      const flex=a.angleTo(b),goal=.74+high*.48-strike*.16;
+      const flex=a.angleTo(b),goal=.74+high*.48+.06*this.armLift-strike*.16;
       const correction=THREE.MathUtils.clamp(goal-flex,-.65,1.0)*pose.grip;
       fore.quaternion.premultiply(quat().setFromAxisAngle(hinge,correction)).normalize();
     }
@@ -476,7 +478,7 @@ export class HoeSwing {
     // torso. Smoothly open the elbow a little further during the lift.
     const pole=this.root.localToWorld(vec().set(
       shoulderLocal.x+this.outward(secondary)*(.25+.10*windup),
-      .85-beat.shoulder*.25,.24+beat.shift));
+      .85+this.bodyLift+.08*this.armLift-beat.shoulder*.25,.24+beat.shift));
     this.assist(secondary,target,pole,pose.grip);
     // The secondary palm can steer the shaft a limited amount. The main
     // hand never loses its grip, even during transition back to locomotion.
@@ -487,7 +489,7 @@ export class HoeSwing {
     if(separation>1e-5){
       const actual=between.clone().normalize();
       const correction=quat().setFromUnitVectors(direction,actual);
-      const blend=Math.min(1,.48/Math.max(.001,correction.angleTo(quat())))*pose.grip*(1-planting*.93)*smooth(separation,.04,.08)*(1-smooth(separation,.43,.52));
+      const blend=Math.min(1,(.48+.06*this.armLift)/Math.max(.001,correction.angleTo(quat())))*pose.grip*(1-planting*.93)*smooth(separation,.04,.08)*(1-smooth(separation,.43,.52));
       shaft.applyQuaternion(quat().slerp(correction,blend)).normalize();
     }
     // Head clearance on the actual transformed shaft segment. Only the
@@ -511,7 +513,28 @@ export class HoeSwing {
       .sub(vec().set(0,primaryOffset,0).applyQuaternion(this.tool.quaternion));
     const offset=THREE.MathUtils.clamp(between.dot(shaft),.04,Math.min(.42,1.12-primaryOffset));
     this.tool.userData.hoeGrip=[primaryOffset+offset,primaryOffset];
-    const secondaryError=secondPalm.distanceTo(primaryPalm.clone().addScaledVector(shaft,offset));
+    const socket=primaryPalm.clone().addScaledVector(shaft,offset);
+    // Close the remaining gap after the rigid shaft settles. Rotate at the
+    // elbow and shoulder while preserving wrist rotation and bone lengths.
+    if(this.jumpTracks.length&&secondary.upper.parent){
+      const joint=secondary.upper,origin=joint.getWorldPosition(vec());
+      const elbow=secondary.fore.getWorldPosition(vec());
+      const upper=elbow.clone().sub(origin),lower=secondPalm.clone().sub(elbow);
+      const axis=vec().crossVectors(upper,lower);
+      if(axis.lengthSq()>1e-8){
+        const cosine=(socket.distanceToSquared(origin)-upper.lengthSq()-lower.lengthSq())/(2*upper.length()*lower.length());
+        const flex=Math.acos(THREE.MathUtils.clamp(cosine,-1,1))-upper.angleTo(lower);
+        const localAxis=axis.normalize().applyQuaternion(joint.getWorldQuaternion(quat()).invert());
+        secondary.fore.quaternion.premultiply(quat().setFromAxisAngle(localAxis,this.armLift*pose.grip*THREE.MathUtils.clamp(flex,-.20,.20)));
+        secondPalm.copy(this.palm(secondary.hand));
+      }
+      const correction=quat().setFromUnitVectors(secondPalm.clone().sub(origin).normalize(),socket.clone().sub(origin).normalize());
+      const parent=joint.parent!.getWorldQuaternion(quat());
+      const amount=pose.grip*Math.min(1,.19/Math.max(.001,correction.angleTo(quat())));
+      joint.quaternion.premultiply(parent.clone().invert().multiply(quat().slerp(correction,amount)).multiply(parent));
+      secondPalm.copy(this.palm(secondary.hand));
+    }
+    const secondaryError=secondPalm.distanceTo(socket);
     this.tool.userData.hoeSecondaryContact=secondaryError<.035&&pose.grip>.95;
     this.tool.userData.hoePrimarySocketError=this.palm(primary.hand).distanceTo(this.tool.localToWorld(vec().set(0,primaryOffset,0)));
     this.tool.userData.hoeBlade=this.root.worldToLocal(this.tool.localToWorld(HOE_EDGE.clone())).toArray();
@@ -578,6 +601,11 @@ export class HoeSwing {
     const hop=jumping?0:hoeHop(this.elapsed);
     const load=smooth(this.elapsed,.04,.15)*(1-smooth(this.elapsed,.15,.24));
     const lift=(jumping?flight*(JUMP_UPWARD_SPEED-.5*JUMP_GRAVITY*flight):.34*hop)-.09*load;
+    // Raise the hands during ascent, brace overhead, then lead the descent
+    // with the elbows. Keep the support elbow target in the moving body frame.
+    this.bodyLift=jumping?lift:0;
+    this.armLift=jumping?smooth(flight,.015,.37)*smooth(remaining,.07,.31):0;
+    pose.angle-=.17*this.armLift;
     pose.y+=lift;
     const feet=this.plantedFeet;
     const rootQ=root.getWorldQuaternion(quat());
@@ -622,7 +650,7 @@ export class HoeSwing {
     this.turn(this.neck,beat.neck*.42,-beat.pelvisYaw*.15);
     this.turn(this.head,beat.neck*.58-pose.bend*.20,-beat.pelvisYaw*.24);
     for(const {bone,side} of this.shoulders){
-      this.turn(bone,beat.shoulder*(side===1?.82:.66),side*beat.shoulder*.18,side*beat.shoulder*.18);
+      this.turn(bone,beat.shoulder*(side===1?.82:.66),side*beat.shoulder*.18,side*beat.shoulder*.18+this.armLift*.13*Math.sign(this.root.worldToLocal(bone.getWorldPosition(vec())).x));
     }
     this.tool.rotation.set(pose.angle,0,0);
     this.tool.position.set(-.035,pose.y,pose.z);
