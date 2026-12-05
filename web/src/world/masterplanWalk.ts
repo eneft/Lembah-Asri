@@ -57,6 +57,11 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const box=new THREE.Box3().setFromObject(model),scale=1.68/Math.max(.001,box.max.y-box.min.y);
  const actor=new THREE.Group();actor.name='Masterplan existing player 1.68m';model.scale.setScalar(scale);model.position.y=-box.min.y*scale;actor.add(model);
  atlas.flipY=true;applyHandPaintedMaterials(model,anisotropy,atlas);model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
+ // Three r171 updates skeletons during scene traversal, then increments its
+ // frame counter before the intermittent shadow pass. That pass can tag the
+ // palette with the NEXT frame number and skip its next visible update.
+ const skeletons=new Set<THREE.Skeleton>();
+ model.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skeletons.add(o.skeleton)});
  const mixer=new THREE.AnimationMixer(model);
  const clips={idle:model.animations[0],walk:THREE.AnimationClip.parse(JSON.parse(String(raw))),run:THREE.AnimationClip.parse(JSON.parse(String(runRaw))),jump:THREE.AnimationClip.parse(JSON.parse(String(jumpRaw)))};
  const actions:Partial<Record<CharacterMotion,THREE.AnimationAction>>={};
@@ -121,6 +126,9 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   }
   if(!jumping)active=activateCharacterMotion(actions,active,loc.motion,active==='jump'?.12:.16);
   hoe.restore();mixer.update(animationDt);hoe.update(animationDt);hoe.updateCarry(equipped);
+  // Publish the final pose and world translation together, including tool IK.
+  actor.updateMatrixWorld(true);
+  for(const skeleton of skeletons)skeleton.update();
   jumpVfx.update(animationDt,actor.position,airTime,jumping&&landing<0);
   runVfx.track(actor.position,moved&&sprint&&grounded&&!jumping&&!hoe.active,animationDt);runVfx.update(animationDt);
  }
