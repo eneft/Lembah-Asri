@@ -1,6 +1,6 @@
 import {meadowCluster,meadowGrowth} from './masterplanMeadowStructure.ts';
 import {PLAN,grassZone,earthWeight,riverAt,futureFarm} from './masterplanLayout.ts';
-export const MEADOW=Object.freeze({spacing:.53,chunk:12,near:18,mid:38,hysteresis:3,variants:8,revision:'masterplan-stable-meadow-v3'});
+export const MEADOW=Object.freeze({spacing:.53,chunk:12,near:18,mid:38,hysteresis:3,variants:8,revision:'masterplan-stable-meadow-v4'});
 export type MeadowRoot={x:number;z:number;height:number;width:number;yaw:number;tint:number;variant:number;accent:'none'|'flower'|'leaf'};
 export function randomMeadow(seed:number){let state=seed>>>0;return()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}}
 export function scatterMasterplanMeadow(seed=20261202):MeadowRoot[]{

@@ -55,3 +55,22 @@ test('every LOD keeps the same tallest blade plus distinct shorter blades and ve
   g.dispose();
  }
 });
+
+import {atlasGrassPigment,meadowAtlasPixel,BLADE_PIGMENT} from '../src/world/masterplanMeadowPigment.ts';
+test('grass pigment samples actual atlas with correct north-south orientation and root blend',()=>{
+ const pixels=new Uint8ClampedArray([155,185,99,255,130,160,75,255,87,130,62,255,180,200,125,255]);
+ assert.deepEqual(meadowAtlasPixel(-80,-65,2,2),[0,0]);
+ assert.deepEqual(meadowAtlasPixel(40,45,2,2),[1,1]);
+ const a=atlasGrassPigment(pixels,2,2,-80,-65,1),b=atlasGrassPigment(pixels,2,2,-80,45,1);
+ assert.ok(a.g>b.g&&a.r>b.r&&a.g>a.r&&a.r>a.b);
+ assert.ok(BLADE_PIGMENT.root.every((v,i)=>v>BLADE_PIGMENT.mid[i]&&v<1));
+});
+test('grass uses slender curved blades, not broad triangular leaf fans',()=>{
+ for(let v=0;v<8;v++)for(const l of [0,1,2]){
+  const g=masterplanBladeGeometry(v,l),p=g.attributes.position;
+  for(let i=0;i<p.count;i+=7){
+   const width=Math.hypot(p.getX(i)-p.getX(i+1),p.getZ(i)-p.getZ(i+1));
+   assert.ok(width<.040,'blade base width '+width);assert.ok(p.getY(i+6)>.20);
+  }g.dispose();
+ }
+});
