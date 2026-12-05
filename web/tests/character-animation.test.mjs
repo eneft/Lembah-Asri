@@ -361,3 +361,22 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
   }
   hoe.dispose();
 });
+
+test('hoe hop peaks during windup and commits one strike even across a slow frame',async()=>{
+  const THREE=await import('three');
+  const {HoeSwing,hoeHop,HOE_TIMING:t}=await import('../src/world/hoeSwing.ts');
+  assert.equal(hoeHop(0),0);
+  assert.ok(hoeHop(t.windup)>.98);
+  assert.equal(hoeHop(t.impact),0);
+  assert.equal(hoeHop(t.end),0);
+  const hoe=new HoeSwing(new THREE.Group());
+  let hits=0;
+  hoe.start(0,.82,true,()=>hits++);
+  hoe.update(t.impact-.01);
+  assert.equal(hits,0);
+  hoe.update(.18);
+  assert.equal(hits,1);
+  hoe.update(t.end);
+  assert.equal(hits,1);
+  hoe.dispose();
+});
