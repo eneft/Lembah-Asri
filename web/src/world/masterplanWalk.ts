@@ -82,7 +82,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   actions.run!.time=phase*clips.run.duration;
  }
  actor.visible=false;scene.add(actor);actor.updateMatrixWorld(true);
- const hoe=new HoeSwing(actor),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
+ const hoe=new HoeSwing(actor,clips.jump),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
  let grounded=false,jumping=false,leftGround=false,requested=false,vy=0,vx=0,vz=0,airTime=0,landing=-1,takeoffY=0,jumpPeak=0,jumpCount=0;
  function equip(value:boolean){equipped=value;hoe.updateCarry(value)}
  function swing(groundOffset:number,distance:number,contact:boolean,onImpact?:()=>void){if(hoe.active||jumping||!grounded)return false;hoe.start(THREE.MathUtils.clamp(groundOffset,-.18,.30),distance,contact,onImpact);return true}
