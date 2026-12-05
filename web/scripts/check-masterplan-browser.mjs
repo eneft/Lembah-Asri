@@ -49,21 +49,30 @@ try{
  const contrast=await page.evaluate(()=>{
   const scene=(window.masterplanQAScenes??[]).find(s=>s.getObjectByName('Masterplan unified terrain')?.material?.userData?.meadowPalette);
   const ground=scene.getObjectByName('Masterplan unified terrain'),canvas=ground.material.map.image,ctx=canvas.getContext('2d');
-  const chunk=scene.getObjectByName('Masterplan meadow — stable 3D roots').children.find(o=>o.userData.masterplanMeadow);
+  const group=scene.getObjectByName('Masterplan meadow — stable 3D roots');
+  const chunks=group.children.filter(o=>o.userData.masterplanMeadow);
   const srgb=v=>v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);
   const luminance=(r,g,b)=>.2126*r+.7152*g+.0722*b;
-  let atlas=0,n=0;
-  for(const [x,z] of [[-30,-25],[-23,-32],[-40,-30]]){
-   const px=Math.round((x+80)/120*(canvas.width-1)),py=Math.round((z+65)/110*(canvas.height-1));
-   const rgba=ctx.getImageData(px-8,py-8,17,17).data;
-   for(let i=0;i<rgba.length;i+=4){atlas+=luminance(srgb(rgba[i]/255),srgb(rgba[i+1]/255),srgb(rgba[i+2]/255));n++}
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  let atlas=0,blades=0,roots=0,n=0;
+  for(const chunk of chunks){
+   const colors=chunk.geometry.getAttribute('color'),ic=chunk.instanceColor,mat=chunk.instanceMatrix.array;
+   for(let i=0;i<chunk.count;i+=Math.max(1,Math.floor(chunk.count/8))){
+    const x=chunk.position.x+mat[i*16+12],z=chunk.position.z+mat[i*16+14];
+    const px=Math.min(canvas.width-1,Math.max(0,Math.round((x+80)/120*(canvas.width-1)))),py=Math.min(canvas.height-1,Math.max(0,Math.round((z+65)/110*(canvas.height-1))));
+    const k=(py*canvas.width+px)*4,r=ic.getX(i),g=ic.getY(i),b=ic.getZ(i);
+    atlas+=luminance(srgb(pixels[k]/255),srgb(pixels[k+1]/255),srgb(pixels[k+2]/255));
+    roots+=luminance(colors.getX(0)*r,colors.getY(0)*g,colors.getZ(0)*b);
+    let tuft=0;
+    for(let j=0;j<colors.count;j++)tuft+=luminance(colors.getX(j)*r,colors.getY(j)*g,colors.getZ(j)*b);
+    blades+=tuft/colors.count;n++;
+   }
   }
-  const colors=chunk.geometry.getAttribute('color'),c=chunk.material.color,ic=chunk.instanceColor;
-  let blades=0;
-  for(let i=0;i<colors.count;i++)blades+=luminance(colors.getX(i)*c.r*ic.getX(0),colors.getY(i)*c.g*ic.getY(0),colors.getZ(i)*c.b*ic.getZ(0));
-  return {atlas:atlas/n,blades:blades/colors.count,palette:ground.material.userData.meadowPalette};
+  return {atlas:atlas/n,blades:blades/n,roots:roots/n,pigment:group.userData.pigment,palette:ground.material.userData.meadowPalette};
  });
  assert.equal(contrast.palette,'soft-organic-meadow-v1');
+ assert.equal(contrast.pigment,'atlas-matched-grass-v1');
+ assert.ok(contrast.roots/contrast.atlas>.84&&contrast.roots/contrast.atlas<1.02,'Grass roots should blend into local terrain: '+JSON.stringify(contrast));
  assert.ok(contrast.atlas>contrast.blades+.06,'Atlas must be visibly brighter than actual 3D blade pigment: '+JSON.stringify(contrast));
  console.log('Actual terrain / blade luminance contrast',JSON.stringify(contrast));
  await page.getByRole('button',{name:'Jelajah dengan karakter'}).waitFor({timeout:150000});

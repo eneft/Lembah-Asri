@@ -83,3 +83,7 @@ Reference: user's AFTER screenshot of Tessera meadow. Adapt the color and ground
 
 ## v2.6 — meadow structure pass
 User requested more visible blade length variation. Keep v2.5 atlas and terrain UVs unchanged. Deterministic correlated density/growth fields at two scales; three visible height bands from 5.5 to 44 cm maximum tuft height, shortened along trails and in yard, taller near tree fringes/fences and reserve. Each real curved tuft contains independently sized blades, with short, medium and tall silhouettes in all LODs; retain same per-blade topology, LOD budgets, stable matrices and chunk count strategy. Legacy spring meadow remains unchanged. Browser checks actual instance height bands and blade tips. Proposed tuning pending rendered review.
+
+
+## v2.7 — meadow ground-to-blade integration
+User screenshot after v2.6 shows discrete dark grass clumps with wide triangular leaves. Use the actual baked terrain pigment at each root (one downsampled canvas readback), with subtle root value matching, darker mid-blade and softly lighter tips; retain atlas brighter on average. Replace broad leaf-fan geometry with narrower, more upright curved blades and a less concentrated base footprint, keeping the three height bands, instance count, LOD triangle budget and global atlas unchanged. Browser QA compares each sampled tuft against its own terrain pixel. No water, bridge, tree or gameplay changes; screenshot also shows those unrelated issues, not addressed in this pass. Visual review pending.
