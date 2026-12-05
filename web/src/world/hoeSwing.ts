@@ -610,13 +610,16 @@ export class HoeSwing {
     const flight=THREE.MathUtils.clamp(this.strikeClock-.21,0,STRIKE_FLIGHT);
     const remaining=STRIKE_FLIGHT-flight;
     const poseTime=flight/STRIKE_SPEED_SCALE,poseRemaining=remaining/STRIKE_SPEED_SCALE;
-    // Cock the hoe during descent and strike as soon as the grip closes.
+    // Begin winding up before the apex and strike as soon as the grip closes.
     const landed=this.strikeClock-(.21+STRIKE_FLIGHT);
     const catchTime=.035;
     this.armTime=jumpPoseTime(this.jumpDuration,poseTime,-1);
-    this.reach=jumping?smooth(landed,-.25,catchTime):1;
+    // Leave takeoff untouched. Start the reach on the way up and carry
+    // its momentum across the apex without pausing or gripping early.
+    const prepare=smooth(flight,STRIKE_FLIGHT*.26,STRIKE_FLIGHT*.68);
+    this.reach=jumping ? .52*prepare+.48*smooth(landed,-STRIKE_FLIGHT*.58,catchTime):1;
     this.support=jumping?smooth(landed,-.045,catchTime):1;
-    const rise=smooth(flight,0,STRIKE_FLIGHT*.82);
+    const rise=smooth(flight,0,STRIKE_FLIGHT*.53);
     this.elapsed=!jumping||this.strikeClock<=.21?this.strikeClock:
       THREE.MathUtils.lerp(.21,HOE_TIMING.windup,rise)+Math.max(0,landed-catchTime);
     if(this.elapsed>=HOE_TIMING.impact && this.onImpact){
