@@ -296,10 +296,12 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
   const {readFile}=await import('node:fs/promises');
   // Same Node-only FBX loader approach as scripts/build-character-clips.mjs.
   const previousWindow=globalThis.window,previousLoad=THREE.TextureLoader.prototype.load;
-  let model;
+  let model,jump;
   try{
     globalThis.window={URL};
     THREE.TextureLoader.prototype.load=()=>new THREE.Texture();
+    const raw=await readFile(new URL('../public/models/character/Jump.fbx',import.meta.url));
+    jump=new FBXLoader().parse(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),'').animations[0];
     const bytes=await readFile(new URL('../public/models/character/Idle.fbx',import.meta.url));
     model=new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
   }finally{
@@ -360,6 +362,34 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
     hoe.update(HOE_TIMING.end);hoe.restore();
   }
   hoe.dispose();
+  const strike=new HoeSwing(root,jump),prop=root.getObjectByName('Cangkul');
+  const leg=model.getObjectByName('mixamorigLeftUpLeg');
+  const foot=model.getObjectByName('mixamorigLeftFoot');
+  const y=()=>foot.getWorldPosition(new THREE.Vector3()).y;
+  const base=y();
+  let hits=0,peak=0;
+  strike.start(0,.82,true,()=>hits++);
+  for(let frame=1;frame<=125;frame++){
+    strike.restore();mixer.update(1/60);strike.update(1/60);
+    peak=Math.max(peak,y()-base);
+    if(frame===37){
+      const track=jump.tracks.find(t=>t.name===leg.name+'.quaternion');
+      const {jumpPoseTime}=await import('../src/world/characterAnimation.ts');
+      const q=new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(jumpPoseTime(jump.duration,frame/60-.21,-1)));
+      assert.ok(leg.quaternion.angleTo(q)<.002);
+      assert.equal(hits,0);
+    }
+    if(frame===62){
+      assert.equal(hits,1);
+      assert.ok(Math.abs(y()-base)<.08);
+      assert.ok(Math.abs(prop.userData.hoeBlade[1])<.13);
+    }
+  }
+  console.log('Jump strike foot rise',peak);
+  assert.ok(peak>1);
+  assert.equal(hits,1);
+  assert.equal(strike.active,false);
+  strike.dispose();
 });
 
 test('hoe hop peaks during windup and commits one strike even across a slow frame',async()=>{
