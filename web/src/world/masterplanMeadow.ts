@@ -5,12 +5,35 @@ import {MEADOW,scatterMasterplanMeadow,meadowLOD,triangleHeight,type MeadowRoot}
 import {createBananaGeometry} from './bananaGeometry.ts';
 import {makeBroadLeafGeometry,makePaintedLeafAlbedo} from './homeArtPass.ts';
 import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
-import {makeSpringGrassGeometry} from './springMeadow.ts';
+import {BLADE_LENGTHS,MEADOW_STRUCTURE} from './masterplanMeadowStructure.ts';
+import {randomMeadow} from './masterplanMeadowLayout.ts';
 
+/** Mixed-length actual curved grass blades. The first three blades include
+ * a tall, short and middle silhouette; LOD uses a stable prefix, no height pop.
+ * Preserve the previous 5 triangles per blade and 8–12/5/3 blade budgets. */
 export function masterplanBladeGeometry(variant:number,level:0|1|2){
- const g=makeSpringGrassGeometry(variant,level);g.computeBoundingBox();
- // Keep the silhouette height consistent across LODs, so only blade count changes.
- g.scale(1,1/Math.max(.01,g.boundingBox!.max.y),1);g.computeBoundingSphere();return g;
+ const rng=randomMeadow(18030+variant*7919),count=level===0?8+variant%5:level===1?5:3;
+ const positions:number[]=[],colors:number[]=[],indices:number[]=[];
+ const root=new THREE.Color('#426f36'),mid=new THREE.Color('#76a64a'),tip=new THREE.Color('#a9cb72'),color=new THREE.Color();
+ for(let i=0;i<count;i++){
+  const theta=i*2.399963+(rng()-.5)*1.05,dx=Math.cos(theta),dz=Math.sin(theta),rx=-dz,rz=dx;
+  const h=i===0?1:BLADE_LENGTHS[i]*(.9+rng()*.18);
+  const radius=.025+rng()*.105,ox=dx*radius,oz=dz*radius;
+  const width=(.012+rng()*.017)*(1.20-.34*h)*(level===0?1:level===1?1.20:1.45);
+  const bend=(.07+rng()*.145)*(1.35-.55*h),base=positions.length/3;
+  for(const t of [0,.38,.74,1]){
+   const sides=t===1?[0]:[-1,1],b=bend*t*t;
+   for(const side of sides){
+    const taper=t===1?0:width*(1-.84*t);
+    positions.push(ox+dx*b+rx*side*taper,h*t,oz+dz*b+rz*side*taper);
+    color.copy(t<.5?root:mid).lerp(t<.5?mid:tip,t<.5?t*2:(t-.5)*2);
+    colors.push(color.r,color.g,color.b);
+   }
+  }
+  indices.push(base,base+1,base+2,base+1,base+3,base+2,base+2,base+3,base+4,base+3,base+5,base+4,base+4,base+5,base+6);
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+ g.userData={masterplanStructure:MEADOW_STRUCTURE,variant,level,blades:count};return g;
 }
 function groundSampler(terrain:THREE.BufferGeometry){
  const b=PLAN.bounds,cols=(b.maxX-b.minX)*2+1,rows=(b.maxZ-b.minZ)*2+1;
@@ -78,7 +101,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry){
  bananas.name='Existing painted banana clumps';
  MASTERPLAN_BANANAS.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();bananas.setMatrixAt(i,dummy.matrix)});
  bananas.instanceMatrix.needsUpdate=true;bananas.computeBoundingSphere();group.add(bananas);
- group.userData={revision:MEADOW.revision,meadowStyle:MEADOW_STYLE.revision,roots:roots.length,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
+ group.userData={revision:MEADOW.revision,meadowStyle:MEADOW_STYLE.revision,structure:MEADOW_STRUCTURE,roots:roots.length,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
  return {group,roots:roots.length,update(camera:THREE.Camera,time:number){
   wind.value=time;
   for(const c of chunks){const distance=camera.position.distanceTo(dummy.position.set(c.x,0,c.z));const next=meadowLOD(distance,c.level);

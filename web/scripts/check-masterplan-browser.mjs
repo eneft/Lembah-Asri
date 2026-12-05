@@ -74,9 +74,20 @@ try{
   if(!g)return null;
   const chunks=g.children.filter(o=>o.userData.masterplanMeadow),treeKinds=[];
   for(const s of scenes)s.traverse(o=>{if(o.userData.masterplanTreeKind)treeKinds.push(o.userData.masterplanTreeKind)});
-  return {roots:chunks.reduce((s,o)=>s+o.count,0),lods:chunks.map(o=>o.userData.lod),counts:chunks.map(o=>o.count),visible:chunks.every(o=>o.visible),flowers:g.userData.flowers,leaves:g.userData.leaves,bananas:g.getObjectByName('Existing painted banana clumps')?.count,matrices:chunks.map(o=>Array.from(o.instanceMatrix.array.slice(0,16))),treeKinds:[...new Set(treeKinds)],trees:treeKinds.length};
+  const heightBands=[0,0,0];let minHeight=Infinity,maxHeight=0,mixedBlades=true;
+  for(const chunk of chunks){
+   const a=chunk.instanceMatrix.array;
+   for(let i=0;i<chunk.count;i++){const h=Math.hypot(a[i*16+4],a[i*16+5],a[i*16+6]);minHeight=Math.min(minHeight,h);maxHeight=Math.max(maxHeight,h);heightBands[h<.12?0:h<.30?1:2]++}
+   const p=chunk.geometry.attributes.position,tips=[];
+   for(let i=6;i<p.count;i+=7)tips.push(p.getY(i));
+   mixedBlades&&=Math.max(...tips)-Math.min(...tips)>.5;
+  }
+  return {heightBands,minHeight,maxHeight,mixedBlades,structure:g.userData.structure,roots:chunks.reduce((s,o)=>s+o.count,0),lods:chunks.map(o=>o.userData.lod),counts:chunks.map(o=>o.count),visible:chunks.every(o=>o.visible),flowers:g.userData.flowers,leaves:g.userData.leaves,bananas:g.getObjectByName('Existing painted banana clumps')?.count,matrices:chunks.map(o=>Array.from(o.instanceMatrix.array.slice(0,16))),treeKinds:[...new Set(treeKinds)],trees:treeKinds.length};
  });
  const farMeadow=await meadowStats();assert.ok(farMeadow?.roots>30000&&farMeadow.flowers>300&&farMeadow.leaves>200&&farMeadow.visible);
+ assert.equal(farMeadow.structure,'organic-three-tier-grass-v1');
+ assert.ok(farMeadow.heightBands.every(n=>n>500)&&farMeadow.minHeight<.08&&farMeadow.maxHeight>.4&&farMeadow.mixedBlades,JSON.stringify(farMeadow.heightBands));
+ console.log('Meadow structure actual instance height bands',JSON.stringify({bands:farMeadow.heightBands,min:farMeadow.minHeight,max:farMeadow.maxHeight}));
  assert.deepEqual(farMeadow.treeKinds.sort(),['courtyard','orchard','shade']);assert.equal(farMeadow.trees,18);assert.equal(farMeadow.bananas,4);
  assert.equal(await host.getAttribute('data-imported-trees'),'2');
  assert.equal(await host.getAttribute('data-imported-tree-material'),'original-912');
@@ -96,7 +107,7 @@ try{
  await page.waitForFunction(()=>document.querySelector('[data-grounded="true"]'),null,{timeout:60000});
  const start=await pos();
  const walkLight=await atmosphere();assert.ok(walkLight.actorCasters>0&&walkLight.contact===true);
- const nearMeadow=await meadowStats();assert.equal(nearMeadow.roots,farMeadow.roots);assert.deepEqual(nearMeadow.counts,farMeadow.counts);assert.deepEqual(nearMeadow.matrices,farMeadow.matrices);assert.ok(nearMeadow.visible&&nearMeadow.lods.includes(0));assert.notDeepEqual(nearMeadow.lods,farMeadow.lods);
+ const nearMeadow=await meadowStats();assert.equal(nearMeadow.roots,farMeadow.roots);assert.deepEqual(nearMeadow.heightBands,farMeadow.heightBands);assert.ok(nearMeadow.mixedBlades);assert.deepEqual(nearMeadow.counts,farMeadow.counts);assert.deepEqual(nearMeadow.matrices,farMeadow.matrices);assert.ok(nearMeadow.visible&&nearMeadow.lods.includes(0));assert.notDeepEqual(nearMeadow.lods,farMeadow.lods);
  // Stationary jump from flat spawn: physical rise, touchdown, no double-trigger.
  await page.keyboard.press('Space');
  await page.waitForFunction(()=>document.querySelector('[data-jump-count="1"]'),null,{timeout:60000});
