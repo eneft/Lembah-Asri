@@ -12,6 +12,27 @@ import {makeHouseCollisionMesh} from './houseCollision.ts';
 import {importedTreeRadius,type ImportedTreePlacement} from './importedTreeLayout.ts';
 import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
 import {PLAN,PLAN_WALK,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk} from './masterplanLayout.ts';
+// Filter once on the cyclic source samples. The last key duplicates frame zero.
+// Keep vertical bounce and lateral sway while reducing fore/aft camera-relative jitter.
+function settleGait(clip:THREE.AnimationClip){
+ for(const track of clip.tracks){
+  if(!/hips\.position$/i.test(track.name))continue;
+  const n=track.times.length-1;
+  if(n<5)continue;
+  const src=track.values.slice();
+  for(let axis=0;axis<3;axis++){
+   let mean=0;
+   for(let i=0;i<n;i++)mean+=src[3*i+axis]/n;
+   const gain=[.85,1,.22][axis];
+   for(let i=0;i<n;i++){
+    const at=(k:number)=>src[3*((i+k+n)%n)+axis];
+    const smooth=(at(-2)+4*at(-1)+6*at(0)+4*at(1)+at(2))/16;
+    track.values[3*i+axis]=mean+(smooth-mean)*gain;
+   }
+   track.values[3*n+axis]=track.values[axis];
+  }
+ }
+}
 export function masterplanRampGeometry(){
  const b=PLAN.bridge,w=PLAN_WALK;
  const vertices:number[]=[],indices:number[]=[];
@@ -59,7 +80,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const mixer=new THREE.AnimationMixer(model);
  const clips={idle:model.animations[0],walk:THREE.AnimationClip.parse(JSON.parse(String(raw))),run:THREE.AnimationClip.parse(JSON.parse(String(runRaw))),jump:THREE.AnimationClip.parse(JSON.parse(String(jumpRaw)))};
  const actions:Partial<Record<CharacterMotion,THREE.AnimationAction>>={};
- for(const name of ['idle','walk','run','jump'] as const){const clip=clips[name];removeBakedHipTravel(clip,name);const a=mixer.clipAction(clip);a.setLoop(name==='jump'?THREE.LoopOnce:THREE.LoopRepeat,name==='jump'?1:Infinity);a.clampWhenFinished=name==='jump';actions[name]=a}
+ for(const name of ['idle','walk','run','jump'] as const){const clip=clips[name];removeBakedHipTravel(clip,name);if(name==="walk"||name==="run")settleGait(clip);const a=mixer.clipAction(clip);a.setLoop(name==='jump'?THREE.LoopOnce:THREE.LoopRepeat,name==='jump'?1:Infinity);a.clampWhenFinished=name==='jump';actions[name]=a}
  // Keep the gait clocks phase-locked. Blend from current weights even if
  // another input interrupts a transition halfway through.
  const motions=['idle','walk','run','jump'] as const;
@@ -123,7 +144,8 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   }
   const now=body.translation();actor.position.set(now.x,now.y-height,now.z);
   const moved=Math.hypot(now.x-old.x,now.z-old.z)>.001;
-  if(moved){const angle=Math.atan2(now.x-old.x,now.z-old.z),delta=Math.atan2(Math.sin(angle-actor.rotation.y),Math.cos(angle-actor.rotation.y));actor.rotation.y+=delta*(1-Math.exp(-16*animationDt))}
+  if(moved&&(jumping||loc.moving)){
+   const angle=jumping?Math.atan2(now.x-old.x,now.z-old.z):Math.atan2(dx,dz),delta=Math.atan2(Math.sin(angle-actor.rotation.y),Math.cos(angle-actor.rotation.y));actor.rotation.y+=delta*(1-Math.exp(-16*animationDt))}
   if(jumping){
    // On early contact (stairs or a slope), continue from the actual air pose.
    actions.jump!.time=landing<0?jumpPoseTime(clips.jump.duration,airTime,-1):
