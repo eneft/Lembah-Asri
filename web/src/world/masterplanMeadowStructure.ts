@@ -22,8 +22,10 @@ export function meadowGrowth(x:number,z:number,randomHeight:number){
  const fence=FENCE_RUNS.reduce((s,f)=>Math.max(s,1-smooth(.45,2.3,nearest(x,z,f).distance)),0);
  const trail=futureFarm(x,z)?0:trails.reduce((s,p)=>Math.max(s,1-smooth(.20,1.65,Math.max(0,nearest(x,z,p.points).distance-p.width))),0);
  const growth=clamp(.62*patch+.38*randomHeight+.24*profile.fringe+.19*fence+(zone==='reserve'?.11:zone==='yard'?-.13:0)-.36*trail);
- const height=.055+.115*smooth(.12,.45,growth)+.27*smooth(.46,.86,growth);
- return {height,width:(.86+.39*patch)*(.86+.28*randomHeight)*(1+.16*profile.fringe),patch,clear:profile.clear,trail,fence};
+ // Low open turf gives way to taller tufts around roots and fences.
+ const tuft=clamp(growth+.11*profile.fringe+.06*fence);
+ const height=.038+.072*smooth(.24,.55,tuft)+.33*smooth(.56,.90,tuft);
+ return {height,width:(.60+.40*smooth(.31,.70,tuft))*(.86+.39*patch)*(.86+.28*randomHeight)*(1+.16*profile.fringe),patch,clear:profile.clear,trail,fence};
 }
 /** Three distinct lengths must survive even the three-blade far LOD. */
 export const BLADE_LENGTHS=[1,.38,.70,.24,.84,.53,.32,.65,.46,.91,.59,.29] as const;
