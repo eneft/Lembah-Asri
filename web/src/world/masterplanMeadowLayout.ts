@@ -14,7 +14,7 @@ export function scatterMasterplanMeadow(seed=20261202):MeadowRoot[]{
   const tint=rng(),growth=meadowGrowth(xx,zz,rng());
   const r=riverAt(xx,zz),clear=earthWeight(xx,zz)<.045&&r.distance>r.half+1;
   const accentRandom=rng();
-  const accent=clear&&!futureFarm(xx,zz)?(accentRandom<.022+patch*.015?'flower':accentRandom<.037+patch*.025?'leaf':'none'):'none';
+  const accent=clear&&!futureFarm(xx,zz)?(accentRandom<.009+patch*.012?'flower':accentRandom<.024+patch*.022?'leaf':'none'):'none';
   const width=growth.width*(.93+rng()*.14),yaw=rng()*Math.PI*2,variant=Math.floor(rng()*MEADOW.variants);
   if(growth.clear)out.push({x:xx,z:zz,height:growth.height,width,yaw,tint,variant,accent});
  }
