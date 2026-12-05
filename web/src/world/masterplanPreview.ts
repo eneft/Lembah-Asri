@@ -43,12 +43,12 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  renderer.outputColorSpace=THREE.SRGBColorSpace;const canvasHost=document.createElement('div');canvasHost.className='game-canvas';canvasHost.append(renderer.domElement);host.append(canvasHost);
  const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,240);
  const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.47;controls.minDistance=12;controls.maxDistance=170;
- const views={overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10],sky:[-29,3,9,-49,3,-15]} as const;
+ const views={river:[-42,7,31,-34,0,24],overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10],sky:[-29,3,9,-49,3,-15]} as const;
  function setView(key:keyof typeof views){const v=views[key];camera.position.set(v[0],v[1],v[2]);controls.target.set(v[3],v[4],v[5]);controls.update()}
- setView('overview');
+ setView(new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  const buttons=document.createElement('div');buttons.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
  const status=document.createElement('div');status.textContent='Memuat terrain dan GLB…';banner.replaceChildren(status,buttons);
- for(const [k,label] of [['overview','Keseluruhan'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas'],['sky','Langit']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
+ for(const [k,label] of [['overview','Keseluruhan'],['river','Sungai'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas'],['sky','Langit']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
  const storyLink=document.createElement('a');storyLink.href=autoPlay?(chapterMode()?'?':'?bab=pulang'):'?masterplan=1'+(chapterMode()?'':'&bab=pulang');storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
  const link=document.createElement('a');link.href=previousWorldURL(storyModeQuery());link.textContent='Game sebelumnya';link.style.cssText='padding:6px;color:#513f2b';buttons.append(link);
  const moodLink=document.createElement('a');moodLink.href=skyMoodURL(location.search,night?'morning':'night');moodLink.textContent=night?'Kembali ke pagi':'Preview malam';moodLink.style.cssText='padding:6px;color:#513f2b';buttons.append(moodLink);
@@ -64,13 +64,49 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const ground=createMasterplanTerrain(renderer,g,grass,earth);scene.add(ground);
  host.dataset.terrainUv=TERRAIN_UV_REVISION;host.dataset.terrainAtlas=String(ground.material.map!.image.width);
  // One continuous water ribbon, both banks use exactly the terrain distance field.
- const wp:number[]=[],wi:number[]=[];
+ const wp:number[]=[],wi:number[]=[],flowUV:number[]=[];
+ let distance=0;
  for(let i=0;i<RIVER.length;i++){const [x,z]=RIVER[i],a=RIVER[Math.max(0,i-1)],b=RIVER[Math.min(RIVER.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),r=riverAt(x,z);
-  for(const side of [-1,1])wp.push(x-side*dz/len*r.half,r.water,z+side*dx/len*r.half);
+  if(i)distance+=Math.hypot(x-a[0],z-a[1]);
+  // Extend below the sloping banks. Terrain depth clips the waterline.
+  for(const side of [-1,1]){
+   const span=side*(r.half+1.15);
+   wp.push(x-dz/len*span,r.water,z+dx/len*span);
+   flowUV.push(side,distance);
+  }
   if(i){const k=(i-1)*2;wi.push(k,k+1,k+2,k+1,k+3,k+2)}
  }
  const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(wp,3));wg.setIndex(wi);wg.computeVertexNormals();
- const water=new THREE.Mesh(wg,new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:{time:{value:0}},vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform float time;varying vec3 v;void main(){float r=sin(v.x*5.+v.z*2.8+time*1.4)*sin(v.z*4.5-v.x*1.7-time*.7);vec3 c=mix(vec3(.055,.34,.38),vec3(.28,.62,.63),smoothstep(.3,.95,r));gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}'}));water.name='Continuous upstream downstream water';scene.add(water);
+ wg.setAttribute('uv',new THREE.Float32BufferAttribute(flowUV,2));
+ const [riverPaint,bed,foam]=await Promise.all([tile('creek_water_painterly_illustrated.webp'),tile('creek_cobbles.webp'),tile('creek_foam_painterly_restored_v2.png')]);
+ riverPaint.wrapS=THREE.ClampToEdgeWrapping;
+ const water=new THREE.Mesh(wg,new THREE.ShaderMaterial({
+  side:THREE.DoubleSide,
+  uniforms:{time:{value:0},paint:{value:riverPaint},bed:{value:bed},foam:{value:foam}},
+  vertexShader:`varying vec2 course;
+   void main(){course=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform float time;
+   uniform sampler2D paint,bed,foam;
+   varying vec2 course;
+   void main(){
+    float x=course.x,s=course.y;
+    float drift=s-time*.35;
+    float ripple=sin(drift*4.+x*6.+sin(s*1.8-time));
+    float edge=smoothstep(.37,.83,abs(x)+.03*ripple);
+    vec2 uvWater=vec2(.5+.55*x+.012*ripple,drift*.13+.012*sin(7.*x+s-time));
+    vec3 art=texture2D(paint,uvWater).rgb;
+    vec3 gravel=texture2D(bed,vec2(x*1.6,s*.29)+.005*ripple).rgb;
+    vec3 pool=mix(vec3(.055,.24,.25),art,.66);
+    vec3 shallows=mix(vec3(.16,.43,.37),gravel*vec3(.65,.94,.87),.56);
+    vec3 c=mix(pool,shallows,edge);
+    float patches=smoothstep(.22,.92,sin(1.47*s+3.*x)+.34*sin(s*3.1));
+    float froth=texture2D(foam,vec2(x*.95,drift*.21)).a;
+    c=mix(c,vec3(.8,.96,.91),froth*patches*edge*.62);
+    c+=vec3(.12,.17,.16)*smoothstep(.91,.999,ripple)*patches*(1.-edge);
+    gl_FragColor=vec4(c,1.);
+    #include <colorspace_fragment>
+   }`
+ }));water.name='Continuous upstream downstream water';scene.add(water);
  // Existing four-row garden artwork and relief, not an added backyard farm.
  const gardenG=new THREE.PlaneGeometry(PLAN.garden.width,PLAN.garden.depth,64,64);gardenG.rotateX(-Math.PI/2);
  const gp=gardenG.attributes.position,uv=gardenG.attributes.uv,paint=new Float32Array(gp.count*3);
@@ -252,7 +288,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  window.addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
  window.addEventListener('blur',resetInput);
  walkButton.onclick=()=>{if(!walk)return;walking=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
-  if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView('overview');
+  if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView(new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
  if(!missing.length&&houseAnchor){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements).then(result=>{walk=result;daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
