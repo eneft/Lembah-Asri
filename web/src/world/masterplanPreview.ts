@@ -237,12 +237,13 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   if(farm instanceof ChapterFarm){if(selection?.chapter?.task){farm.interact(selection.chapter.task);walk.equip(equipped==='hoe'&&farm.hasKit);refreshFarm();return}if(!farm.hasKit)return}
   if(equipped==='hoe'){
    const plot=selection&&selection.actions.includes('hoe')?masterplanPlots[selection.id]:undefined;
-   const worked=!!plot&&farm.act('hoe',plot.id);
-   if(worked&&plot)farmTarget={id:plot.id,x:p.x,z:p.z};
-   if(worked&&plot&&Math.hypot(plot.x-p.x,plot.z-p.z)>.05)walk.actor.rotation.y=Math.atan2(plot.x-p.x,plot.z-p.z);
-   const d=worked&&plot?THREE.MathUtils.clamp(Math.hypot(plot.x-p.x,plot.z-p.z),.62,.95):.82;
+   if(plot)farmTarget={id:plot.id,x:p.x,z:p.z};
+   if(plot&&Math.hypot(plot.x-p.x,plot.z-p.z)>.05)walk.actor.rotation.y=Math.atan2(plot.x-p.x,plot.z-p.z);
+   const d=plot?THREE.MathUtils.clamp(Math.hypot(plot.x-p.x,plot.z-p.z),.62,.95):.82;
    const x=p.x+d*Math.sin(walk.actor.rotation.y),z=p.z+d*Math.cos(walk.actor.rotation.y);
-   walk.swing(masterplanFarmHeight(x,z)-p.y,d,worked);
+   walk.swing(masterplanFarmHeight(x,z)-p.y,d,!!plot,()=>{
+    if(plot)farm.act('hoe',plot.id);
+   });
   }else if(selection&&selection.actions.includes(equipped)){const id=selection.id;if(farm.act(equipped,id))farmTarget={id,x:p.x,z:p.z};}
   refreshFarm();
  }
