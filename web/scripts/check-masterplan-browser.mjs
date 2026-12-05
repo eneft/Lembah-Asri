@@ -70,7 +70,7 @@ try{
   }
   return {atlas:atlas/n,blades:blades/n,roots:roots/n,pigment:group.userData.pigment,palette:ground.material.userData.meadowPalette};
  });
- assert.equal(contrast.palette,'soft-organic-meadow-v1');
+ assert.equal(contrast.palette,'soft-organic-meadow-v2');
  assert.equal(contrast.pigment,'atlas-matched-grass-v1');
  assert.ok(contrast.roots/contrast.atlas>.84&&contrast.roots/contrast.atlas<1.02,'Grass roots should blend into local terrain: '+JSON.stringify(contrast));
  assert.ok(contrast.atlas>contrast.blades+.06,'Atlas must be visibly brighter than actual 3D blade pigment: '+JSON.stringify(contrast));
