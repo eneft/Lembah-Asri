@@ -4,16 +4,16 @@ import {IMPORTED_TREE_03,importedTreeRadius} from './importedTreeLayout.ts';
 /** Soft spring meadow, inspired by the supplied AFTER image. All pigments
  * are linear RGB. No change to paths, UVs, terrain heights or tree positions. */
 export const MEADOW_STYLE=Object.freeze({
- revision:'soft-organic-meadow-v1',
- low:[.295,.435,.123] as const,
- high:[.425,.570,.188] as const,
- textureWeight:.22,
- shelterDarken:.17,
+ revision:'soft-organic-meadow-v2',
+ low:[.105,.278,.066] as const,
+ high:[.325,.505,.132] as const,
+ textureWeight:.12,
+ shelterDarken:.24,
 });
 const canopy=[...TREES.map(([x,z,height])=>({x,z,height,radius:.7})),...IMPORTED_TREE_03.map(p=>({...p,radius:importedTreeRadius(p.height)+.12}))];
 export function sampleMeadowStyle(x:number,z:number){
  // Slow, continuous fields, not random per-tile color bands.
- const patch=clamp(.5+.24*Math.sin(x*.19+Math.sin(z*.14)*.9)*Math.cos(z*.17-x*.11)+.18*Math.sin(x*.39-z*.31));
+ const patch=clamp(.5+.34*Math.sin(x*.19+Math.sin(z*.14)*.9)*Math.cos(z*.17-x*.11)+.23*Math.sin(x*.39-z*.31));
  let shelter=0,fringe=0,clear=true;
  for(const p of canopy){
   const d2=(x-p.x)**2+(z-p.z)**2,r=p.height*.58;
