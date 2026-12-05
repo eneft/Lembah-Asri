@@ -3,7 +3,7 @@ import {PLAN} from './masterplanLayout.ts';
 export const MEADOW_PIGMENT='atlas-matched-grass-v1';
 // Linear RGB multipliers, applied to the actual atlas pigment. Keep root
 // value near the ground and the blade average darker than the atlas.
-export const BLADE_PIGMENT=Object.freeze({root:[.93,.95,.92],mid:[.80,.88,.76],tip:[.99,.98,.84]});
+export const BLADE_PIGMENT=Object.freeze({root:[.93,.95,.92],mid:[.49,.62,.42],tip:[.78,.84,.66]});
 export function meadowAtlasPixel(x:number,z:number,width:number,height:number){
  const b=PLAN.bounds;
  return [Math.min(width-1,Math.max(0,Math.round((x-b.minX)/(b.maxX-b.minX)*(width-1)))),Math.min(height-1,Math.max(0,Math.round((z-b.minZ)/(b.maxZ-b.minZ)*(height-1))))] as const;
