@@ -46,7 +46,7 @@ function groundSampler(terrain:THREE.BufferGeometry){
  };
 }
 /** Small sculpted leaf and flower geometry, not camera-facing billboards. */
-function accentGeometry(flower:boolean){
+function accentGeometry(flower:boolean,variant=0){
  const positions:number[]=[],colors:number[]=[],indices:number[]=[];
  const color=new THREE.Color();
  function face(points:number[][],shade:string){const i=positions.length/3;color.set(shade);for(const p of points){positions.push(...p);colors.push(color.r,color.g,color.b)}for(let j=1;j<points.length-1;j++)indices.push(i,i+j,i+j+1)}
@@ -57,12 +57,23 @@ function accentGeometry(flower:boolean){
   face([[0,0,0],left,mid,tip],'#618c43');face([[0,0,0],mid,right,tip],'#8eae5b');
  }
  if(flower){
-  for(const [dx,dz] of [[1,0],[0,1]])face([[-dx*.009,0,-dz*.009],[dx*.009,0,dz*.009],[dx*.006,.28,dz*.006],[-dx*.006,.28,-dz*.006]],'#688d47');
-  for(let j=0;j<5;j++){
-   const a=j*Math.PI*2/5,dx=Math.cos(a),dz=Math.sin(a),rx=-dz,rz=dx;
-   face([[0,.28,0],[dx*.028+rx*.027,.295,dz*.028+rz*.027],[dx*.06,.31,dz*.06],[dx*.028-rx*.027,.295,dz*.028-rz*.027]],j%2?'#fff0c5':'#fff9e4');
+  const palette=[['#fffdf2','#ffecca'],['#ffcf45','#ffed82'],['#fb8da3','#ffcada'],['#a48be0','#d3bcff'],['#75b8ef','#b5e0ff'],['#ff9261','#ffc890']];
+  const petals=[8,5,5,6,4,6][variant];
+  const heads=variant%3===0?2:3;
+  for(let k=0;k<heads;k++){
+   const x=[0,.093,-.081][k],z=[0,.052,.076][k],h=[.32,.235,.265][k];
+   const radius=(k===0?.068:.049)*(variant===3?.8:1);
+   for(const [dx,dz] of [[.006,0],[0,.006]])face([[-dx,0,-dz],[dx,0,dz],[x+dx,h,z+dz],[x-dx,h,z-dz]],'#66863b');
+   const middle:number[][]=[];
+   for(let j=0;j<petals;j++){
+    const a=j*Math.PI*2/petals+k,dx=Math.cos(a),dz=Math.sin(a);
+    const point=(u:number,v:number,lift:number)=>[x+radius*(dx*u-dz*v),h+radius*(lift+.22*dx*u),z+radius*(dz*u+dx*v)];
+    const w=1.65/petals;
+    face([[x,h,z],point(.58,w,.19),point(.95,w*.54,.31),point(1,-w*.42,.33),point(.58,-w,.19)],palette[variant][j%2]);
+    middle.push(point(.29,0,.12));
+   }
+   face(middle,variant===1?'#b86a28':'#ffca45');
   }
-  face([[-.014,.303,-.014],[.014,.303,-.014],[.014,.303,.014],[-.014,.303,.014]],'#dfb44d');
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
@@ -108,9 +119,19 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
  }
  const accentMat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
  for(const [kind,label] of [['flower','Wildflower colonies'],['leaf','Tropical leafy understory']] as const){
-  const plants=roots.filter(r=>r.accent===kind),mesh=new THREE.InstancedMesh(accentGeometry(kind==='flower'),accentMat,plants.length);mesh.name=label;
-  plants.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(kind==='flower' ? .56+p.tint*.34 : .78+p.tint*.58);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});
-  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
+  const variants=kind==='flower'?6:1;
+  const groups:(typeof roots)[]=Array.from({length:variants},()=>[]);
+  for(const p of roots)if(p.accent===kind){
+   const patch=Math.floor(p.x/3)*17+Math.floor(p.z/3)*31;
+   const id=Math.abs(patch+(p.tint>.68?p.variant:0))%variants;
+   groups[id].push(p);
+  }
+  groups.forEach((plants,id)=>{
+   const mesh=new THREE.InstancedMesh(accentGeometry(kind==='flower',id),accentMat,plants.length);
+   mesh.name=id===0?label:label+' '+id;
+   plants.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(kind==='flower' ? .82+p.tint*.45 : .78+p.tint*.58);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});
+   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
+  });
  }
  const bananas=new THREE.InstancedMesh(createBananaGeometry(makeBroadLeafGeometry),new THREE.MeshBasicMaterial({map:makePaintedLeafAlbedo(),color:'#c2dba3',vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),MASTERPLAN_BANANAS.length);
  bananas.name='Existing painted banana clumps';
@@ -125,3 +146,4 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
   }
  }};
 }
+

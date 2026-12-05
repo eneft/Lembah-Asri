@@ -14,7 +14,7 @@ export function scatterMasterplanMeadow(seed=20261202):MeadowRoot[]{
   const tint=rng(),growth=meadowGrowth(xx,zz,rng());
   const r=riverAt(xx,zz),clear=earthWeight(xx,zz)<.045&&r.distance>r.half+1;
   const accentRandom=rng();
-  const accent=clear&&!futureFarm(xx,zz)?(accentRandom<.005+patch*.007?'flower':accentRandom<.014+patch*.013?'leaf':'none'):'none';
+  const accent=clear&&!futureFarm(xx,zz)?(accentRandom<.019+patch*.026?'flower':accentRandom<.034+patch*.034?'leaf':'none'):'none';
   const width=growth.width*(.93+rng()*.14),yaw=rng()*Math.PI*2,variant=Math.floor(rng()*MEADOW.variants);
   if(growth.clear)out.push({x:xx,z:zz,height:growth.height,width,yaw,tint,variant,accent});
  }
@@ -45,3 +45,4 @@ export const MASTERPLAN_BANANAS=Object.freeze([
  {x:-13.8,z:-5.9,scale:1.03,yaw:3.5}
 ]);
 export function bananaRootClear(x:number,z:number){return MASTERPLAN_BANANAS.every(p=>Math.hypot(p.x-x,p.z-z)>.48*p.scale)}
+

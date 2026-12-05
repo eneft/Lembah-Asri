@@ -52,7 +52,7 @@ export async function addMasterplanRocks(scene:THREE.Scene){
   const material=new THREE.MeshBasicMaterial({map:mat.map,toneMapped:false});
   // Keep the original painted grain. Grow irregular moss on upper faces,
   // using world coordinates so repeated instances have different patches.
-  material.customProgramCacheKey=()=>wet?'river-moss-v1':'field-moss-v1';
+  material.customProgramCacheKey=()=>wet?'river-moss-v2':'field-moss-v2';
   material.onBeforeCompile=shader=>{
    const vary='varying vec3 mossP; varying float mossUp;\n';
    shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -64,21 +64,27 @@ export async function addMasterplanRocks(scene:THREE.Scene){
     #endif
    `);
    shader.fragmentShader=vary+`
-    float mossHash(vec2 p){return fract(sin(dot(p,vec2(41.7,93.1)))*13758.53);}
-    float mossNoise(vec2 p){
-     vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-     return mix(mix(mossHash(i),mossHash(i+vec2(1,0)),f.x),
-                mix(mossHash(i+vec2(0,1)),mossHash(i+vec2(1)),f.x),f.y);
+    float mossHash(vec3 p){
+     p=fract(p*vec3(.1031,.11369,.13787));
+     p+=dot(p,p.yzx+19.19);
+     return fract((p.x+p.y)*p.z);
+    }
+    float mossNoise(vec3 p){
+     vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+     vec3 a=vec3(1,0,0),b=a.yxy,c=a.yyx;
+     return mix(mix(mix(mossHash(i),mossHash(i+a),f.x),mix(mossHash(i+b),mossHash(i+a+b),f.x),f.y),
+                mix(mix(mossHash(i+c),mossHash(i+c+a),f.x),mix(mossHash(i+c+b),mossHash(i+c+a+b),f.x),f.y),f.z);
     }
    `+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
-    vec2 mp=mossP.xz+mossP.y*vec2(.37,.68);
-    float speck=mossNoise(mp*48.);
-    float patchiness=.54*mossNoise(mp*3.)+.29*mossNoise(mp*12.)+.17*speck;
-    float cover=smoothstep(.58,.74,patchiness+.43*mossUp+${wet?'.08':'(-.18)'});
-    vec3 moss=mix(vec3(.047,.092,.021),vec3(.31,.43,.085),smoothstep(.32,.75,patchiness));
-    moss*=.62+.45*speck+.55*diffuseColor.g;
-    diffuseColor.rgb=mix(diffuseColor.rgb,moss,cover*.89);
+    float broad=mossNoise(mossP*3.6);
+    float fleck=mossNoise(mossP*15.+broad*1.8);
+    float grain=mossNoise(mossP*39.);
+    float patchiness=.58*broad+.30*fleck+.12*grain;
+    float cover=smoothstep(.63,.74,patchiness+.29*mossUp+${wet?'.075':'(-.095)'});
+    vec3 moss=mix(vec3(.039,.077,.022),vec3(.24,.34,.075),smoothstep(.31,.78,patchiness));
+    moss*=.63+.32*grain+.42*diffuseColor.g;
+    diffuseColor.rgb=mix(diffuseColor.rgb*(.84+.16*max(mossUp,0.)),moss,cover*.84);
    `);
   };
   for(const rows of cells.values()){
@@ -95,5 +101,30 @@ export async function addMasterplanRocks(scene:THREE.Scene){
   batch.computeBoundingSphere();scene.add(batch);
   }
  }
+ // Soft contact shadows follow both the bank slope and the opaque water surface.
+ const xyz:number[]=[],rgba:number[]=[],indices:number[]=[];
+ for(const p of sites){
+  const start=xyz.length/3,n=12;
+  for(let ring=0;ring<=3;ring++)for(let j=0;j<n;j++){
+   const angle=j*2*Math.PI/n,r=ring/3;
+   const x=p.x+p.size*(.10+.76*r*Math.cos(angle));
+   const z=p.z+p.size*(.06+.57*r*Math.sin(angle));
+   const stream=riverAt(x,z),ground=planHeight(x,z);
+   xyz.push(x,Math.max(ground,stream.water)+.018,z);
+   rgba.push(.025,.033,.022,[.51,.41,.16,0][ring]);
+   if(ring){
+    const a=start+(ring-1)*n+j,b=start+(ring-1)*n+(j+1)%n;
+    indices.push(a,b,a+n,b,b+n,a+n);
+   }
+  }
+ }
+ const shade=new THREE.BufferGeometry();
+ shade.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+ shade.setAttribute('color',new THREE.Float32BufferAttribute(rgba,4));
+ shade.setIndex(indices);
+ const contact=new THREE.Mesh(shade,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+ contact.name='Stone contact shadows';contact.userData.masterplanRuntimeOnly=true;
+ scene.add(contact);
  return sites.filter(p=>p.size>=.65);
 }
+
