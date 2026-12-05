@@ -369,14 +369,22 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
   const base=y();
   let hits=0,peak=0,maxGap=0,clearance=Infinity;
   strike.start(0,.82,true,()=>hits++);
-  for(let frame=1;frame<=125;frame++){
+  for(let frame=1;frame<=140;frame++){
     strike.restore();mixer.update(1/60);strike.update(1/60);
     peak=Math.max(peak,y()-base);
-    if(frame>=13&&frame<=45){
+    if(frame>=13&&frame<=70){
       const u=prop.userData;
       assert.ok(u.hoePrimarySocketError<.002);
       assert.ok(u.hoeArmAudit.every(a=>a.finite&&a.wristDelta<.001));
-      maxGap=Math.max(maxGap,u.hoePalmErrors[0]);
+      if(frame<=43){
+        assert.equal(u.hoeSupportWeight,0);
+        assert.ok(u.hoePalmErrors[0]>.12);
+        assert.equal(hits,0);
+      }
+      if(frame>=55){
+        assert.equal(u.hoeSupportWeight,1);
+        maxGap=Math.max(maxGap,u.hoePalmErrors[0]);
+      }
       clearance=Math.min(clearance,u.hoeClearance.headShaft);
     }
     if(frame===28){
@@ -386,7 +394,11 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
       assert.ok(leg.quaternion.angleTo(q)<.002);
       assert.equal(hits,0);
     }
-    if(frame===45){
+    if(frame===45||frame===55){
+      assert.equal(hits,0);
+      assert.ok(Math.abs(y()-base)<.08);
+    }
+    if(frame===70){
       assert.equal(hits,1);
       assert.ok(Math.abs(y()-base)<.08);
       assert.ok(Math.abs(prop.userData.hoeBlade[1])<.13);

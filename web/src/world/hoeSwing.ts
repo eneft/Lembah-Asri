@@ -228,6 +228,7 @@ export class HoeSwing {
   get active() { return this.tool.visible; }
 
   private strikeClock=0;
+  private support=1;
   private armLift=0;
   private bodyLift=0;
   private readonly jumpTracks:{bone:THREE.Bone,sampler:THREE.Interpolant}[]=[];
@@ -482,7 +483,17 @@ export class HoeSwing {
     const pole=this.root.localToWorld(vec().set(
       shoulderLocal.x+this.outward(secondary)*(.25+.10*windup),
       .85+this.bodyLift+.08*this.armLift-beat.shoulder*.25,.24+beat.shift));
-    this.assist(secondary,target,pole,pose.grip);
+    const gripWeight=pose.grip*this.support;
+    // Keep the free elbow out for balance. Fade this pose into the grip
+    // only after touchdown. The free palm must never steer the shaft.
+    const free=(1-this.support)*smooth(this.strikeClock,0,.22);
+    const outward=this.outward(secondary);
+    this.assist(secondary,target,pole,gripWeight);
+    if(free>0){
+      this.turn(secondary.upper,-.24*free,0,outward*free*(.36+.32*this.armLift));
+      const hinge=this.foreAxes.get(secondary.fore);
+      if(hinge)secondary.fore.quaternion.premultiply(quat().setFromAxisAngle(hinge,.28*free));
+    }
     // The secondary palm can steer the shaft a limited amount. The main
     // hand never loses its grip, even during transition back to locomotion.
     const secondPalm=this.palm(secondary.hand);
@@ -492,7 +503,7 @@ export class HoeSwing {
     if(separation>1e-5){
       const actual=between.clone().normalize();
       const correction=quat().setFromUnitVectors(direction,actual);
-      const blend=Math.min(1,(.48+.06*this.armLift)/Math.max(.001,correction.angleTo(quat())))*pose.grip*(1-planting*.93)*smooth(separation,.04,.08)*(1-smooth(separation,.43,.52));
+      const blend=Math.min(1,(.48+.06*this.armLift)/Math.max(.001,correction.angleTo(quat())))*gripWeight*(1-planting*.93)*smooth(separation,.04,.08)*(1-smooth(separation,.43,.52));
       shaft.applyQuaternion(quat().slerp(correction,blend)).normalize();
     }
     // Head clearance on the actual transformed shaft segment. Only the
@@ -519,7 +530,7 @@ export class HoeSwing {
     const socket=primaryPalm.clone().addScaledVector(shaft,offset);
     // Close the remaining gap after the rigid shaft settles. Rotate at the
     // elbow and shoulder while preserving wrist rotation and bone lengths.
-    if(this.jumpTracks.length&&secondary.upper.parent){
+    if(this.jumpTracks.length&&gripWeight>0&&secondary.upper.parent){
       const joint=secondary.upper,origin=joint.getWorldPosition(vec());
       const elbow=secondary.fore.getWorldPosition(vec());
       const upper=elbow.clone().sub(origin),lower=secondPalm.clone().sub(elbow);
@@ -528,17 +539,17 @@ export class HoeSwing {
         const cosine=(socket.distanceToSquared(origin)-upper.lengthSq()-lower.lengthSq())/(2*upper.length()*lower.length());
         const flex=Math.acos(THREE.MathUtils.clamp(cosine,-1,1))-upper.angleTo(lower);
         const localAxis=axis.normalize().applyQuaternion(joint.getWorldQuaternion(quat()).invert());
-        secondary.fore.quaternion.premultiply(quat().setFromAxisAngle(localAxis,this.armLift*pose.grip*THREE.MathUtils.clamp(flex,-.20,.20)));
+        secondary.fore.quaternion.premultiply(quat().setFromAxisAngle(localAxis,this.armLift*gripWeight*THREE.MathUtils.clamp(flex,-.20,.20)));
         secondPalm.copy(this.palm(secondary.hand));
       }
       const correction=quat().setFromUnitVectors(secondPalm.clone().sub(origin).normalize(),socket.clone().sub(origin).normalize());
       const parent=joint.parent!.getWorldQuaternion(quat());
-      const amount=pose.grip*Math.min(1,.19/Math.max(.001,correction.angleTo(quat())));
+      const amount=gripWeight*Math.min(1,.19/Math.max(.001,correction.angleTo(quat())));
       joint.quaternion.premultiply(parent.clone().invert().multiply(quat().slerp(correction,amount)).multiply(parent));
       secondPalm.copy(this.palm(secondary.hand));
     }
     const secondaryError=secondPalm.distanceTo(socket);
-    this.tool.userData.hoeSecondaryContact=secondaryError<.035&&pose.grip>.95;
+    this.tool.userData.hoeSecondaryContact=secondaryError<.035&&gripWeight>.95;
     this.tool.userData.hoePrimarySocketError=this.palm(primary.hand).distanceTo(this.tool.localToWorld(vec().set(0,primaryOffset,0)));
     this.tool.userData.hoeBlade=this.root.worldToLocal(this.tool.localToWorld(HOE_EDGE.clone())).toArray();
     this.tool.userData.hoeGround=this.ground;
@@ -587,12 +598,14 @@ export class HoeSwing {
     const flight=THREE.MathUtils.clamp(this.strikeClock-.21,0,STRIKE_FLIGHT);
     const remaining=STRIKE_FLIGHT-flight;
     const poseTime=flight/STRIKE_SPEED_SCALE,poseRemaining=remaining/STRIKE_SPEED_SCALE;
-    // Extend the overhead lift, keeping the final downswing fast.
-    const extra=STRIKE_FLIGHT-(HOE_TIMING.impact-.21);
-    const raisedUntil=HOE_TIMING.windup+extra;
+    // Carry in the right hand through flight. Plant the feet, close the
+    // left grip, then release the overhead pose into the two-handed strike.
+    const landed=this.strikeClock-(.21+STRIKE_FLIGHT);
+    const catchTime=.18;
+    this.support=jumping?smooth(landed,0,catchTime):1;
+    const rise=smooth(flight,0,STRIKE_FLIGHT*.56);
     this.elapsed=!jumping||this.strikeClock<=.21?this.strikeClock:
-      this.strikeClock<raisedUntil ? .21+(this.strikeClock-.21)*(HOE_TIMING.windup-.21)/(raisedUntil-.21):
-      this.strikeClock-extra;
+      THREE.MathUtils.lerp(.21,HOE_TIMING.windup,rise)+Math.max(0,landed-catchTime);
     if(this.elapsed>=HOE_TIMING.impact && this.onImpact){
       const strike=this.onImpact;
       this.onImpact=undefined;
@@ -608,7 +621,7 @@ export class HoeSwing {
     // Raise the hands during ascent, brace overhead, then lead the descent
     // with the elbows. Keep the support elbow target in the moving body frame.
     this.bodyLift=jumping?lift:0;
-    this.armLift=jumping?smooth(poseTime,.015,.37)*smooth(remaining,.07,.24):0;
+    this.armLift=jumping?smooth(poseTime,.015,.37)*(1-smooth(landed,-.04,catchTime+.12)):0;
     pose.angle-=.17*this.armLift;
     pose.y+=lift;
     const feet=this.plantedFeet;
@@ -662,6 +675,7 @@ export class HoeSwing {
       this.elapsed<HOE_TIMING.impact?'strike':this.elapsed<=HOE_TIMING.hold?'contact':
       this.elapsed<HOE_TIMING.pull?'pull':'recover';
     this.tool.userData.hoeGrip=[this.primaryGrip+.17,this.primaryGrip];
+    this.tool.userData.hoeSupportWeight=this.support;
     this.tool.userData.hoeWeight=pose.grip;
     this.tool.userData.hoeBend=pose.bend;
     this.tool.userData.hoeElapsed=this.elapsed;
