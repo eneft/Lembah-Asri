@@ -79,3 +79,7 @@ Use the supplied tree_912_stage03.glb (SHA256 bafe97232c70fecdd9fb82567b3c3c6b02
 
 ## v2.5 — soft organic meadow
 Reference: user's AFTER screenshot of Tessera meadow. Adapt the color and ground-to-grass relationship, not the tree model or gameplay. Replace uniform yellow-green lift with two softer green linear pigments and a continuous spatial field, retaining texture detail. A vertex-sampled canopy shelter field affects only grass pigment before earth blending. Existing deterministic root scatter and LOD budget retained, with shorter open meadow, irregular taller/wider root fringes and clear trunks for both 912 trees. Existing 20 trees, UV mapping, terrain heights, roads, collision, farm and night/export invariants preserved. Palette is an initial interpretation; visual and performance verification pending CI.
+
+
+## v2.6 — meadow structure pass
+User requested more visible blade length variation. Keep v2.5 atlas and terrain UVs unchanged. Deterministic correlated density/growth fields at two scales; three visible height bands from 5.5 to 44 cm maximum tuft height, shortened along trails and in yard, taller near tree fringes/fences and reserve. Each real curved tuft contains independently sized blades, with short, medium and tall silhouettes in all LODs; retain same per-blade topology, LOD budgets, stable matrices and chunk count strategy. Legacy spring meadow remains unchanged. Browser checks actual instance height bands and blade tips. Proposed tuning pending rendered review.

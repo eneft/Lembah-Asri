@@ -32,3 +32,26 @@ test('organic meadow blades preserve clear trunks and vary in size without addin
  assert.ok(roots.every(p=>sampleMeadowStyle(p.x,p.z).clear));
  const h=roots.map(p=>p.height);assert.ok(Math.min(...h)<.09&&Math.max(...h)>.32);
 });
+
+import {meadowCluster,meadowGrowth} from '../src/world/masterplanMeadowStructure.ts';
+import {masterplanBladeGeometry} from '../src/world/masterplanMeadow.ts';
+test('three length bands have substantial real roots, with bounded total geometry',()=>{
+ const roots=scatterMasterplanMeadow(),bands=[0,0,0];
+ for(const p of roots)bands[p.height<.12?0:p.height<.30?1:2]++;
+ assert.ok(bands.every(n=>n>500),JSON.stringify(bands));
+ assert.ok(Math.min(...roots.map(p=>p.height))<.08&&Math.max(...roots.map(p=>p.height))>.40);
+ console.log('root height bands',bands,'total',roots.length);
+ for(const [x,z] of [[-30,-25],[-15,14],[-47,-18]]){
+  assert.ok(Math.abs(meadowCluster(x,z)-meadowCluster(x+.02,z))<.04);
+  assert.ok(meadowGrowth(x,z,0).height<=meadowGrowth(x,z,1).height);
+ }
+});
+test('every LOD keeps the same tallest blade plus distinct shorter blades and vertex budget',()=>{
+ for(let variant=0;variant<8;variant++)for(const level of [0,1,2]){
+  const g=masterplanBladeGeometry(variant,level),p=g.attributes.position,count=level===0?8+variant%5:level===1?5:3;
+  assert.equal(p.count,count*7);assert.equal(g.index.count,count*15);assert.equal(g.boundingBox.max.y,1);
+  const tips=Array.from({length:count},(_,i)=>p.getY(i*7+6));
+  assert.ok(Math.min(...tips)<.45&&tips[2]>.6&&tips[2]<.8,JSON.stringify(tips));
+  g.dispose();
+ }
+});
