@@ -14,7 +14,25 @@ import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
 import {PLAN,PLAN_WALK,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk} from './masterplanLayout.ts';
 // Filter once on the cyclic source samples. The last key duplicates frame zero.
 // Keep vertical bounce and lateral sway while reducing fore/aft camera-relative jitter.
+// Average neighboring orientations on the shortest arc across the loop seam.
+// Work from immutable samples so the filter adds no directional phase lag.
+function softenRotations(clip:THREE.AnimationClip){
+ for(const track of clip.tracks){
+  const n=track.times.length-1;
+  if(!track.name.endsWith('.quaternion')||n<5||Math.abs(track.times[n]-clip.duration)>.001)continue;
+  const src=track.values.slice();
+  const sample=(i:number)=>new THREE.Quaternion().fromArray(src,4*((i+n)%n)).normalize();
+  const strength=/Leg|Foot|Toe/.test(track.name)?.62:.44;
+  for(let i=0;i<n;i++){
+   const near=sample(i-1).slerp(sample(i+1),.5);
+   const far=sample(i-2).slerp(sample(i+2),.5);
+   sample(i).slerp(near.slerp(far,.18),strength).normalize().toArray(track.values,i*4);
+  }
+  track.values.set(track.values.subarray(0,4),4*n);
+ }
+}
 function settleGait(clip:THREE.AnimationClip){
+ softenRotations(clip);
  for(const track of clip.tracks){
   if(!/hips\.position$/i.test(track.name))continue;
   const n=track.times.length-1;
@@ -109,6 +127,8 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  function equip(value:boolean){equipped=value;hoe.updateCarry(value)}
  function swing(groundOffset:number,distance:number,contact:boolean,onImpact?:()=>void){if(hoe.active||jumping||!grounded)return false;hoe.start(THREE.MathUtils.clamp(groundOffset,-.18,.30),distance,contact,onImpact);return true}
  function requestJump(){if(grounded&&!jumping&&!hoe.active)requested=true}
+ let stillSeconds=0;
+ let visualY:number|undefined;
  function move(dx:number,dz:number,dt:number,animationDt=dt,sprint=false){
   if(hoe.active){dx=0;dz=0}
   const old=body.translation(),length=Math.hypot(dx,dz);
@@ -142,7 +162,11 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
     if(leftGround&&vy<=0&&grounded){landingPose=jumpPoseTime(clips.jump.duration,airTime,-1);landing=0;vy=0;controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);jumpVfx.land({x:n.x,y:n.y-height,z:n.z})}
    }
   }
-  const now=body.translation();actor.position.set(now.x,now.y-height,now.z);
+  const now=body.translation(),floorY=now.y-height;
+  // Suppress small capsule corrections without delaying jumps or large steps.
+  if(visualY===undefined||jumping||!grounded||Math.abs(floorY-visualY)>.09)visualY=floorY;
+  else visualY+=(floorY-visualY)*(1-Math.exp(-25*animationDt));
+  actor.position.set(now.x,visualY,now.z);
   const moved=Math.hypot(now.x-old.x,now.z-old.z)>.001;
   if(moved&&(jumping||loc.moving)){
    const angle=jumping?Math.atan2(now.x-old.x,now.z-old.z):Math.atan2(dx,dz),delta=Math.atan2(Math.sin(angle-actor.rotation.y),Math.cos(angle-actor.rotation.y));actor.rotation.y+=delta*(1-Math.exp(-16*animationDt))}
@@ -153,7 +177,10 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
    if(jumpMayFinish(leftGround,grounded,landing))jumping=false;
    if(landing>=0)landing+=animationDt;
   }
-  blendMotion(jumping?'jump':moved?loc.motion:'idle',animationDt);
+  // A single blocked sweep must not fade a moving gait into idle.
+  stillSeconds=moved?0:stillSeconds+animationDt;
+  const continuing=loc.moving&&stillSeconds<.075&&(active==='walk'||active==='run');
+  blendMotion(jumping?'jump':(moved||continuing)?loc.motion:'idle',animationDt);
   hoe.restore();mixer.update(animationDt);hoe.update(animationDt);hoe.updateCarry(equipped);
   jumpVfx.update(animationDt,actor.position,airTime,jumping&&landing<0);
   runVfx.track(actor.position,moved&&sprint&&grounded&&!jumping&&!hoe.active,animationDt);runVfx.update(animationDt);
