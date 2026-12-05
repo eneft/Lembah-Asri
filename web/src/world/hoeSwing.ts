@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {JUMP_FLIGHT_SECONDS,JUMP_GRAVITY,JUMP_UPWARD_SPEED,jumpPoseTime} from './characterAnimation.ts';
 
 // Shorter takeoff under the same gravity. Replay the full leg pose in less time.
-const STRIKE_SPEED_SCALE=.65;
+const STRIKE_SPEED_SCALE=.50;
 const STRIKE_FLIGHT=JUMP_FLIGHT_SECONDS*STRIKE_SPEED_SCALE;
 const vec = () => new THREE.Vector3();
 const quat = () => new THREE.Quaternion();
@@ -551,7 +551,7 @@ export class HoeSwing {
         const cosine=(socket.distanceToSquared(origin)-upper.lengthSq()-lower.lengthSq())/(2*upper.length()*lower.length());
         const flex=Math.acos(THREE.MathUtils.clamp(cosine,-1,1))-upper.angleTo(lower);
         const localAxis=axis.normalize().applyQuaternion(joint.getWorldQuaternion(quat()).invert());
-        secondary.fore.quaternion.premultiply(quat().setFromAxisAngle(localAxis,this.armLift*gripWeight*THREE.MathUtils.clamp(flex,-.20,.20)));
+        secondary.fore.quaternion.premultiply(quat().setFromAxisAngle(localAxis,gripWeight*THREE.MathUtils.clamp(flex,-.20,.20)));
         secondPalm.copy(this.palm(secondary.hand));
       }
       const correction=quat().setFromUnitVectors(secondPalm.clone().sub(origin).normalize(),socket.clone().sub(origin).normalize());
@@ -619,9 +619,12 @@ export class HoeSwing {
     const prepare=smooth(flight,STRIKE_FLIGHT*.26,STRIKE_FLIGHT*.68);
     this.reach=jumping ? .52*prepare+.48*smooth(landed,-STRIKE_FLIGHT*.58,catchTime):1;
     this.support=jumping?smooth(landed,-.045,catchTime):1;
-    const rise=smooth(flight,0,STRIKE_FLIGHT*.53);
+    const rise=smooth(flight,0,STRIKE_FLIGHT*.48);
+    // Carry the downswing through descent, with contact just after touchdown.
+    const down=smooth(landed,-STRIKE_FLIGHT*.52,catchTime);
     this.elapsed=!jumping||this.strikeClock<=.21?this.strikeClock:
-      THREE.MathUtils.lerp(.21,HOE_TIMING.windup,rise)+Math.max(0,landed-catchTime);
+      THREE.MathUtils.lerp(.21,HOE_TIMING.windup,rise)
+      +(HOE_TIMING.impact-HOE_TIMING.windup)*down+Math.max(0,landed-catchTime);
     if(this.elapsed>=HOE_TIMING.impact && this.onImpact){
       const strike=this.onImpact;
       this.onImpact=undefined;
