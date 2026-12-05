@@ -12,6 +12,8 @@ export function rockSites(){
    const a=angle+i*2.4,d=i===0?0:width*(.56+random()*.44);
    const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,size=width*f;
    if(Math.abs(x-PLAN.bridge.x)<2.1+size/2&&Math.abs(z-PLAN.bridge.z)<5)continue;
+   const garden=PLAN.garden;
+   if(Math.abs(x-garden.x)<garden.width*.53&&Math.abs(z-garden.z)<garden.depth*.53)continue;
    if(earthWeight(x,z)>.05)continue;
    const r=riverAt(x,z),wet=r.distance<r.half+.55;
    if(!river&&!['yard','meadow'].includes(grassZone(x,z)))continue;
@@ -48,6 +50,37 @@ export async function addMasterplanRocks(scene:THREE.Scene){
   const box=geometry.boundingBox!,dims=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
   geometry.translate(-center.x,-box.min.y,-center.z);
   const material=new THREE.MeshBasicMaterial({map:mat.map,toneMapped:false});
+  // Keep the original painted grain. Grow irregular moss on upper faces,
+  // using world coordinates so repeated instances have different patches.
+  material.customProgramCacheKey=()=>wet?'river-moss-v1':'field-moss-v1';
+  material.onBeforeCompile=shader=>{
+   const vary='varying vec3 mossP; varying float mossUp;\n';
+   shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    mossP=position;
+    mossUp=normal.y;
+    #ifdef USE_INSTANCING
+     mossP=(instanceMatrix*vec4(position,1.)).xyz;
+    #endif
+   `);
+   shader.fragmentShader=vary+`
+    float mossHash(vec2 p){return fract(sin(dot(p,vec2(41.7,93.1)))*13758.53);}
+    float mossNoise(vec2 p){
+     vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+     return mix(mix(mossHash(i),mossHash(i+vec2(1,0)),f.x),
+                mix(mossHash(i+vec2(0,1)),mossHash(i+vec2(1)),f.x),f.y);
+    }
+   `+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    vec2 mp=mossP.xz+mossP.y*vec2(.37,.68);
+    float speck=mossNoise(mp*48.);
+    float patchiness=.54*mossNoise(mp*3.)+.29*mossNoise(mp*12.)+.17*speck;
+    float cover=smoothstep(.58,.74,patchiness+.43*mossUp+${wet?'.08':'(-.18)'});
+    vec3 moss=mix(vec3(.047,.092,.021),vec3(.31,.43,.085),smoothstep(.32,.75,patchiness));
+    moss*=.62+.45*speck+.55*diffuseColor.g;
+    diffuseColor.rgb=mix(diffuseColor.rgb,moss,cover*.89);
+   `);
+  };
   for(const rows of cells.values()){
   const batch=new THREE.InstancedMesh(geometry,material,rows.length);
   batch.name=wet?'River boulders':'Meadow stones';

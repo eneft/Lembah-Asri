@@ -80,9 +80,7 @@ export function earthWeight(x:number,z:number){
  for(const route of routes){const d=nearest(x,z,route.points).distance;earth=Math.max(earth,1-smooth(route.width*.76,route.width+.45,d))}
  const yard=Math.hypot((x+33)/9,(z-5)/7);
  earth=Math.max(earth,1-smooth(.78,1.07,yard));
- const g=PLAN.garden;
- const patch=Math.max(Math.abs(x-g.x)/(g.width*.5),Math.abs(z-g.z)/(g.depth*.5));
- earth=Math.max(earth,1-smooth(.93,1.08,patch));
+ // The raised beds supply their own soil. Keep the continuous meadow underneath.
  const r=riverAt(x,z);return earth*smooth(r.half,r.half+.5,r.distance);
 }
 export function grassZone(x:number,z:number){
@@ -92,7 +90,7 @@ export function grassZone(x:number,z:number){
  if(Math.abs(x-house.x)<6.5&&Math.abs(z-house.z)<6.5)return 'none';
  if(Math.abs(x-shed.x)<2.6&&Math.abs(z-shed.z)<2.2)return 'none';
  if(Math.hypot(x-well.x,z-well.z)<1.4)return 'none';
- if(Math.abs(x-g.x)<g.width*.5+.25&&Math.abs(z-g.z)<g.depth*.5+.25)return 'none';
+ if(Math.abs(x-g.x)<g.width*.42&&Math.abs(z-g.z)<g.depth*.42)return 'none';
  if(futureFarm(x,z))return 'reserve';
  if(TREES.some(([tx,tz])=>Math.hypot(x-tx,z-tz)<.7))return 'none';
  return x>-48&&x<-9&&z>-16&&z<20?'yard':'meadow';

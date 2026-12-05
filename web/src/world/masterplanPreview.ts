@@ -44,12 +44,12 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  renderer.outputColorSpace=THREE.SRGBColorSpace;const canvasHost=document.createElement('div');canvasHost.className='game-canvas';canvasHost.append(renderer.domElement);host.append(canvasHost);
  const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,240);
  const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.47;controls.minDistance=12;controls.maxDistance=170;
- const views={river:[-42,7,31,-34,0,24],overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10],sky:[-29,3,9,-49,3,-15]} as const;
+ const views={beds:[-11,8,10,-17,0,2],river:[-42,7,31,-34,0,24],overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10],sky:[-29,3,9,-49,3,-15]} as const;
  function setView(key:keyof typeof views){const v=views[key];camera.position.set(v[0],v[1],v[2]);controls.target.set(v[3],v[4],v[5]);controls.update()}
- setView(new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
+ setView(new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  const buttons=document.createElement('div');buttons.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
  const status=document.createElement('div');status.textContent='Memuat terrain dan GLB…';banner.replaceChildren(status,buttons);
- for(const [k,label] of [['overview','Keseluruhan'],['river','Sungai'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas'],['sky','Langit']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
+ for(const [k,label] of [['overview','Keseluruhan'],['beds','Bedengan'],['river','Sungai'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas'],['sky','Langit']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
  const storyLink=document.createElement('a');storyLink.href=autoPlay?(chapterMode()?'?':'?bab=pulang'):'?masterplan=1'+(chapterMode()?'':'&bab=pulang');storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
  const link=document.createElement('a');link.href=previousWorldURL(storyModeQuery());link.textContent='Game sebelumnya';link.style.cssText='padding:6px;color:#513f2b';buttons.append(link);
  const moodLink=document.createElement('a');moodLink.href=skyMoodURL(location.search,night?'morning':'night');moodLink.textContent=night?'Kembali ke pagi':'Preview malam';moodLink.style.cssText='padding:6px;color:#513f2b';buttons.append(moodLink);
@@ -110,10 +110,16 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }));water.name='Continuous upstream downstream water';scene.add(water);
  // Existing four-row garden artwork and relief, not an added backyard farm.
  const gardenG=new THREE.PlaneGeometry(PLAN.garden.width,PLAN.garden.depth,64,64);gardenG.rotateX(-Math.PI/2);
- const gp=gardenG.attributes.position,uv=gardenG.attributes.uv,paint=new Float32Array(gp.count*3);
- for(let i=0;i<gp.count;i++){const x=gp.getX(i)+PLAN.garden.x,z=gp.getZ(i)+PLAN.garden.z;const profile=gardenProfile(uv.getX(i),1-uv.getY(i));gp.setXYZ(i,x,planHeight(x,z)+profile.height+FARM_OFFSET.y,z);paint.set([uv.getX(i),uv.getY(i),1],i*3)}
+ const gp=gardenG.attributes.position,uv=gardenG.attributes.uv,paint=new Float32Array(gp.count*3),border=new Float32Array(gp.count*4);
+ for(let i=0;i<gp.count;i++){const x=gp.getX(i)+PLAN.garden.x,z=gp.getZ(i)+PLAN.garden.z;const profile=gardenProfile(uv.getX(i),1-uv.getY(i));gp.setXYZ(i,x,planHeight(x,z)+profile.height+FARM_OFFSET.y,z);paint.set([uv.getX(i),uv.getY(i),1],i*3);
+  // Feather from the actual rounded ridges, keeping the strips between rows solid.
+  const fray=.065*Math.sin(6*x+4*z)+.045*Math.sin(12*z-9*x);
+  const opacity=profile.coverage*(1-THREE.MathUtils.smoothstep(profile.margin+fray,.26,.82));
+  border.set([1,1,1,opacity],i*4);
+ }
+ gardenG.setAttribute('color',new THREE.BufferAttribute(border,4));
  gardenG.setAttribute('gardenPaint',new THREE.BufferAttribute(paint,3));gardenG.computeVertexNormals();
- const gardenMaterial=new THREE.MeshBasicMaterial({map:garden,toneMapped:false});
+ const gardenMaterial=new THREE.MeshBasicMaterial({map:garden,toneMapped:false,vertexColors:true,transparent:true,alphaTest:.012});
  const farmSurface=new GardenSurface();farmSurface.bind(gardenMaterial,'y');await farmSurface.loadArt();
  farmSurface.crops.position.set(FARM_OFFSET.x,FARM_OFFSET.y,FARM_OFFSET.z);scene.add(farmSurface.crops);
  const storyMode=chapterMode();
@@ -290,7 +296,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  window.addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
  window.addEventListener('blur',resetInput);
  walkButton.onclick=()=>{if(!walk)return;walking=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
-  if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView(new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
+  if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView(new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
  if(!missing.length&&houseAnchor){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements,rockSolids).then(result=>{walk=result;daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
