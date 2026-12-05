@@ -24,8 +24,8 @@ export function meadowGrowth(x:number,z:number,randomHeight:number){
  const growth=clamp(.62*patch+.38*randomHeight+.24*profile.fringe+.19*fence+(zone==='reserve'?.11:zone==='yard'?-.13:0)-.36*trail);
  // Low open turf gives way to taller tufts around roots and fences.
  const tuft=clamp(growth+.11*profile.fringe+.06*fence);
- const height=.038+.072*smooth(.24,.55,tuft)+.33*smooth(.56,.90,tuft);
- return {height,width:(.60+.40*smooth(.31,.70,tuft))*(.86+.39*patch)*(.86+.28*randomHeight)*(1+.16*profile.fringe),patch,clear:profile.clear,trail,fence};
+ const height=.074+.085*smooth(.24,.55,tuft)+.29*smooth(.56,.90,tuft);
+ return {height,width:(.91+.09*smooth(.31,.70,tuft))*(.86+.39*patch)*(.86+.28*randomHeight)*(1+.16*profile.fringe),patch,clear:profile.clear,trail,fence};
 }
 /** Three distinct lengths must survive even the three-blade far LOD. */
 export const BLADE_LENGTHS=[1,.38,.70,.24,.84,.53,.32,.65,.46,.91,.59,.29] as const;
