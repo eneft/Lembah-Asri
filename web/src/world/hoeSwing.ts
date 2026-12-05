@@ -231,19 +231,19 @@ export class HoeSwing {
   private support=1;
   private reach=1;
   private armTime=0;
-  private readonly freeArm:{bone:THREE.Bone,sampler:THREE.Interpolant}[]=[];
+  private readonly jumpArms:{bone:THREE.Bone,sampler:THREE.Interpolant}[]=[];
   private armLift=0;
   private bodyLift=0;
   private readonly jumpTracks:{bone:THREE.Bone,sampler:THREE.Interpolant}[]=[];
   private jumpDuration=0;
   constructor(root: THREE.Group,jump?:THREE.AnimationClip) {
-    // Legs and the free left arm share the normal jump clock.
+    // Legs and both arms share the normal jump clock.
     if(jump){
       this.jumpDuration=jump.duration;
       for(const track of jump.tracks){
-        if(/^mixamorigLeft(Shoulder|Arm|ForeArm|Hand)\.quaternion$/.test(track.name)){
+        if(/^mixamorig(Left|Right)(Shoulder|Arm|ForeArm|Hand)\.quaternion$/.test(track.name)){
           const bone=root.getObjectByName(track.name.split('.')[0]);
-          if(bone instanceof THREE.Bone)this.freeArm.push({bone,sampler:track.createInterpolant()});
+          if(bone instanceof THREE.Bone)this.jumpArms.push({bone,sampler:track.createInterpolant()});
         }
         if(!/^mixamorig(Left|Right)(UpLeg|Leg|Foot|ToeBase)\.quaternion$/.test(track.name))continue;
         const joint=root.getObjectByName(track.name.split('.')[0]);
@@ -440,10 +440,22 @@ export class HoeSwing {
    * Fit only the shaft direction and the secondary socket to attainable
    * palms. If the secondary hand cannot reach, let it release naturally:
    * do not distort skin merely to pass a grip-distance test. */
+  private blendJumpArm(side:'Left'|'Right'){
+    const weight=(1-this.reach)*smooth(this.strikeClock,.08,.21);
+    if(weight<=0)return;
+    for(const {bone,sampler} of this.jumpArms){
+      if(!bone.name.startsWith('mixamorig'+side))continue;
+      this.remember(bone);
+      bone.quaternion.slerp(quat().fromArray(sampler.evaluate(this.armTime)),weight);
+    }
+  }
+
   private handLedTool(pose:Pose,beat:BodyBeat) {
     const primary=this.arms.find(a=>a.side===-1),secondary=this.arms.find(a=>a.side===1);
     if(!primary||!secondary)return;
     this.primaryPose(primary,pose);
+    // Sample the carrying hand before placing the rigid handle on its palm.
+    this.blendJumpArm('Right');
     const rootQ=this.root.getWorldQuaternion(quat());
     const primaryPalm=this.palm(primary.hand);
     // Preferred shaft follows the authored arc, not a fixed world position.
@@ -493,13 +505,7 @@ export class HoeSwing {
     // Blend from the authored jump into the reachable grip on descent.
     // Only the right hand controls the shaft until the feet touch down.
     this.assist(secondary,target,pole,pose.grip*smooth(this.reach,0,.45));
-    const free=(1-this.reach)*smooth(this.strikeClock,.11,.26);
-    if(free>0){
-      for(const {bone,sampler} of this.freeArm){
-        this.remember(bone);
-        bone.quaternion.slerp(quat().fromArray(sampler.evaluate(this.armTime)),free);
-      }
-    }
+    this.blendJumpArm('Left');
     // The secondary palm can steer the shaft a limited amount. The main
     // hand never loses its grip, even during transition back to locomotion.
     const secondPalm=this.palm(secondary.hand);

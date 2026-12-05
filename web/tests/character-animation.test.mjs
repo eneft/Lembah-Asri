@@ -375,7 +375,7 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
     if(frame>=13&&frame<=62){
       const u=prop.userData;
       assert.ok(u.hoePrimarySocketError<.002);
-      assert.ok(u.hoeArmAudit.every(a=>a.finite&&(a.side===1||a.wristDelta<.001)));
+      assert.ok(u.hoeArmAudit.every(a=>a.finite&&Number.isFinite(a.wristDelta)&&(frame<47||a.wristDelta<.001)));
       if(frame<=31){
         assert.equal(u.hoeSupportWeight,0);
         assert.ok(u.hoePalmErrors[0]>.12);
@@ -387,8 +387,8 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
       }
       clearance=Math.min(clearance,u.hoeClearance.headShaft);
     }
-    if(frame===19||frame===24||frame===28){
-      for(const name of ['LeftShoulder','LeftArm','LeftForeArm','LeftHand']){
+    if(frame>=13&&frame<=28){
+      for(const name of ['LeftShoulder','LeftArm','LeftForeArm','LeftHand','RightShoulder','RightArm','RightForeArm','RightHand']){
         const bone=model.getObjectByName('mixamorig'+name);
         const track=jump.tracks.find(t=>t.name===bone.name+'.quaternion');
         const t=jumpPoseTime(jump.duration,(frame/60-.21)/.65,-1);
