@@ -372,52 +372,52 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
   for(let frame=1;frame<=140;frame++){
     strike.restore();mixer.update(1/60);strike.update(1/60);
     peak=Math.max(peak,y()-base);
-    if(frame>=13&&frame<=55){
+    if(frame>=13&&frame<=62){
       const u=prop.userData;
       assert.ok(u.hoePrimarySocketError<.002);
-      assert.ok(u.hoeArmAudit.every(a=>a.finite&&Number.isFinite(a.wristDelta)&&(frame<40||a.wristDelta<.001)));
-      if(frame<=28){
+      assert.ok(u.hoeArmAudit.every(a=>a.finite&&Number.isFinite(a.wristDelta)&&(frame<47||a.wristDelta<.001)));
+      if(frame<=31){
         assert.equal(u.hoeSupportWeight,0);
         assert.ok(u.hoePalmErrors[0]>.12);
         assert.equal(hits,0);
       }
-      if(frame>=40){
+      if(frame>=47){
         assert.equal(u.hoeSupportWeight,1);
         maxGap=Math.max(maxGap,u.hoePalmErrors[0]);
       }
       clearance=Math.min(clearance,u.hoeClearance.headShaft);
     }
-    if(frame>=13&&frame<=18){
+    if(frame>=13&&frame<=20){
       for(const name of ['LeftShoulder','LeftArm','LeftForeArm','LeftHand','RightShoulder','RightArm','RightForeArm','RightHand']){
         const bone=model.getObjectByName('mixamorig'+name);
         const track=jump.tracks.find(t=>t.name===bone.name+'.quaternion');
-        const t=jumpPoseTime(jump.duration,(frame/60-.21)/.50,-1);
+        const t=jumpPoseTime(jump.duration,(frame/60-.21)/.65,-1);
         assert.ok(bone.quaternion.angleTo(new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(t)))<.002);
       }
     }
-    // Apex is near frame 25. The free hand is already reaching
+    // Apex is near frame 28. The free hand is already reaching
     // on ascent, while the right hand alone carries the hoe.
-    if(frame===23){
+    if(frame===26){
       assert.ok(prop.userData.hoeReach>.10);
       assert.equal(prop.userData.hoeSupportWeight,0);
       assert.ok(prop.userData.hoePalmErrors[0]>.12);
     }
-    if(frame===34){
+    if(frame===39){
       assert.ok(prop.userData.hoeReach>0&&prop.userData.hoeReach<1);
       assert.equal(hits,0);
     }
-    if(frame===25){
+    if(frame===28){
       const track=jump.tracks.find(t=>t.name===leg.name+'.quaternion');
       const {jumpPoseTime}=await import('../src/world/characterAnimation.ts');
-      const q=new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(jumpPoseTime(jump.duration,(frame/60-.21)/.50,-1)));
+      const q=new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(jumpPoseTime(jump.duration,(frame/60-.21)/.65,-1)));
       assert.ok(leg.quaternion.angleTo(q)<.002);
       assert.equal(hits,0);
     }
-    if(frame===37){
+    if(frame===45){
       assert.equal(hits,0);
       assert.ok(Math.abs(y()-base)<.08);
     }
-    if(frame===40){
+    if(frame===47){
       assert.equal(hits,1);
       assert.ok(Math.abs(y()-base)<.08);
       assert.ok(Math.abs(prop.userData.hoeBlade[1])<.13);
@@ -425,7 +425,7 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
   }
   console.log('Jump strike', {peak,maxGap,clearance});
   assert.ok(maxGap<.065&&clearance>.16);
-  assert.ok(peak>.25&&peak<.80);
+  assert.ok(peak>.60&&peak<.90);
   assert.equal(hits,1);
   assert.equal(strike.active,false);
   strike.dispose();
