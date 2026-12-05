@@ -5,6 +5,11 @@ const quat = () => new THREE.Quaternion();
 const smooth = THREE.MathUtils.smoothstep;
 type Limb = { upper: THREE.Bone; fore: THREE.Bone; hand: THREE.Bone; side: number };
 export const HOE_TIMING = Object.freeze({ windup: .43, impact: .67, hold: .83, pull: 1.02, end: 1.43 });
+// Visual hop in actor space. The collision capsule and camera stay grounded.
+export function hoeHop(t:number){
+  const u=THREE.MathUtils.clamp((t-.21)/(HOE_TIMING.impact-.21),0,1);
+  return 4*u*(1-u);
+}
 // Lower cutting edge of the existing angled hoe blade, in tool space.
 export const HOE_EDGE = new THREE.Vector3(0,1.14,.21);
 type Pose = { angle:number; y:number; z:number; bend:number; crouch:number; twist:number; grip:number };
@@ -210,6 +215,7 @@ export class HoeSwing {
   private readonly toes = new Map<THREE.Bone,THREE.Bone>();
   private plantedFeet: Array<{leg:Limb;target:THREE.Vector3;rotation:THREE.Quaternion;toe?:THREE.Vector3}>=[];
   private readonly root: THREE.Group;
+  private onImpact?:()=>void;
   private elapsed = 0;
   private ground = 0;
   private distance = .82;
@@ -283,7 +289,8 @@ export class HoeSwing {
     root.add(this.dust);
   }
 
-  start(groundOffset: number,distance=.82,contactSoil=true) {
+  start(groundOffset: number,distance=.82,contactSoil=true,onImpact?:()=>void) {
+    this.onImpact=onImpact;
     this.contactSoil=contactSoil;
     this.assistDeltas.clear();this.frameDt=0;
     this.carry.visible=false;
@@ -535,10 +542,19 @@ export class HoeSwing {
     this.restore();
     this.frameDt=dt;
     this.elapsed += dt;
+    if(this.elapsed>=HOE_TIMING.impact && this.onImpact){
+      const strike=this.onImpact;
+      this.onImpact=undefined;
+      strike();
+    }
     if (this.elapsed >= HOE_TIMING.end) { this.tool.visible = false; this.dust.visible=false; return; }
     const pose=sampleHoePose(this.elapsed,this.ground,this.distance);
     const root=this.root;
     const beat=sampleHoeBody(this.elapsed);
+    const hop=hoeHop(this.elapsed);
+    const load=smooth(this.elapsed,.04,.15)*(1-smooth(this.elapsed,.15,.24));
+    const lift=.34*hop-.09*load;
+    pose.y+=lift;
     const feet=this.plantedFeet;
     const rootQ=root.getWorldQuaternion(quat());
     // Lower the center of mass, then solve the legs to the original planted
@@ -546,7 +562,7 @@ export class HoeSwing {
     if(this.hips?.parent && feet.length===2){
       this.positions.set(this.hips,this.hips.position.clone());
       const p=root.worldToLocal(this.hips.getWorldPosition(vec()));
-      p.y-=pose.crouch;p.z+=beat.shift;p.x+=beat.lateral;
+      p.y+=lift-pose.crouch;p.z+=beat.shift;p.x+=beat.lateral;
       this.hips.position.copy(this.hips.parent.worldToLocal(root.localToWorld(p)));
       this.turn(this.hips,pose.bend*.12,beat.pelvisYaw,beat.pelvisRoll);
       // Front foot stays planted; rear heel rolls around its toe, not the ankle.
@@ -556,6 +572,8 @@ export class HoeSwing {
         const roll=leg.side===-1&&toe?beat.heel:0;
         const heelQ=quat().setFromAxisAngle(vec().set(1,0,0),roll);
         const localTarget=toe&&roll?target.clone().sub(toe).applyQuaternion(heelQ).add(toe):target.clone();
+        localTarget.y+=hop*(leg.side===1?.43:.39);
+        localTarget.z+=hop*leg.side*.09;
         const pole=localTarget.clone();
         pole.y+=.40;pole.z+=.65;pole.x+=leg.side*.07;
         grip(leg,root.localToWorld(localTarget),root.localToWorld(pole),pose.grip);
