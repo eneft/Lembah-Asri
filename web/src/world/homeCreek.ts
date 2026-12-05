@@ -385,11 +385,13 @@ function creekRibbon(side:-1|0|1|2|3,start:number=CREEK.start,end:number=CREEK.e
           float localTime=uCreekTime*.72;
           vec2 drift=vec2(.018*sin(p.y*2.3-localTime)+.008*sin(p.y*5.1+localTime*.4),
                           .014*sin(p.x*2.8+p.y*.8-localTime*.63));
+          vec3 paintedWater=vec3(.13,.365,.36);
           float luminance=.23;
           #ifdef USE_MAP
             vec2 currentUV=vMapUv+drift;
             currentUV.x=clamp(currentUV.x,.003,.997);
-            luminance=dot(texture2D(map,currentUV).rgb,vec3(.21,.71,.08));
+            paintedWater=texture2D(map,currentUV).rgb;
+            luminance=dot(paintedWater,vec3(.21,.71,.08));
           #endif
           float brush=smoothstep(.035,.36,luminance);
           // Gentle hand-painted turquoise replaces the old near-black pool.
@@ -403,6 +405,8 @@ function creekRibbon(side:-1|0|1|2|3,start:number=CREEK.start,end:number=CREEK.e
           float highlight=smoothstep(.89,.992,flow*.62+crest*.38);
           float lightPatch=smoothstep(.12,.91,sin(p.y*1.37+p.x*2.7)+.55*sin(p.x*4.1-p.y*.83));
           vec3 clearWater=mix(pool,margin,shoal);
+          // Retain the original painted hues and strokes, fading into clear shallows.
+          clearWater=mix(clearWater,paintedWater,mix(.66,.32,shoal));
           clearWater*=1.0+.018*sin(p.y*.49+p.x*.27);
           diffuseColor.rgb=clearWater+vec3(.12,.17,.16)*highlight*lightPatch;
           // Shallow water reveals real GLB riverbed stones and cobbles.
