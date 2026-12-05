@@ -387,13 +387,20 @@ test('real production FBX hoe pose preserves original rig and primary palm throu
       }
       clearance=Math.min(clearance,u.hoeClearance.headShaft);
     }
-    if(frame>=13&&frame<=28){
+    if(frame>=13&&frame<=20){
       for(const name of ['LeftShoulder','LeftArm','LeftForeArm','LeftHand','RightShoulder','RightArm','RightForeArm','RightHand']){
         const bone=model.getObjectByName('mixamorig'+name);
         const track=jump.tracks.find(t=>t.name===bone.name+'.quaternion');
         const t=jumpPoseTime(jump.duration,(frame/60-.21)/.65,-1);
         assert.ok(bone.quaternion.angleTo(new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(t)))<.002);
       }
+    }
+    // Apex is just after frame 28. The free hand is already reaching
+    // on ascent, while the right hand alone carries the hoe.
+    if(frame===26){
+      assert.ok(prop.userData.hoeReach>.10);
+      assert.equal(prop.userData.hoeSupportWeight,0);
+      assert.ok(prop.userData.hoePalmErrors[0]>.12);
     }
     if(frame===39){
       assert.ok(prop.userData.hoeReach>0&&prop.userData.hoeReach<1);
