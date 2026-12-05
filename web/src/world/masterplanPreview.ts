@@ -1,3 +1,4 @@
+import {addMasterplanRocks} from './masterplanRocks.ts';
 import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
 import {previousWorldURL} from './worldRoute.ts';
 import {createMasterplanTerrain,TERRAIN_UV_REVISION} from './masterplanTerrain.ts';
@@ -171,10 +172,11 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const ramp=masterplanRampGeometry();
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
  const wood=new THREE.Mesh(approach,basic('#956d48'));wood.name='Bridge approach ramps';scene.add(wood);
+ const rockSolids=await addMasterplanRocks(scene);
  const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
  host.dataset.skyMood=mood;
  if(night){water.material.uniforms.visualNight={value:1};water.material.fragmentShader='uniform float visualNight;\n'+water.material.fragmentShader.replace('gl_FragColor=vec4(c,1.);','gl_FragColor=vec4(c*mix(vec3(1.),vec3(.18,.28,.46),visualNight),1.);');water.material.needsUpdate=true;}
- for(const o of scene.children){if(/^(Rumah utama existing|Sumur existing|Gudang existing|Existing tropical tree|Imported tree 03|Existing bamboo fence|Existing bridge)/.test(o.name))daylight.markCaster(o)}
+ for(const o of scene.children){if(/^(Rumah utama existing|Sumur existing|Gudang existing|Existing tropical tree|Imported tree 03|Existing bamboo fence|River boulders|Meadow stones|Existing bridge)/.test(o.name))daylight.markCaster(o)}
  const cloudReady=await daylight.loadClouds();host.dataset.clouds=cloudReady?'ready':'fallback';host.dataset.lighting=MASTERPLAN_LIGHT;
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(meadow.roots);host.dataset.meadowRevision=meadow.group.userData.revision;
  let walking=false,touchRun=false,cameraY=0,exporting=false,developerMode=new URLSearchParams(location.search).get('dev')==='1',showFPS=false,perfSeconds=0,perfFrames=0;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;
@@ -291,7 +293,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView(new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
  if(!missing.length&&houseAnchor){
-  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements).then(result=>{walk=result;daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
+  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements,rockSolids).then(result=>{walk=result;daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
  status.textContent='Lembah Asri — Masterplan 3D v2.7 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
@@ -315,3 +317,4 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   if(showFPS){perfSeconds+=rawTime;perfFrames++;if(perfSeconds>=1){perfReading.textContent=Math.round(perfFrames/perfSeconds)+' FPS · '+renderer.info.render.calls+' draw · '+renderer.info.render.triangles.toLocaleString('id-ID')+' tris';perfSeconds=perfFrames=0}}
  });
 }
+

@@ -21,13 +21,14 @@ export function masterplanRampGeometry(){
  for(let i=0;i<3;i++){const a=i*2,c=a+2;indices.push(a,c,a+1,a+1,c,c+1)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();return g;
 }
-export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number,importedTrees:readonly ImportedTreePlacement[]=[]){
+export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number,importedTrees:readonly ImportedTreePlacement[]=[],rocks:readonly {x:number,z:number,size:number,base:number,height:number}[]=[]){
  await RAPIER.init();
  const world=new RAPIER.World({x:0,y:-9.81,z:0});
  const fixed=world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
  const mesh=(g:THREE.BufferGeometry)=>world.createCollider(RAPIER.ColliderDesc.trimesh(
   new Float32Array(g.getAttribute('position').array),new Uint32Array(g.index!.array),RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
  mesh(ground);mesh(garden);mesh(ramp);
+ for(const p of rocks)world.createCollider(RAPIER.ColliderDesc.cylinder(p.height/2,p.size*.39).setTranslation(p.x,p.base+p.height/2,p.z),fixed);
  const houseMesh=makeHouseCollisionMesh(house);
  world.createCollider(RAPIER.ColliderDesc.trimesh(houseMesh.vertices,houseMesh.indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
  function solid(x:number,z:number,halfX:number,halfZ:number,h:number,yaw=0){
