@@ -458,18 +458,19 @@ test('uploaded cangkul retains original timing, body and finger channels',()=>{
 });
 
 import {characterBindBounds,fitActionCharacter} from '../src/world/nativeHoeHeight.ts';
-test('native hoe matches existing character dimensions and floor using only an outer transform',async()=>{
+test('native hoe matches height without flattening the authored T-pose into arms-down reference bounds',async()=>{
  const THREE=await import('three');
  const actor=new THREE.Group();actor.position.set(12,3,-9);actor.rotation.y=.8;
  const reference=new THREE.Group(),source=new THREE.Group();
- const a=new THREE.SkinnedMesh(new THREE.BoxGeometry(.5,168,.4)),b=new THREE.SkinnedMesh(new THREE.BoxGeometry(.7,190,.4));
+ const a=new THREE.SkinnedMesh(new THREE.BoxGeometry(52,168,47)),b=new THREE.SkinnedMesh(new THREE.BoxGeometry(145,190,57));
  reference.scale.setScalar(.01);reference.position.y=.84;reference.add(a);actor.add(reference);
  source.position.y=15;source.add(b);const original=source.position.clone(),originalScale=source.scale.clone(),vertices=b.geometry.attributes.position.array.slice();
  const fit=fitActionCharacter(actor,reference,source);
  assert.ok(Math.abs(fit.height-1.68)<1e-6);assert.ok(Math.abs(fit.fittedHeight-fit.height)<1e-6);
  assert.ok(Math.abs(fit.fittedFloor-fit.floor)<1e-6);assert.ok(Math.abs(fit.scale-1.68/190)<1e-8);
- assert.ok(fit.targetSize.every((v,i)=>Math.abs(v-fit.fittedSize[i])<1e-6));
- assert.ok(Math.abs(fit.axisScale[0]-.005/.7)<1e-8);assert.ok(Math.abs(fit.axisScale[2]-.004/.4)<1e-8);
+ assert.ok(fit.sourceSize.every((v,i)=>Math.abs(v*fit.scale-fit.fittedSize[i])<1e-6));
+ assert.ok(fit.axisScale.every(v=>Math.abs(v-fit.scale)<1e-10));
+ assert.ok(fit.fittedSize[0]>fit.targetSize[0]*2,'T-pose arm span must not be compressed to the idle mesh width');
  assert.deepEqual(source.position.toArray(),original.toArray());assert.deepEqual(source.scale.toArray(),originalScale.toArray());
  assert.deepEqual(b.geometry.attributes.position.array,vertices);assert.equal(source.parent,fit.wrapper);
  const bounds=characterBindBounds(source,actor);assert.ok(Math.abs(bounds.max.y-bounds.min.y-1.68)<1e-6);
