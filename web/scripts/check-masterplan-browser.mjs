@@ -8,8 +8,8 @@ const root=path.resolve('dist'),prefix='/Lembah-Asri/';
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.png':'image/png','.glb':'model/gltf-binary'};
 const server=createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');const file=path.resolve(root,url.pathname.slice(prefix.length)||'index.html');
- if(!url.pathname.startsWith(prefix)||!file.startsWith(root+path.sep)){res.writeHead(404).end();return}
- try{const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(data)}catch{res.writeHead(404).end()}
+ if(!url.pathname.startsWith(prefix)||!file.startsWith(root+path.sep)){console.error('QA server 404: '+url.pathname);res.writeHead(404).end();return}
+ try{const data=await readFile(file);res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(data)}catch{console.error('QA server missing file: '+url.pathname);res.writeHead(404).end()}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
@@ -17,7 +17,10 @@ try{
  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
  const page=await browser.newPage({viewport:{width:960,height:640},deviceScaleFactor:.75});
  await page.addInitScript(()=>{const events=new EventTarget();window.__THREE_DEVTOOLS__=events;events.addEventListener('observe',e=>{if(e.detail?.isScene)(window.masterplanQAScenes??=[]).push(e.detail)})});
- const failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('console',m=>{if(m.type()==='error')failures.push(m.text())});
+ const failures=[];
+ page.on('pageerror',e=>failures.push(e.stack||e.message));
+ page.on('console',m=>{if(m.type()==='error'){const location=m.location();failures.push(m.text()+(location.url?' @ '+location.url+':'+location.lineNumber:''))}});
+ page.on('response',r=>{if(r.status()>=400)failures.push('HTTP '+r.status()+' '+r.url())});
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1',{waitUntil:'domcontentloaded'});
  const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000}).catch(async error=>{throw Error('Terrain load failed: '+JSON.stringify(failures)+'; '+(await page.locator('body').innerText().catch(()=>'' )).slice(0,600)+'; '+error.message)});
  assert.equal(await host.getAttribute('data-terrain-uv'),'masterplan-global-uv-v3');
