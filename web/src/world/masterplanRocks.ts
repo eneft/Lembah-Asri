@@ -18,11 +18,11 @@ export function rockSites(){
    const r=riverAt(x,z),wet=r.distance<r.half+.55;
    if(!river&&!['yard','meadow'].includes(grassZone(x,z)))continue;
    const ground=planHeight(x,z),rise=size*(.34+random()*.32);
-   const submerged=river&&r.distance<r.half&&ground<r.water;
-   // Keep the original rock proportions; settle river rocks into the bed, never float them.
-   const height=rise+size*.23;
-   const base=submerged?Math.min(ground-size*.23,r.water-.09-height):ground-size*.23;
-   const top=base+height;
+   const base=ground-size*.23;
+   // Restore prominent mossy boulders and keep the smaller stones visible just under the water.
+   // All rocks are anchored to the bed, including the ones visible through the surface.
+   const inChannel=river&&r.distance<r.half&&ground<r.water;
+   const top=inChannel?(size<.46?Math.min(r.water-.035,Math.max(base+rise+size*.23,r.water-.16)):r.water+rise):Math.max(ground,wet?r.water:ground)+rise;
    sites.push({x,z,size,wet,base,height:top-base,yaw:random()*6.28});
   }
  }

@@ -46,28 +46,33 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
     const shore=.04+.21*Math.sin(s*.94)+.09*Math.sin(s*3.1)+.045*Math.sin(s*8.2);
     const lip=.86+.11*Math.sin(s*1.7)-.29*bluff+.055*Math.sin(5.7*s);
     const back=point(1.48,0),land=planHeight(back[0],back[2]);
-    const w=r.water,top=Math.max(w+.29+bluff*.46,land+.025)+.035*Math.sin(s*4);
-    const toe=w+.10+.05*Math.sin(s*2.1),foot=lip+.11*bluff;
+    const w=r.water,naturalTop=Math.max(w+.29+bluff*.46,land+.025)+.035*Math.sin(s*4);
+    // At crossings only flatten the grassy crest into the approach; never sink the bank wall.
+    const crossingTop=Math.max(w+.14,Math.min(naturalTop,land+.025));
+    const top=crossingTop+(naturalTop-crossingTop)*clear;
+    const toe=w-.035+.025*Math.sin(s*2.1),foot=lip+.11*bluff;
     const rim=toe+(top-toe)*(.23+.70*bluff);
     const profile:[number,number,number][]=[
-     [shore-.31,w-.15,0x62665b],[shore,w,0x737665],
-     [shore+.15,w+.052,0x85816a],[foot-.07,toe,0x817963],
+     [shore-.31,w-.23,0x62665b],[shore,w-.12,0x737665],
+     [shore+.15,w-.075,0x85816a],[foot-.07,toe,0x817963],
      [foot,toe+.025,0x57574b],[foot+.025,(rim+toe)/2,0x77705a],
      [lip+.09,rim-.045,0x616c42],[lip,rim,0x657f3c],
      [lip+.035,rim+.055,0x789b43],[1.14,top,0x80a84c],
      [1.51,land-.085,0x81aa52]];
-    const row=profile.map(([d,h,c],k)=>soil.vertex(point(d,h-(1-clear)*(Math.abs(land-w)+1.2)),c,1));
+    // Continuous soil geometry runs under the entire bridge. Clearance applies only to plants.
+    const row=profile.map(([d,h,c])=>soil.vertex(point(d,h),c,1));
     if(last.length)for(let k=1;k<row.length;k++)soil.quad(last[k-1],last[k],row[k],row[k-1]);
     last=row;
-    if(clear<1)continue;
     for(let k=0;k<(rand()<.45?2:1);k++){
      const f=rand(),d=shore+.15+f*(foot-.07-shore-.15);
-     const h=w+.052+f*(toe-w-.052),size=.024+.12*Math.pow(rand(),4);
+     const h=w-.075+f*(toe-w+.075),size=.024+.12*Math.pow(rand(),4);
      obj.position.fromArray(point(d,h,rand()*.13-.065));
      obj.scale.set(size,size*(.35+.42*rand()),size*(.55+.42*rand()));
      obj.rotation.set(rand()*.35,rand()*6.28,0);obj.updateMatrix();
      gravel.push(obj.matrix.clone());colors.push(new T.Color([0x857767,0xab9174,0x756e60,0xc3ad8b,0x716655][Math.floor(rand()*5)]));
     }
+    // Only vegetation and larger outcrops need crossing clearance.
+    if(clear<1)continue;
     // Curved blades arch over the shaded undercut. Taller fans grow in pockets.
     function fan(d:number,h:number,hanging:boolean){
      const blades=hanging?9:15;

@@ -68,15 +68,24 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  // One continuous water ribbon, both banks use exactly the terrain distance field.
  const wp:number[]=[],wi:number[]=[],flowUV:number[]=[];
  let distance=0;
- for(let i=0;i<RIVER.length;i++){const [x,z]=RIVER[i],a=RIVER[Math.max(0,i-1)],b=RIVER[Math.min(RIVER.length-1,i+1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),r=riverAt(x,z);
-  if(i)distance+=Math.hypot(x-a[0],z-a[1]);
-  // Extend below the sloping banks. Terrain depth clips the waterline.
-  for(const side of [-1,1]){
-   const span=side*(r.half+1.15);
-   wp.push(x-dz/len*span,r.water,z+dx/len*span);
-   flowUV.push(side,distance);
+ // Use the same dense station spacing and interpolated normals as the sculpted banks.
+ // Extend under the full bank so its continuous geometry, not the ribbon edge, sets the shoreline.
+ for(let i=1;i<RIVER.length;i++){
+  const a=RIVER[i-1],b=RIVER[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]),count=Math.ceil(len/.14);
+  const prev=RIVER[Math.max(0,i-2)],next=RIVER[Math.min(RIVER.length-1,i+1)];
+  for(let j=0;j<=count;j++){
+   if(i>1&&j===0)continue;
+   const t=j/count,x=a[0]+t*(b[0]-a[0]),z=a[1]+t*(b[1]-a[1]);
+   const dx=(b[0]-prev[0])*(1-t)+(next[0]-a[0])*t,dz=(b[1]-prev[1])*(1-t)+(next[1]-a[1])*t,norm=Math.hypot(dx,dz),r=riverAt(x,z);
+   const k=wp.length/3;
+   for(const side of [-1,1]){
+    const span=side*(r.half+1.52);
+    wp.push(x-dz/norm*span,r.water,z+dx/norm*span);
+    flowUV.push(side,distance+t*len);
+   }
+   if(k)wi.push(k-2,k-1,k,k-1,k+1,k);
   }
-  if(i){const k=(i-1)*2;wi.push(k,k+1,k+2,k+1,k+3,k+2)}
+  distance+=len;
  }
  const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(wp,3));wg.setIndex(wi);wg.computeVertexNormals();
  wg.setAttribute('uv',new THREE.Float32BufferAttribute(flowUV,2));
@@ -110,7 +119,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
     float glint=sin(x*48.+sin(drift*3.1)*2.+s*.7);
     float broken=smoothstep(.78,.99,glint)*smoothstep(.64,.99,sin(drift*8.+x*11.));
     c+=vec3(.10,.14,.14)*broken*patches*(1.-edge);
-    gl_FragColor=vec4(c,mix(.90,.66,edge));
+    gl_FragColor=vec4(c,mix(.80,.58,edge));
     #include <colorspace_fragment>
    }`
  }));water.name='Continuous upstream downstream water';scene.add(water);
@@ -188,7 +197,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const rockSolids=await addMasterplanRocks(scene);
  const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
  host.dataset.skyMood=mood;
- if(night){water.material.uniforms.visualNight={value:1};water.material.fragmentShader='uniform float visualNight;\n'+water.material.fragmentShader.replace('gl_FragColor=vec4(c,mix(.90,.66,edge));','gl_FragColor=vec4(c*mix(vec3(1.),vec3(.18,.28,.46),visualNight),mix(.90,.66,edge));');water.material.needsUpdate=true;}
+ if(night){water.material.uniforms.visualNight={value:1};water.material.fragmentShader='uniform float visualNight;\n'+water.material.fragmentShader.replace('gl_FragColor=vec4(c,mix(.80,.58,edge));','gl_FragColor=vec4(c*mix(vec3(1.),vec3(.18,.28,.46),visualNight),mix(.80,.58,edge));');water.material.needsUpdate=true;}
  for(const o of scene.children){if(/^(Rumah utama existing|Sumur existing|Gudang existing|Existing tropical tree|Imported tree 03|Existing bamboo fence|River boulders|Meadow stones|Existing bridge)/.test(o.name))daylight.markCaster(o)}
  const cloudReady=await daylight.loadClouds();host.dataset.clouds=cloudReady?'ready':'fallback';host.dataset.lighting=MASTERPLAN_LIGHT;
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(meadow.roots);host.dataset.meadowRevision=meadow.group.userData.revision;
