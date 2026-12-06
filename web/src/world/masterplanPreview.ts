@@ -214,6 +214,32 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  settings.onclick=()=>{settingsPanel.hidden=!settingsPanel.hidden;settings.setAttribute('aria-expanded',String(!settingsPanel.hidden))};
  const modePicker=document.createElement('div');modePicker.className='control-mode-picker';modePicker.innerHTML='<label for="masterplan-control">Kontrol</label><select id="masterplan-control" aria-label="Mode kontrol"><option value="auto">Otomatis</option><option value="desktop">Desktop</option><option value="tablet">Tablet</option></select>';settingsPanel.append(modePicker);
  const modeSelect=modePicker.querySelector('select')!;modeSelect.value=preference;
+ const cameraDistances={far:9.5,near:6.2,close:3.8} as const;
+ type CameraPreset=keyof typeof cameraDistances;
+ let cameraPreset:CameraPreset='near',cameraDistance=cameraDistances.near as number;
+ try{const saved=localStorage.getItem('lembah-asri-camera');if(saved==='far'||saved==='near'||saved==='close')cameraPreset=saved}catch{}
+ const cameraPicker=document.createElement('div');cameraPicker.className='control-mode-picker';
+ cameraPicker.innerHTML='<label for="masterplan-camera">Kamera</label><select id="masterplan-camera" aria-label="Jarak kamera"><option value="far">Jauh</option><option value="near">Dekat</option><option value="close">Sangat dekat</option></select>';
+ settingsPanel.append(cameraPicker);
+ const cameraSelect=cameraPicker.querySelector('select')!;cameraSelect.value=cameraPreset;
+ cameraSelect.onchange=()=>{const value=cameraSelect.value;if(value==='far'||value==='near'||value==='close'){cameraPreset=value;try{localStorage.setItem('lembah-asri-camera',value)}catch{}}};
+ const cameraOffset=new THREE.Vector3();
+ function constrainGameplayCamera(dt:number){
+  cameraDistance=THREE.MathUtils.damp(cameraDistance,cameraDistances[cameraPreset],8,dt);
+  controls.target.x=THREE.MathUtils.clamp(controls.target.x,minX+.1,maxX-.1);
+  controls.target.z=THREE.MathUtils.clamp(controls.target.z,minZ+.1,maxZ-.1);
+  cameraOffset.copy(camera.position).sub(controls.target);
+  if(cameraOffset.lengthSq()<1e-8)cameraOffset.set(5,4,7);
+  cameraOffset.normalize();
+  let limit=cameraDistance;
+  if(cameraOffset.x>1e-6)limit=Math.min(limit,(maxX-.05-controls.target.x)/cameraOffset.x);
+  if(cameraOffset.x< -1e-6)limit=Math.min(limit,(minX+.05-controls.target.x)/cameraOffset.x);
+  if(cameraOffset.z>1e-6)limit=Math.min(limit,(maxZ-.05-controls.target.z)/cameraOffset.z);
+  if(cameraOffset.z< -1e-6)limit=Math.min(limit,(minZ+.05-controls.target.z)/cameraOffset.z);
+  camera.position.copy(controls.target).addScaledVector(cameraOffset,Math.max(.05,limit));
+  camera.lookAt(controls.target);
+  host.dataset.cameraPreset=cameraPreset;host.dataset.cameraDistance=camera.position.distanceTo(controls.target).toFixed(2);
+ }
  const oldLink=document.createElement('a');oldLink.href=previousWorldURL(storyModeQuery());oldLink.textContent='Game sebelumnya';settingsPanel.append(oldLink);
  const skyLink=moodLink.cloneNode(true) as HTMLAnchorElement;skyLink.removeAttribute('style');settingsPanel.append(skyLink);
  const overviewButton=document.createElement('button');overviewButton.textContent='Lihat masterplan';overviewButton.onclick=()=>walkButton.click();settingsPanel.append(overviewButton);
@@ -296,7 +322,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  window.addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
  window.addEventListener('blur',resetInput);
  walkButton.onclick=()=>{if(!walk)return;walking=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
-  if(walking){cameraY=walk.actor.position.y;controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7));controls.update()}else setView(new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
+  controls.enablePan=!walking;controls.enableZoom=!walking;controls.minDistance=walking?.05:12;controls.maxDistance=walking?10:170;
+  if(walking){cameraY=walk.actor.position.y;cameraDistance=cameraDistances[cameraPreset];controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7).normalize().multiplyScalar(cameraDistance));controls.update();constrainGameplayCamera(0)}else setView(new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
  if(!missing.length&&houseAnchor){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements,rockSolids).then(result=>{walk=result;daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent='Jelajah dengan karakter';if(autoPlay)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
@@ -319,7 +346,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    const delta=walk.actor.position.clone().sub(before);const nextY=followJumpCameraHeight(cameraY,walk.actor.position.y,walk.takeoffY,walk.jumping,frameTime);delta.y=nextY-cameraY;cameraY=nextY;camera.position.add(delta);controls.target.add(delta);
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
   }
-  controls.update();meadow.update(camera,elapsed);daylight.gradeDynamic(farmSurface.crops);daylight.update(camera,controls.target,walk?.actor,frameTime,elapsed);renderer.render(scene,camera);
+  controls.update();if(walking&&walk)constrainGameplayCamera(frameTime);meadow.update(camera,elapsed);daylight.gradeDynamic(farmSurface.crops);daylight.update(camera,controls.target,walk?.actor,frameTime,elapsed);renderer.render(scene,camera);
   if(showFPS){perfSeconds+=rawTime;perfFrames++;if(perfSeconds>=1){perfReading.textContent=Math.round(perfFrames/perfSeconds)+' FPS · '+renderer.info.render.calls+' draw · '+renderer.info.render.triangles.toLocaleString('id-ID')+' tris';perfSeconds=perfFrames=0}}
  });
 }
