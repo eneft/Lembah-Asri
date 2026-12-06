@@ -24,6 +24,8 @@ function surface(name:string){
 
 export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Texture}){
  const soil=surface(BANK_NAME),plants=surface('Trailing turf, ferns and rushes');
+ // Texture coordinates only: original station distance, cross-bank UV and height relative to water.
+ const bankPaintUV:number[]=[];
  const gravel:T.Matrix4[]=[],colors:T.Color[]=[];
  let seed=7261;
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -60,7 +62,10 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
      [lip+.035,rim+.055,0x789b43],[1.14,top,0x80a84c],
      [1.51,land-.085,0x81aa52]];
     // Continuous soil geometry runs under the entire bridge. Clearance applies only to plants.
-    const row=profile.map(([d,h,c])=>soil.vertex(point(d,h),c,1));
+    const row=profile.map(([d,h,c],k)=>{
+     bankPaintUV.push(1-k/(profile.length-1),distance+t*len,h-w);
+     return soil.vertex(point(d,h),c,1);
+    });
     if(last.length)for(let k=1;k<row.length;k++)soil.quad(last[k-1],last[k],row[k],row[k-1]);
     last=row;
     for(let k=0;k<(rand()<.45?2:1);k++){
@@ -110,6 +115,7 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
   }
  }
  const bank=soil.build();
+ bank.geometry.setAttribute('bankPaintUV',new T.Float32BufferAttribute(bankPaintUV,3));
  const leaves=plants.build();
  const low=new T.Color(...MEADOW_STYLE.low),high=new T.Color(...MEADOW_STYLE.high);
  for(const mesh of [bank,leaves]){
@@ -133,15 +139,24 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
   shader.uniforms.bankSoil={value:paint.soil};
   shader.uniforms.bankGrass={value:paint.grass};
   shader.uniforms.bankStones={value:paint.gravel};
-  shader.vertexShader='attribute vec2 fieldStyle; varying vec2 meadow; varying vec3 bankP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbankP=position; meadow=fieldStyle;');
-  shader.fragmentShader='varying vec2 meadow; varying vec3 bankP; uniform sampler2D bankSoil,bankGrass,bankStones;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.vertexShader='attribute vec2 fieldStyle; attribute vec3 bankPaintUV; varying vec2 meadow; varying vec3 bankP; varying vec3 oldBankUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbankP=position; meadow=fieldStyle; oldBankUV=bankPaintUV;');
+  shader.fragmentShader='varying vec2 meadow; varying vec3 bankP; varying vec3 oldBankUV; uniform sampler2D bankSoil,bankGrass,bankStones;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    vec3 base=diffuseColor.rgb;
    vec3 n=abs(normalize(cross(dFdx(bankP),dFdy(bankP))));
    vec2 q=bankP.xz;
-   vec3 dirt=mix(texture2D(bankSoil,bankP.xy*.48).rgb,texture2D(bankSoil,bankP.zy*.48).rgb,n.x);
-   dirt=mix(dirt,texture2D(bankSoil,q*.57).rgb,n.y);
-   vec3 pebbles=texture2D(bankStones,q*.48).rgb;
+   // Original 23 November painterly bank: dual-scale cross-section UV, no terrain displacement.
+   float crossBank=clamp(oldBankUV.x,0.,1.), s=oldBankUV.y;
+   float warp=.025*sin(s*.21+q.x*.10)+.012*sin(s*.46-q.x*.08);
+   vec2 detailUV=vec2(clamp(crossBank+warp,.015,.985),s/7.7+.09*sin(s*.09+q.x*.10));
+   vec2 macroUV=vec2(clamp(crossBank*.82+.09-warp*.65,.015,.985),s/29.3+.37+.09*sin(s*.045+q.x*.16));
+   detailUV.y=1.-abs(mod(detailUV.y,2.)-1.);
+   macroUV.y=1.-abs(mod(macroUV.y,2.)-1.);
+   vec3 dirt=mix(texture2D(bankSoil,detailUV).rgb,texture2D(bankSoil,macroUV).rgb,.31+.06*sin(s*.068+q.x*.15));
+   vec2 stoneUV=mat2(.87,-.49,.49,.87)*q*.47+vec2(.072*sin(q.y*.64),.060*sin(q.x*.87));
+   stoneUV.y+=oldBankUV.z*.42;
+   stoneUV=1.-abs(mod(stoneUV,2.)-1.);
+   vec3 pebbles=texture2D(bankStones,stoneUV).rgb;
    vec2 rotated=mat2(.81,-.39,.39,.81)*q;
    float variation=.5+.5*sin(q.x*.087+sin(q.y*.105)*1.7)*cos(q.y*.091-q.x*.047);
    vec3 art=mix(texture2D(bankGrass,q*.25).rgb,texture2D(bankGrass,rotated*.61).rgb,.26+.16*variation);
@@ -149,20 +164,13 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
    vec3 pigment=mix(vec3(${MEADOW_STYLE.low.join(',')}),vec3(${MEADOW_STYLE.high.join(',')}),meadow.x);
    vec3 turf=mix(pigment,art,${MEADOW_STYLE.textureWeight})*(1.-${MEADOW_STYLE.shelterDarken}*meadow.y);
    turf*=.85+.15*max(0.,dot(n,normalize(vec3(-.35,1.,.22))));
-   // Exposed bank is a compact, weathered cliff rather than loose orange soil.
-   float wall=1.-smoothstep(.25,.80,n.y);
-   vec3 rockFace=mix(texture2D(bankStones,bankP.xy*vec2(.42,1.65)).rgb,texture2D(bankStones,bankP.zy*vec2(.42,1.65)).rgb,n.x/(n.x+n.z+.001));
-   float strata=.5+.5*sin(bankP.y*23.+sin(q.x*1.5+q.y*.8)*1.7+sin(q.y*3.)*.42);
-   vec3 earth=base*clamp(.60+1.25*dirt,.58,1.25);
-   vec3 cliff=mix(earth,rockFace*vec3(.48,.51,.40),.42);
-   cliff*=.76+.24*smoothstep(.1,.8,strata);
-   earth=mix(earth,cliff,wall*.85);
-   earth=mix(earth,pebbles*vec3(.53,.59,.48),.27*n.y);
-   // Vertex-painted grass lip blends into the identical world-space meadow pigment.
+   // Restore the cool, wet, brush-painted stone face from the pre-PR91 material.
+   // The original stone overlay was 91%; preserve the new meadow pigment at the crest.
+   float dry=smoothstep(-.03,.245,oldBankUV.z);
+   vec3 wetStone=pebbles*mix(vec3(.49,.69,.64),vec3(.94,.88,.72),dry);
+   vec3 earth=mix(dirt,wetStone,.91);
    float green=base.g-base.r;
    float grassMask=smoothstep(.012,.105,green+(dirt.g-dirt.r)*.10);
-   float moss=smoothstep(.025,.10,green)*wall*(.35+.35*variation);
-   earth=mix(earth,turf*.64,moss);
    diffuseColor.rgb=mix(earth,turf,grassMask);
   `);
  };

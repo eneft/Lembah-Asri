@@ -200,7 +200,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const ramp=masterplanRampGeometry();
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
  const wood=new THREE.Mesh(approach,basic('#956d48'));wood.name='Bridge approach ramps';scene.add(wood);
- scene.add(...createBanks({soil:await tile('creek_bank_painted.webp'),grass,gravel:bed}));
+ scene.add(...createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed}));
  const rockSolids=await addMasterplanRocks(scene);
  const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
  host.dataset.skyMood=mood;
