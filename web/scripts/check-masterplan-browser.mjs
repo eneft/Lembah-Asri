@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import path from 'node:path';
 import {chromium} from 'playwright-core';
 const root=path.resolve('dist'),prefix='/Lembah-Asri/';
@@ -140,7 +141,7 @@ try{
  assert.ok(Math.abs(end[1])<.25,'character remains on terrain');
  await page.getByRole('button',{name:'Action',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('[data-swinging="true"]'),null,{timeout:20000});
- await page.waitForFunction(()=>{const scenes=window.masterplanQAScenes??[];const actor=scenes.map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const tool=actor?.getObjectByName('Cangkul');return tool?.visible&&tool.userData.hoeAnimationSource==='cangkul.fbx'&&tool.userData.hoeAnimationTracks>=20&&tool.userData.hoeAnimationDuration>2.7},null,{timeout:20000});
+ await page.waitForFunction(native=>{const scenes=window.masterplanQAScenes??[];const actor=scenes.map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const tool=actor?.getObjectByName('Cangkul');const original=actor?.getObjectByName('Original cangkul FBX skinned model');return tool?.visible&&tool.userData.hoeAnimationSource==='cangkul.fbx'&&tool.userData.hoeAnimationTracks>=20&&tool.userData.hoeAnimationDuration>2.7&&(!native||(actor.userData.nativeHoeAsset&&original?.visible&&tool.userData.hoeAnimationMode==='native-mesh-native-rig'&&original.animations[0].duration===tool.userData.hoeAnimationDuration&&original.animations[0].tracks.length===tool.userData.hoeAnimationTracks&&actor.children[0].visible===false))},existsSync('src/world/hoeAssets/cangkul.fbx'),{timeout:20000});
  assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('lembah-asri:home-garden:v1:')).length),0,'free swing never modifies farm');
  await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:60000});
  await page.screenshot({path:'artifacts/masterplan/character.jpg'});

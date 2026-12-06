@@ -1,3 +1,4 @@
+import type {NativeHoe} from './nativeHoe.ts';
 import {createUploadedHoeMotion,UPLOADED_HOE_DURATION,UPLOADED_HOE_IMPACT,UPLOADED_HOE_SOURCE} from './uploadedHoeMotion.ts';
 import * as THREE from 'three';
 import {JUMP_FLIGHT_SECONDS,JUMP_GRAVITY,JUMP_UPWARD_SPEED,jumpPoseTime} from './characterAnimation.ts';
@@ -238,7 +239,7 @@ export class HoeSwing {
   private readonly jumpTracks:{bone:THREE.Bone,sampler:THREE.Interpolant}[]=[];
   private jumpDuration=0;
   private readonly uploadedMotion?:ReturnType<typeof createUploadedHoeMotion>;
-  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false) {
+  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,private readonly nativeHoe?:NativeHoe) {
     // Legs and both arms share the normal jump clock.
     if(jump){
       this.jumpDuration=jump.duration;
@@ -253,7 +254,7 @@ export class HoeSwing {
       }
     }
     this.root=root;
-    if(useUploaded)this.uploadedMotion=createUploadedHoeMotion(root);
+    if(useUploaded&&!nativeHoe)this.uploadedMotion=createUploadedHoeMotion(root);
     const bone = (suffix: string) => {
       const object=root.getObjectByName('mixamorig'+suffix);
       return object instanceof THREE.Bone?object:undefined;
@@ -330,6 +331,7 @@ export class HoeSwing {
       rotation:this.root.getWorldQuaternion(quat()).invert().multiply(leg.hand.getWorldQuaternion(quat())),
       toe:this.toes.has(leg.hand)?this.root.worldToLocal(this.toes.get(leg.hand)!.getWorldPosition(vec())):undefined}));
     this.uploadedMotion?.begin();
+    this.nativeHoe?.start();
     this.ground = groundOffset;
     this.distance = THREE.MathUtils.clamp(distance,.62,.95);
     this.tool.visible = true;
@@ -645,10 +647,28 @@ export class HoeSwing {
     this.soilCrumbs();
   }
 
+  private updateNative(dt:number){
+    const motion=this.nativeHoe!;
+    const time=motion.update(dt);
+    const impact=Math.min(1.36,motion.clip.duration*.65);
+    motion.placeTool(this.tool);
+    this.tool.userData.hoeAnimationSource='cangkul.fbx';
+    this.tool.userData.hoeAnimationMode='native-mesh-native-rig';
+    this.tool.userData.hoeAnimationTime=time;
+    this.tool.userData.hoeAnimationDuration=motion.clip.duration;
+    this.tool.userData.hoeAnimationTracks=motion.clip.tracks.length;
+    this.tool.userData.hoeBlade=HOE_EDGE.clone().applyQuaternion(this.tool.quaternion).add(this.tool.position).toArray();
+    this.elapsed=HOE_TIMING.impact+time-impact;
+    if(time>=impact&&this.onImpact){const strike=this.onImpact;this.onImpact=undefined;strike();}
+    this.soilCrumbs();
+    if(time>=motion.clip.duration){motion.finish();this.tool.visible=false;this.dust.visible=false;}
+  }
+
   update(dt: number) {
     if (!this.active) return;
     // Also safe when called without an animation mixer (tests, first frame).
     this.restore();
+    if(this.nativeHoe){this.updateNative(dt);return;}
     if(this.uploadedMotion){this.updateUploaded(dt);return;}
     this.frameDt=dt;
     this.strikeClock+=dt;
@@ -762,6 +782,7 @@ export class HoeSwing {
 
   dispose() {
     this.restore();
+    if(this.nativeHoe&&this.active)this.nativeHoe.finish();
     for (const part of this.tool.children as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>[]) {
       part.geometry.dispose();
       part.material.dispose();
