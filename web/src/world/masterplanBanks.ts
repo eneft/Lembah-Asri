@@ -21,7 +21,7 @@ function surface(name:string){
  return {vertex,quad,ix,build};
 }
 
-export function createBanks(){
+export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Texture}){
  const soil=surface(BANK_NAME),plants=surface('Trailing turf, ferns and rushes');
  const gravel:T.Matrix4[]=[],colors:T.Color[]=[];
  let seed=7261;
@@ -42,20 +42,20 @@ export function createBanks(){
     const point=(d:number,h:number,u=0):P=>[x+nx*(r.half+d)+dx*u,h,z+nz*(r.half+d)+dz*u];
     const clear=smooth(1.85,3.45,Math.abs(x-PLAN.bridge.x));
     const bluff=smooth(-.65,.64,Math.sin(s*.62)+.45*Math.sin(s*1.39));
-    const shore=.09+.17*Math.sin(s*.94)+.06*Math.sin(s*3.1);
-    const lip=.83+.10*Math.sin(s*1.7)-.21*bluff;
+    const shore=.04+.21*Math.sin(s*.94)+.09*Math.sin(s*3.1)+.045*Math.sin(s*8.2);
+    const lip=.86+.11*Math.sin(s*1.7)-.29*bluff+.055*Math.sin(5.7*s);
     const back=point(1.48,0),land=planHeight(back[0],back[2]);
     const w=r.water,top=Math.max(w+.29+bluff*.46,land+.025)+.035*Math.sin(s*4);
     const toe=w+.10+.05*Math.sin(s*2.1),foot=lip+.11*bluff;
-    const rim=toe+(top-toe)*(.34+.51*bluff);
+    const rim=toe+(top-toe)*(.23+.70*bluff);
     const profile:[number,number,number][]=[
      [shore-.31,w-.15,0x706353],[shore,w,0x927350],
      [shore+.15,w+.052,0xc49a66],[foot-.07,toe,0xb68854],
      [foot,toe+.025,0x795031],[foot+.025,(rim+toe)/2,0xa87041],
      [lip+.09,rim-.045,0x644329],[lip,rim,0x52652a],
-     [lip+.035,rim+.055,0x91b642],[1.14,top,0x91b952],
-     [1.51,land-.085,0x83ad52]];
-    const row=profile.map(([d,h,c],k)=>soil.vertex(point(d,h-(1-clear)*(Math.abs(land-w)+1.2)),c,.92+.11*Math.sin(s*2+k*.47)+rand()*.12));
+     [lip+.035,rim+.055,0x789b43],[1.14,top,0x80a84c],
+     [1.51,land-.085,0x81aa52]];
+    const row=profile.map(([d,h,c],k)=>soil.vertex(point(d,h-(1-clear)*(Math.abs(land-w)+1.2)),c,1));
     if(last.length)for(let k=1;k<row.length;k++)soil.quad(last[k-1],last[k],row[k],row[k-1]);
     last=row;
     if(clear<1)continue;
@@ -69,39 +69,61 @@ export function createBanks(){
     }
     // Curved blades arch over the shaded undercut. Taller fans grow in pockets.
     function fan(d:number,h:number,hanging:boolean){
-     const blades=hanging?7:13;
+     const blades=hanging?9:15;
      for(let k=0;k<blades;k++){
-      const length=hanging?.11+.17*rand():.32+.56*rand(),spread=rand()-.5;
+      const length=hanging?.055+.21*rand():(d>foot-.04?.10+.21*rand():.32+.56*rand()),spread=rand()-.5;
       const reach=hanging?-.08-rand()*.16:spread*.63;
       const u=(rand()-.5)*(hanging?.15:.63),width=hanging?.024:.043;
-      const shade=.75+.35*rand();
+      const shade=.57+.48*rand();
       const v=(q:number,y:number,b:number,c:number)=>plants.vertex(point(d+reach*q,h+y,u*q+b),c,shade);
       const l=v(0,0,-width,0x4e742b),rr=v(0,0,width,0x5d842d);
       const mid=hanging?.06:length*.68;
-      const ml=v(.52,mid,-width,0x8eb333),mr=v(.52,mid,width,0xaac53e);
+      const ml=v(.52,mid,-width,0x8eb333),mr=v(.52,mid,width,0x91b542);
       plants.quad(l,rr,mr,ml);
-      plants.ix.push(ml,mr,v(1,hanging?-length:length,0,0xc1d653));
+      plants.ix.push(ml,mr,v(1,hanging?-length:length,0,0xacca56));
       if(!hanging&&k%2===0)for(let m=1;m<=5;m++){
        const q=m*.14,size=.085*(1-q*.8);
        for(const sign of [-1,1])plants.ix.push(v(q,length*q,0,0x567b2e),v(q+.13,length*(q+.13),0,0x86ad41),v(q+.08,length*(q+.13),sign*size,0xb6ce52));
       }
      }
     }
-    if(bluff>.17||rand()<.55)fan(lip+.035,rim+.047,true);
+    if(bluff+.22*Math.sin(s*4)>.22||rand()<.33)fan(lip+.035,rim+.047,true);
+    if(rand()<.72)fan(lip+.07,rim+.03,false);
+    if(rand()<.23)fan(1.14,top-.035,false);
+    // Outcrops interrupt the shoreline, with the lower half embedded in soil.
+    if(Math.sin(s*1.73)+.55*Math.sin(s*.47)>1.02&&rand()<.39){
+     const size=.23+.42*rand();
+     obj.position.fromArray(point(shore+.14,w+.04));
+     obj.scale.set(size,size*(.65+.58*rand()),size*.83);
+     obj.rotation.set(rand()*.4,rand()*6.28,rand()*.35);obj.updateMatrix();
+     gravel.push(obj.matrix.clone());colors.push(new T.Color(0x827f67));
+    }
     if(rand()<.105)fan(foot-.09,toe-.025,false);
    }
    distance+=len;
   }
  }
  const bank=soil.build();
- // Fine mottling breaks up the painted soil bands without another texture load.
- bank.material.onBeforeCompile=shader=>{
+ // Project the painted textures onto the bank in world space. Vertical
+ // faces use height as well as horizontal distance to avoid stretched streaks.
+ if(paint)bank.material.onBeforeCompile=shader=>{
+  shader.uniforms.bankSoil={value:paint.soil};
+  shader.uniforms.bankGrass={value:paint.grass};
+  shader.uniforms.bankStones={value:paint.gravel};
   shader.vertexShader='varying vec3 bankP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbankP=position;');
-  shader.fragmentShader='varying vec3 bankP;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.fragmentShader='varying vec3 bankP; uniform sampler2D bankSoil,bankGrass,bankStones;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
-   vec3 p=bankP*vec3(13.,23.,17.);
-   float fleck=sin(p.x+sin(p.y*2.)+p.z)*sin(p.z*.71-p.y+p.x*.38);
-   diffuseColor.rgb*=1.+.15*fleck+.065*sin(4.*p.x+p.z*3.+sin(p.y*6.));
+   vec3 base=diffuseColor.rgb;
+   vec3 n=abs(normalize(cross(dFdx(bankP),dFdy(bankP))));
+   vec2 q=bankP.xz;
+   vec3 dirt=mix(texture2D(bankSoil,bankP.xy*.48).rgb,texture2D(bankSoil,bankP.zy*.48).rgb,n.x);
+   dirt=mix(dirt,texture2D(bankSoil,q*.57).rgb,n.y);
+   vec3 pebbles=texture2D(bankStones,q*.48).rgb;
+   vec3 turf=texture2D(bankGrass,q*.38).rgb;
+   float grassMask=smoothstep(-.06,.07,base.g-base.r+(dirt.r-.33)*.24);
+   vec3 earth=base*clamp(.24+2.45*dirt,.44,1.48);
+   earth=mix(earth,pebbles*.74,.42*n.y*smoothstep(.09,.38,base.r));
+   diffuseColor.rgb=mix(earth,mix(base,turf,.66),grassMask);
   `);
  };
  const pebble=new T.IcosahedronGeometry(1,0);
