@@ -10,6 +10,25 @@ export function largestPaintSquare(mask:Uint8Array,n:number){
  }}
  return {x:bx,y:by,size:best};
 }
+/** Rasterize the union of UV triangles at pixel centres. Canvas alpha
+ * compositing each antialiased face creates false holes on shared edges,
+ * fragmenting a valid island into tiny squares and aborting world loading. */
+export function rasterizeRockUV(uv:THREE.BufferAttribute|THREE.InterleavedBufferAttribute,index:THREE.BufferAttribute|null,n:number,flipY=false){
+ const mask=new Uint8Array(n*n),count=index?index.count:uv.count;
+ const point=(j:number)=>{const k=index?index.getX(j):j;return [uv.getX(k)*n,(flipY?1-uv.getY(k):uv.getY(k))*n]};
+ for(let i=0;i+2<count;i+=3){
+  const [ax,ay]=point(i),[bx,by]=point(i+1),[cx,cy]=point(i+2);
+  const ux=bx-ax,uy=by-ay,vx=cx-ax,vy=cy-ay,det=ux*vy-uy*vx;
+  if(!Number.isFinite(det)||Math.abs(det)<1e-10)continue;
+  const x0=Math.max(0,Math.floor(Math.min(ax,bx,cx))),x1=Math.min(n,Math.ceil(Math.max(ax,bx,cx)));
+  const y0=Math.max(0,Math.floor(Math.min(ay,by,cy))),y1=Math.min(n,Math.ceil(Math.max(ay,by,cy)));
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+   const dx=x+.5-ax,dy=y+.5-ay,b=(dx*vy-dy*vx)/det,c=(ux*dy-uy*dx)/det;
+   if(b>=-1e-8&&c>=-1e-8&&b+c<=1+1e-8)mask[y*n+x]=1;
+  }
+ }
+ return mask;
+}
 let cached:Promise<THREE.CanvasTexture>|undefined;
 /** Extract real variant 02 paint inside its UV islands, never the mossy
  * variant 00 or atlas padding. Mirror the sample for a seam-free projection. */
@@ -19,18 +38,9 @@ export function loadPlainRockPaint(){
   const material=(Array.isArray(plain.material)?plain.material[0]:plain.material) as THREE.MeshStandardMaterial;
   const map=material.map;if(!map?.image)throw Error('Missing original land rock paint');
   const image=map.image as CanvasImageSource&{width:number;height:number};
-  const n=512,maskCanvas=document.createElement('canvas');maskCanvas.width=maskCanvas.height=n;
-  const maskCtx=maskCanvas.getContext('2d',{willReadFrequently:true})!;
-  const uv=plain.geometry.getAttribute('uv'),index=plain.geometry.getIndex(),count=index?index.count:uv.count;
-  maskCtx.fillStyle='#fff';
-  for(let i=0;i<count;i+=3){
-   maskCtx.beginPath();for(let k=0;k<3;k++){
-    const j=index?index.getX(i+k):i+k,x=uv.getX(j)*n,y=(map.flipY?1-uv.getY(j):uv.getY(j))*n;
-    if(k===0)maskCtx.moveTo(x,y);else maskCtx.lineTo(x,y);
-   }maskCtx.closePath();maskCtx.fill();
-  }
-  const data=maskCtx.getImageData(0,0,n,n).data,mask=new Uint8Array(n*n);
-  for(let i=0;i<mask.length;i++)mask[i]=data[4*i+3]>240?1:0;
+  const n=512;
+  const uv=plain.geometry.getAttribute('uv'),index=plain.geometry.getIndex();
+  const mask=rasterizeRockUV(uv,index,n,map.flipY);
   const box=largestPaintSquare(mask,n),pad=2,side=box.size-2*pad;
   if(side<8)throw Error('No usable original land rock UV patch');
   const tile=document.createElement('canvas');tile.width=tile.height=256;
@@ -39,7 +49,7 @@ export function loadPlainRockPaint(){
   const texture=new THREE.CanvasTexture(tile);texture.name='Land rock 02 original UV pigment';texture.colorSpace=THREE.SRGBColorSpace;
   texture.wrapS=texture.wrapT=THREE.MirroredRepeatWrapping;texture.anisotropy=4;
   texture.userData.rockPaintSource='original-variant-02';return texture;
- })();
+ })().catch(error=>{cached=undefined;throw error});
 }
 /** Three planar projections blended by the unchanged geometric normal. */
 export const ROCK_PAINT_GLSL=`
