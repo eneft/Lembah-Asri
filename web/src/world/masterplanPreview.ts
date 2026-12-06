@@ -1,3 +1,4 @@
+import {createBanks} from './masterplanBanks.ts';
 import {addMasterplanRocks} from './masterplanRocks.ts';
 import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
 import {previousWorldURL} from './worldRoute.ts';
@@ -101,7 +102,9 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
     vec3 shallows=mix(vec3(.16,.43,.37),gravel*vec3(.65,.94,.87),.56);
     vec3 c=mix(pool,shallows,edge);
     float patches=smoothstep(.22,.92,sin(1.47*s+3.*x)+.34*sin(s*3.1));
-    float froth=texture2D(foam,vec2(x*.95,drift*.21)).a;
+    vec2 foamUV=fract(vec2(x*.95,drift*.21));
+    vec2 fade=smoothstep(vec2(.02),vec2(.15),min(foamUV,1.-foamUV));
+    float froth=texture2D(foam,foamUV).a*fade.x*fade.y;
     c=mix(c,vec3(.8,.96,.91),froth*patches*edge*.62);
     c+=vec3(.12,.17,.16)*smoothstep(.91,.999,ripple)*patches*(1.-edge);
     gl_FragColor=vec4(c,1.);
@@ -178,6 +181,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const ramp=masterplanRampGeometry();
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
  const wood=new THREE.Mesh(approach,basic('#956d48'));wood.name='Bridge approach ramps';scene.add(wood);
+ scene.add(...createBanks());
  const rockSolids=await addMasterplanRocks(scene);
  const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
  host.dataset.skyMood=mood;

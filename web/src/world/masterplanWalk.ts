@@ -1,3 +1,4 @@
+import {BANK_NAME} from './masterplanBanks.ts';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
@@ -29,6 +30,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const mesh=(g:THREE.BufferGeometry)=>world.createCollider(RAPIER.ColliderDesc.trimesh(
   new Float32Array(g.getAttribute('position').array),new Uint32Array(g.index!.array),RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
  mesh(ground);mesh(garden);mesh(ramp);
+ const bank=scene.getObjectByName(BANK_NAME);if(bank instanceof THREE.Mesh)mesh(bank.geometry);
  for(const p of rocks)world.createCollider(RAPIER.ColliderDesc.cylinder(p.height/2,p.size*.39).setTranslation(p.x,p.base+p.height/2,p.z),fixed);
  const houseMesh=makeHouseCollisionMesh(house);
  world.createCollider(RAPIER.ColliderDesc.trimesh(houseMesh.vertices,houseMesh.indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
