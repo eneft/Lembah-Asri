@@ -1,4 +1,5 @@
 import type {NativeHoe} from './nativeHoe.ts';
+import {PAINTED_HOE_EDGE,type HoeProp} from './paintedHoe.ts';
 import {createUploadedHoeMotion,UPLOADED_HOE_DURATION,UPLOADED_HOE_IMPACT,UPLOADED_HOE_SOURCE} from './uploadedHoeMotion.ts';
 import * as THREE from 'three';
 import {JUMP_FLIGHT_SECONDS,JUMP_GRAVITY,JUMP_UPWARD_SPEED,jumpPoseTime} from './characterAnimation.ts';
@@ -56,14 +57,14 @@ function blend(a:Pose,b:Pose,u:number):Pose {
 
 /** Explicit pose phases. Anchor the blade edge, not the center of the handle,
  * at ground contact. Windup is slower than the gravity-assisted downswing. */
-export function sampleHoePose(time:number,ground:number,distance=.82):Pose {
+export function sampleHoePose(time:number,ground:number,distance=.82,cuttingEdge=HOE_EDGE):Pose {
   const angle=2.48;
-  const edge=HOE_EDGE.clone().applyAxisAngle(vec().set(1,0,0),angle);
+  const edge=cuttingEdge.clone().applyAxisAngle(vec().set(1,0,0),angle);
   const impact:Pose={angle,y:ground+.018-edge.y,z:distance-edge.z,bend:.65,crouch:.17,twist:.035,grip:1};
   const ready:Pose={angle:1.12,y:1.02,z:.24,bend:.12,crouch:.025,twist:0,grip:1};
   const raised:Pose={angle:-.92,y:1.31,z:.32,bend:-.095,crouch:.035,twist:-.10,grip:1};
   const pullAngle=2.67;
-  const pullEdge=HOE_EDGE.clone().applyAxisAngle(vec().set(1,0,0),pullAngle);
+  const pullEdge=cuttingEdge.clone().applyAxisAngle(vec().set(1,0,0),pullAngle);
   const pull:Pose={angle:pullAngle,y:ground+.11-pullEdge.y,z:distance-.16-pullEdge.z,bend:.43,crouch:.12,twist:.055,grip:1};
   const keys: Array<[number,Pose]> = [
     [0,{...ready,bend:0,crouch:0,grip:0}], [.115,ready], [HOE_TIMING.windup,raised],
@@ -197,6 +198,7 @@ export function limitArmSwing(base:THREE.Quaternion,desired:THREE.Quaternion,axi
 
 export class HoeSwing {
   private readonly tool = new THREE.Group();
+  private readonly cuttingEdge:THREE.Vector3;
   private readonly carry: THREE.Group;
   private readonly carryingHand?: THREE.Bone;
   private contactSoil=true;
@@ -240,8 +242,9 @@ export class HoeSwing {
   private jumpDuration=0;
   private readonly uploadedMotion?:ReturnType<typeof createUploadedHoeMotion>;
   private readonly nativeHoe?:NativeHoe;
-  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe) {
+  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe,paintedHoe?:HoeProp) {
     this.nativeHoe=nativeHoe;
+    this.cuttingEdge=(paintedHoe?PAINTED_HOE_EDGE:HOE_EDGE).clone();
     // Legs and both arms share the normal jump clock.
     if(jump){
       this.jumpDuration=jump.duration;
@@ -294,16 +297,21 @@ export class HoeSwing {
         const toe=bone(name+'ToeBase');if(toe)this.toes.set(foot,toe);
       }
     }
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(.019,.025,1.15,10),
-      new THREE.MeshBasicMaterial({color:0x976737}));
-    handle.position.y = .575;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(.19,.037,.23),
-      new THREE.MeshBasicMaterial({color:0x596365}));
-    blade.position.set(0,1.13,.095);
-    blade.rotation.x = -.23;
     this.tool.name = 'Cangkul';
     this.tool.visible = false;
-    this.tool.add(handle,blade);
+    if(paintedHoe){
+      this.tool.add(paintedHoe);
+      this.tool.userData.hoePropSource='cangkul.glb';
+    }else{
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(.019,.025,1.15,10),
+        new THREE.MeshBasicMaterial({color:0x976737}));
+      handle.position.y = .575;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(.19,.037,.23),
+        new THREE.MeshBasicMaterial({color:0x596365}));
+      blade.position.set(0,1.13,.095);
+      blade.rotation.x = -.23;
+      this.tool.add(handle,blade);
+    }
     root.add(this.tool);
     // Separate carried representation shares the swing geometry/materials.
     // The active flag remains tied only to the actual swing for locomotion.
@@ -478,15 +486,15 @@ export class HoeSwing {
     // During contact, align the blade with the requested soil point by changing
     // the prop's pose/socket, NEVER by extending or twisting the primary arm.
     const planting=smooth(pose.angle,1.65,2.48)*pose.grip;
-    const nominalEdge=HOE_EDGE.clone().applyAxisAngle(vec().set(1,0,0),pose.angle)
+    const nominalEdge=this.cuttingEdge.clone().applyAxisAngle(vec().set(1,0,0),pose.angle)
       .add(vec().set(-.035,pose.y,pose.z));
     const toBlade=this.root.localToWorld(nominalEdge).sub(primaryPalm);
     const length=toBlade.length();
     let primaryOffset=this.primaryGrip;
     if(planting>0&&length>.25){
-      const fitted=THREE.MathUtils.clamp(HOE_EDGE.y-Math.sqrt(Math.max(0,length*length-HOE_EDGE.z*HOE_EDGE.z)),.08,.67);
+      const fitted=THREE.MathUtils.clamp(this.cuttingEdge.y-Math.sqrt(Math.max(0,length*length-this.cuttingEdge.z*this.cuttingEdge.z)),.08,.67);
       primaryOffset=THREE.MathUtils.lerp(this.primaryGrip,fitted,planting);
-      const edge=HOE_EDGE.clone().sub(vec().set(0,primaryOffset,0)).applyQuaternion(preferred);
+      const edge=this.cuttingEdge.clone().sub(vec().set(0,primaryOffset,0)).applyQuaternion(preferred);
       const correction=quat().setFromUnitVectors(edge.normalize(),toBlade.normalize());
       preferred.premultiply(quat().slerp(correction,planting));
     }
@@ -571,7 +579,7 @@ export class HoeSwing {
     const secondaryError=secondPalm.distanceTo(socket);
     this.tool.userData.hoeSecondaryContact=secondaryError<.035&&gripWeight>.95;
     this.tool.userData.hoePrimarySocketError=this.palm(primary.hand).distanceTo(this.tool.localToWorld(vec().set(0,primaryOffset,0)));
-    this.tool.userData.hoeBlade=this.root.worldToLocal(this.tool.localToWorld(HOE_EDGE.clone())).toArray();
+    this.tool.userData.hoeBlade=this.root.worldToLocal(this.tool.localToWorld(this.cuttingEdge.clone())).toArray();
     this.tool.userData.hoeGround=this.ground;
     this.tool.userData.hoePalmErrors=[secondaryError,this.tool.userData.hoePrimarySocketError];
     const localPalm=this.root.worldToLocal(primaryPalm.clone());
@@ -630,12 +638,12 @@ export class HoeSwing {
       const preferred=quat().setFromUnitVectors(vec().set(0,1,0),normal);
       const target=vec().set(-.035,this.ground+.025,this.distance),toTarget=target.clone().sub(p);
       const planting=smooth(time,1.15,UPLOADED_HOE_IMPACT)*(1-smooth(time,1.82,2.24));
-      const grip=THREE.MathUtils.lerp(.42,THREE.MathUtils.clamp(HOE_EDGE.y-Math.sqrt(Math.max(0,toTarget.lengthSq()-HOE_EDGE.z*HOE_EDGE.z)),.18,1.02),planting);
-      const edge=HOE_EDGE.clone().sub(vec().set(0,grip,0));
+      const grip=THREE.MathUtils.lerp(.42,THREE.MathUtils.clamp(this.cuttingEdge.y-Math.sqrt(Math.max(0,toTarget.lengthSq()-this.cuttingEdge.z*this.cuttingEdge.z)),.18,1.02),planting);
+      const edge=this.cuttingEdge.clone().sub(vec().set(0,grip,0));
       const contact=toTarget.lengthSq()>1e-6?quat().setFromUnitVectors(edge.normalize(),toTarget.normalize()):preferred;
       this.tool.quaternion.copy(preferred).slerp(contact,planting);
       this.tool.position.copy(p).sub(vec().set(0,grip,0).applyQuaternion(this.tool.quaternion));
-      this.tool.userData.hoeBlade=HOE_EDGE.clone().applyQuaternion(this.tool.quaternion).add(this.tool.position).toArray();
+      this.tool.userData.hoeBlade=this.cuttingEdge.clone().applyQuaternion(this.tool.quaternion).add(this.tool.position).toArray();
       this.tool.userData.hoeGrip=[grip,Math.max(.04,grip-p.distanceTo(q))];
     }
     this.elapsed=HOE_TIMING.impact+time-UPLOADED_HOE_IMPACT;
@@ -659,7 +667,7 @@ export class HoeSwing {
     this.tool.userData.hoeAnimationTime=time;
     this.tool.userData.hoeAnimationDuration=motion.clip.duration;
     this.tool.userData.hoeAnimationTracks=motion.clip.tracks.length;
-    this.tool.userData.hoeBlade=HOE_EDGE.clone().applyQuaternion(this.tool.quaternion).add(this.tool.position).toArray();
+    this.tool.userData.hoeBlade=this.cuttingEdge.clone().applyQuaternion(this.tool.quaternion).add(this.tool.position).toArray();
     this.elapsed=HOE_TIMING.impact+time-impact;
     if(time>=impact&&this.onImpact){const strike=this.onImpact;this.onImpact=undefined;strike();}
     this.soilCrumbs();
@@ -699,7 +707,7 @@ export class HoeSwing {
       strike();
     }
     if (this.elapsed >= HOE_TIMING.end) { this.tool.visible = false; this.dust.visible=false; return; }
-    const pose=sampleHoePose(this.elapsed,this.ground,this.distance);
+    const pose=sampleHoePose(this.elapsed,this.ground,this.distance,this.cuttingEdge);
     const root=this.root;
     const beat=sampleHoeBody(this.elapsed);
     const hop=jumping?0:hoeHop(this.elapsed);
@@ -787,6 +795,7 @@ export class HoeSwing {
     if(this.nativeHoe&&this.active)this.nativeHoe.finish();
     for (const part of this.tool.children as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>[]) {
       part.geometry.dispose();
+      part.material.map?.dispose();
       part.material.dispose();
     }
     this.tool.removeFromParent();

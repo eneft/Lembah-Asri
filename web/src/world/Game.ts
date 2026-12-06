@@ -17,6 +17,7 @@ import { ChapterFarm } from './chapterFarm';
 import { chapterMode, type ChapterTask } from './homeChapter';
 import { HomeFarm, type FarmHUD } from './homeFarm';
 import { HoeSwing } from './hoeSwing';
+import {loadPaintedHoe} from './paintedHoe.ts';
 import { reachablePlot, farmKeys, type FarmAction } from './farmPlots';
 import { sculptGardenGround, plantingPlaces, gardenHeightAt, type GardenGround } from './gardenLayout';
 import { createHomeStage, HOME, type SolidCollider } from './homeStage';
@@ -597,7 +598,7 @@ export class Game {
     this.actions.idle = idleAction;
     // Start the actual FBX Idle immediately at full weight (no zero-length fade).
     this.activeMotion = activateCharacterMotion(this.actions, undefined, 'idle', 0);
-    this.hoe = new HoeSwing(actorRoot);
+    this.hoe = new HoeSwing(actorRoot,undefined,false,undefined,await loadPaintedHoe());
     return actorRoot;
   }
 
