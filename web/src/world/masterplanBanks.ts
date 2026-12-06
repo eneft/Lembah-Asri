@@ -1,3 +1,4 @@
+import {MEADOW_STYLE,sampleMeadowStyle} from './masterplanMeadowStyle.ts';
 import * as T from 'three';
 import {PLAN,RIVER,riverAt,planHeight,smooth} from './masterplanLayout.ts';
 
@@ -73,7 +74,7 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
      for(let k=0;k<blades;k++){
       const length=hanging?.055+.21*rand():(d>foot-.04?.10+.21*rand():.32+.56*rand()),spread=rand()-.5;
       const reach=hanging?-.08-rand()*.16:spread*.63;
-      const u=(rand()-.5)*(hanging?.15:.63),width=hanging?.024:.043;
+      const u=(rand()-.5)*(hanging?.15:.63),width=hanging?.009:.012;
       const shade=.57+.48*rand();
       const v=(q:number,y:number,b:number,c:number)=>plants.vertex(point(d+reach*q,h+y,u*q+b),c,shade);
       const l=v(0,0,-width,0x4e742b),rr=v(0,0,width,0x5d842d);
@@ -104,14 +105,31 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
   }
  }
  const bank=soil.build();
+ const leaves=plants.build();
+ const low=new T.Color(...MEADOW_STYLE.low),high=new T.Color(...MEADOW_STYLE.high);
+ for(const mesh of [bank,leaves]){
+  const {position,color}=mesh.geometry.attributes;
+  const field=new Float32Array(position.count*2);
+  const tint=new T.Color();
+  for(let i=0;i<position.count;i++){
+   const {patch,shelter}=sampleMeadowStyle(position.getX(i),position.getZ(i));
+   field.set([patch,shelter],2*i);
+   if(mesh===leaves){
+    // Retain blade shading while taking hue from the surrounding meadow.
+    tint.copy(low).lerp(high,patch).multiplyScalar((.38+color.getY(i))*(1-MEADOW_STYLE.shelterDarken*shelter));
+    color.setXYZ(i,tint.r,tint.g,tint.b);
+   }
+  }
+  if(mesh===bank)mesh.geometry.setAttribute('fieldStyle',new T.BufferAttribute(field,2));
+ }
  // Project the painted textures onto the bank in world space. Vertical
  // faces use height as well as horizontal distance to avoid stretched streaks.
  if(paint)bank.material.onBeforeCompile=shader=>{
   shader.uniforms.bankSoil={value:paint.soil};
   shader.uniforms.bankGrass={value:paint.grass};
   shader.uniforms.bankStones={value:paint.gravel};
-  shader.vertexShader='varying vec3 bankP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbankP=position;');
-  shader.fragmentShader='varying vec3 bankP; uniform sampler2D bankSoil,bankGrass,bankStones;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.vertexShader='attribute vec2 fieldStyle; varying vec2 meadow; varying vec3 bankP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbankP=position; meadow=fieldStyle;');
+  shader.fragmentShader='varying vec2 meadow; varying vec3 bankP; uniform sampler2D bankSoil,bankGrass,bankStones;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    vec3 base=diffuseColor.rgb;
    vec3 n=abs(normalize(cross(dFdx(bankP),dFdy(bankP))));
@@ -119,11 +137,17 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
    vec3 dirt=mix(texture2D(bankSoil,bankP.xy*.48).rgb,texture2D(bankSoil,bankP.zy*.48).rgb,n.x);
    dirt=mix(dirt,texture2D(bankSoil,q*.57).rgb,n.y);
    vec3 pebbles=texture2D(bankStones,q*.48).rgb;
-   vec3 turf=texture2D(bankGrass,q*.38).rgb;
+   vec2 rotated=mat2(.81,-.39,.39,.81)*q;
+   float variation=.5+.5*sin(q.x*.087+sin(q.y*.105)*1.7)*cos(q.y*.091-q.x*.047);
+   vec3 art=mix(texture2D(bankGrass,q*.25).rgb,texture2D(bankGrass,rotated*.61).rgb,.26+.16*variation);
+   art=mix(art,texture2D(bankGrass,mat2(.56,.83,-.83,.56)*q*.115+vec2(.23,.47)).rgb,.13);
+   vec3 pigment=mix(vec3(${MEADOW_STYLE.low.join(',')}),vec3(${MEADOW_STYLE.high.join(',')}),meadow.x);
+   vec3 turf=mix(pigment,art,${MEADOW_STYLE.textureWeight})*(1.-${MEADOW_STYLE.shelterDarken}*meadow.y);
+   turf*=.85+.15*max(0.,dot(n,normalize(vec3(-.35,1.,.22))));
    float grassMask=smoothstep(-.06,.07,base.g-base.r+(dirt.r-.33)*.24);
    vec3 earth=base*clamp(.24+2.45*dirt,.44,1.48);
    earth=mix(earth,pebbles*.74,.42*n.y*smoothstep(.09,.38,base.r));
-   diffuseColor.rgb=mix(earth,mix(base,turf,.66),grassMask);
+   diffuseColor.rgb=mix(earth,turf,grassMask);
   `);
  };
  const pebble=new T.IcosahedronGeometry(1,0);
@@ -133,5 +157,5 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
  const stones=new T.InstancedMesh(pebble,new T.MeshBasicMaterial({toneMapped:false,vertexColors:true}),gravel.length);
  stones.name='Shore gravel';
  gravel.forEach((m,i)=>{stones.setMatrixAt(i,m);stones.setColorAt(i,colors[i])});
- return [bank,plants.build(),stones];
+ return [bank,leaves,stones];
 }
