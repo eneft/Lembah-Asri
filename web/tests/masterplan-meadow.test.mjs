@@ -77,7 +77,7 @@ test('grass uses slender curved blades, not broad triangular leaf fans',()=>{
 
 import * as THREE from 'three';
 import {createBanks} from '../src/world/masterplanBanks.ts';
-import {rockSites,isChannelStone} from '../src/world/masterplanRocks.ts';
+import {rockSites,isChannelStone,CLEAN_CHANNEL_ROCK_FRAGMENT} from '../src/world/masterplanRocks.ts';
 test('river material-only pass preserves bank and gravel topology, matrices and texture UV coverage',()=>{
  const plain=createBanks(),texture=new THREE.Texture();
  const painted=createBanks({soil:texture,grass:texture,gravel:texture});
@@ -101,4 +101,10 @@ test('all channel stones, including submerged rocks, use clean mineral classific
   const r=riverAt(p.x,p.z);
   if(r.distance<r.half || (p.wet&&p.base+p.height<=r.water))assert.ok(isChannelStone(p));
  }
+});
+
+test('channel rock uses original painted UV luminance and removes only green moss, not stone grain',()=>{
+ assert.match(CLEAN_CHANNEL_ROCK_FRAGMENT,/mix\(diffuseColor\.rgb,stonePigment\*instanceTint,bakedMoss\)/);
+ assert.match(CLEAN_CHANNEL_ROCK_FRAGMENT,/greenExcess/);
+ assert.doesNotMatch(CLEAN_CHANNEL_ROCK_FRAGMENT,/mossNoise|vec3 mineral|fleck|vein/);
 });

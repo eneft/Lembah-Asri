@@ -44,6 +44,22 @@ export function isChannelStone(p:ReturnType<typeof rockSites>[number]):boolean{
  return r.distance<r.half || (p.wet&&p.base+p.height<=r.water);
 }
 
+// The GLB's plain and mossy variants share one original shaded UV atlas.
+// Keep its brushwork and baked crevices; only neutralize green baked moss.
+// This is the same base-rock shading used below for the exposed stones.
+export const CLEAN_CHANNEL_ROCK_FRAGMENT=`
+    #include <color_fragment>
+    float atlasMax=max(max(channelAtlas.r,channelAtlas.g),max(channelAtlas.b,.001));
+    float greenExcess=(channelAtlas.g-channelAtlas.r)/atlasMax;
+    float yellowGreen=(channelAtlas.g-channelAtlas.b)/atlasMax;
+    float bakedMoss=smoothstep(.005,.14,greenExcess)*smoothstep(.035,.22,yellowGreen);
+    float value=dot(channelAtlas,vec3(.299,.587,.114));
+    vec3 stonePigment=value*vec3(1.045,.985,.91);
+    vec3 instanceTint=diffuseColor.rgb/max(channelAtlas,vec3(.001));
+    diffuseColor.rgb=mix(diffuseColor.rgb,stonePigment*instanceTint,bakedMoss);
+    diffuseColor.rgb*=.84+.16*max(mossUp,0.);
+`;
+
 export async function addMasterplanRocks(scene:THREE.Scene){
  const source=await loadCuratedRockSource(),sites=rockSites();
  for(const style of ['channel','bank','field'] as const){
@@ -63,14 +79,13 @@ export async function addMasterplanRocks(scene:THREE.Scene){
   const material=new THREE.MeshBasicMaterial({map:mat.map,toneMapped:false});
   // Keep the original painted grain. Grow irregular moss on upper faces,
   // using world coordinates so repeated instances have different patches.
-  material.customProgramCacheKey=()=>clean?'river-clean-mineral-v1':wet?'river-moss-v2':'field-moss-v2';
+  material.customProgramCacheKey=()=>clean?'river-original-uv-no-moss-v2':wet?'river-moss-v2':'field-moss-v2';
   material.onBeforeCompile=shader=>{
-   const vary='varying vec3 mossP; varying float mossUp; varying vec3 rockLocal;\n';
+   const vary='varying vec3 mossP; varying float mossUp;\n';
    shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     mossP=position;
     mossUp=normal.y;
-    rockLocal=position;
     #ifdef USE_INSTANCING
      mossP=(instanceMatrix*vec4(position,1.)).xyz;
     #endif
@@ -87,20 +102,9 @@ export async function addMasterplanRocks(scene:THREE.Scene){
      return mix(mix(mix(mossHash(i),mossHash(i+a),f.x),mix(mossHash(i+b),mossHash(i+a+b),f.x),f.y),
                 mix(mix(mossHash(i+c),mossHash(i+c+a),f.x),mix(mossHash(i+c+b),mossHash(i+c+a+b),f.x),f.y),f.z);
     }
-   `+shader.fragmentShader.replace('#include <color_fragment>',clean?`
-    #include <color_fragment>
-    // Neutralize baked green pigment as well as disabling procedural moss.
-    // Original UV luminance is retained lightly, with local mineral grain
-    // that remains visible even on small stones or plain source variants.
-    float atlas=dot(diffuseColor.rgb,vec3(.299,.587,.114));
-    float broad=mossNoise(rockLocal*6.+mossP*.65);
-    float fleck=mossNoise(rockLocal*43.+mossP*.17);
-    float vein=1.-smoothstep(.025,.14,abs(sin(rockLocal.y*11.+rockLocal.x*3.+broad*2.8)));
-    float shade=.74+.26*max(mossUp,0.);
-    vec3 mineral=mix(vec3(.12,.135,.14),vec3(.36,.37,.365),broad);
-    mineral*=.76+.31*fleck+.15*vein;
-    diffuseColor.rgb=mix(mineral,vec3(atlas)*vec3(.94,1.,1.025),.30)*shade;
-   `:`
+   `+shader.fragmentShader.replace('#include <map_fragment>',clean
+    ? '#include <map_fragment>\nvec3 channelAtlas=diffuseColor.rgb;'
+    : '#include <map_fragment>').replace('#include <color_fragment>',clean?CLEAN_CHANNEL_ROCK_FRAGMENT:`
     #include <color_fragment>
     float broad=mossNoise(mossP*3.6);
     float fleck=mossNoise(mossP*15.+broad*1.8);
@@ -115,14 +119,14 @@ export async function addMasterplanRocks(scene:THREE.Scene){
   for(const rows of cells.values()){
   const batch=new THREE.InstancedMesh(geometry,material,rows.length);
   batch.name=wet?'River boulders':'Meadow stones';
-  batch.userData.rockMaterialStyle=clean?'clean-wet-mineral':wet?'bank-moss':'field-moss';
+  batch.userData.rockMaterialStyle=clean?'original-uv-no-moss':wet?'bank-moss':'field-moss';
   const obj=new THREE.Object3D();
   rows.forEach((p,i)=>{
    const scale=p.size/Math.max(dims.x,dims.z);
    obj.position.set(p.x,p.base,p.z);obj.rotation.y=p.yaw;
    obj.scale.set(scale,p.height/dims.y,scale);obj.updateMatrix();
    batch.setMatrixAt(i,obj.matrix);
-   batch.setColorAt(i,new THREE.Color(clean?'#ccd0d2':wet?'#c4d4bd':'#efdfc9').multiplyScalar(.81+.19*(i%7)/6));
+   batch.setColorAt(i,new THREE.Color(clean?'#efdfc9':wet?'#c4d4bd':'#efdfc9').multiplyScalar(.81+.19*(i%7)/6));
   });
   batch.computeBoundingSphere();scene.add(batch);
   }
