@@ -74,3 +74,31 @@ test('grass uses slender curved blades, not broad triangular leaf fans',()=>{
   }g.dispose();
  }
 });
+
+import * as THREE from 'three';
+import {createBanks} from '../src/world/masterplanBanks.ts';
+import {rockSites,isChannelStone} from '../src/world/masterplanRocks.ts';
+test('river material-only pass preserves bank and gravel topology, matrices and texture UV coverage',()=>{
+ const plain=createBanks(),texture=new THREE.Texture();
+ const painted=createBanks({soil:texture,grass:texture,gravel:texture});
+ for(let i=0;i<3;i++){
+  assert.deepEqual(painted[i].geometry.attributes.position.array,plain[i].geometry.attributes.position.array);
+  assert.deepEqual(painted[i].geometry.index?.array,plain[i].geometry.index?.array);
+ }
+ assert.deepEqual(painted[2].instanceMatrix.array,plain[2].instanceMatrix.array);
+ assert.equal(painted[0].geometry.attributes.bankPaintUV.count,painted[0].geometry.attributes.position.count);
+ const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+ painted[0].material.onBeforeCompile(shader,{});
+ assert.match(shader.fragmentShader,/grooveNext/);
+ assert.match(shader.fragmentShader,/undercut/);
+ assert.equal(painted[2].material.customProgramCacheKey(),'shore-gravel-mineral-v1');
+});
+test('all channel stones, including submerged rocks, use clean mineral classification',()=>{
+ const sites=rockSites(),clean=sites.filter(isChannelStone);
+ assert.ok(clean.length>0);
+ assert.ok(sites.some(p=>p.wet&&!isChannelStone(p)));
+ for(const p of sites){
+  const r=riverAt(p.x,p.z);
+  if(r.distance<r.half || (p.wet&&p.base+p.height<=r.water))assert.ok(isChannelStone(p));
+ }
+});

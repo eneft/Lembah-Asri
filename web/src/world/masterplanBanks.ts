@@ -165,10 +165,26 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
    vec3 turf=mix(pigment,art,${MEADOW_STYLE.textureWeight})*(1.-${MEADOW_STYLE.shelterDarken}*meadow.y);
    turf*=.85+.15*max(0.,dot(n,normalize(vec3(-.35,1.,.22))));
    // Restore the cool, wet, brush-painted stone face from the pre-PR91 material.
-   // The original stone overlay was 91%; preserve the new meadow pigment at the crest.
+   // Preserve the new meadow pigment at the crest while strengthening the cliff relief.
    float dry=smoothstep(-.03,.245,oldBankUV.z);
    vec3 wetStone=pebbles*mix(vec3(.49,.69,.64),vec3(.94,.88,.72),dry);
-   vec3 earth=mix(dirt,wetStone,.91);
+   // Painted relief only: actual mesh slope, recessed turf lip and directional
+   // texture gradients create depth without moving a single vertex.
+   float wall=1.-smoothstep(.22,.83,n.y);
+   vec2 cliffUV=vec2(clamp(crossBank+warp,.015,.985),s/3.85);
+   cliffUV.y=1.-abs(mod(cliffUV.y,2.)-1.);
+   vec3 cliffArt=texture2D(bankSoil,cliffUV).rgb;
+   vec3 luma=vec3(.299,.587,.114);
+   float groove=dot(cliffArt,luma);
+   float grooveNext=dot(texture2D(bankSoil,clamp(cliffUV+vec2(.012,.004),.002,.998)).rgb,luma);
+   float relief=clamp((groove-grooveNext)*3.2,-.27,.28);
+   float recess=(crossBank-.46)/.13;
+   float undercut=exp(-recess*recess);
+   float footShade=1.-smoothstep(-.04,.22,oldBankUV.z);
+   float contour=.72+.28*n.y+.10*n.x-.10*n.z;
+   vec3 earth=mix(dirt,wetStone,.78);
+   earth=mix(earth,mix(wetStone,cliffArt,.64),wall*.62);
+   earth*=clamp(contour+relief*wall-.20*undercut-.13*footShade+.10*wall*smoothstep(.28,.72,groove),.46,1.20);
    float green=base.g-base.r;
    float grassMask=smoothstep(.012,.105,green+(dirt.g-dirt.r)*.10);
    diffuseColor.rgb=mix(earth,turf,grassMask);
@@ -179,6 +195,30 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
  for(let i=0;i<normals.count;i++){const light=.74+.29*normals.getY(i)-.12*normals.getX(i);shades.push(light,light,light)}
  pebble.setAttribute("color",new T.Float32BufferAttribute(shades,3));
  const stones=new T.InstancedMesh(pebble,new T.MeshBasicMaterial({toneMapped:false,vertexColors:true}),gravel.length);
+ // Every small shore/bed stone gets mineral grain rather than a flat vertex tint.
+ // Local-space detail scales with each existing instance; no moss tint here.
+ stones.material.customProgramCacheKey=()=>'shore-gravel-mineral-v1';
+ stones.material.onBeforeCompile=shader=>{
+  const v='varying vec3 gravelLocal; varying vec3 gravelSeed;\n';
+  shader.vertexShader=v+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   gravelLocal=position;
+   gravelSeed=vec3(0.);
+   #ifdef USE_INSTANCING
+    gravelSeed=instanceMatrix[3].xyz;
+   #endif
+  `);
+  shader.fragmentShader=v+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec3 p=gravelLocal;
+   float brush=.5+.5*sin(9.*p.x+6.*p.y+4.*p.z+1.7*sin(8.*p.z)+gravelSeed.x);
+   float fleck=.5+.5*sin(37.*p.x+23.*p.y+31.*p.z+2.*sin(19.*p.y+gravelSeed.z));
+   float vein=1.-smoothstep(.025,.12,abs(sin(5.*p.y+2.*p.x+sin(p.z*6.))));
+   float value=dot(diffuseColor.rgb,vec3(.299,.587,.114));
+   vec3 mineral=mix(diffuseColor.rgb,vec3(value)*vec3(.98,1.,1.035),.68);
+   diffuseColor.rgb=mineral*(.78+.28*brush+.13*fleck+.09*vein);
+  `);
+ };
  stones.name='Shore gravel';
  gravel.forEach((m,i)=>{stones.setMatrixAt(i,m);stones.setColorAt(i,colors[i])});
  return [bank,leaves,stones];
