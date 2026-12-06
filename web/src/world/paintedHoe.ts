@@ -5,7 +5,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 export type HoeProp=THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;
 // Keep original GLB bytes, geometry and UVs; the asset uses +Y for the shaft
 // and +Z for the blade. The original animation and palm socket stay intact.
-export const PAINTED_HOE_EDGE=new THREE.Vector3(0,.942,.303);
+export const PAINTED_HOE_EDGE=new THREE.Vector3(0,.929,.303);
 
 export async function loadPaintedHoe():Promise<HoeProp|undefined>{
  let url:string|undefined;
