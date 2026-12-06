@@ -8,7 +8,9 @@ import {masterplanFarmHeight} from './masterplanFarm.ts';
 
 export const MASTERPLAN_LIGHT='masterplan-warm-daylight-v1';
 export const MASTERPLAN_SUN_OFFSET=new THREE.Vector3(-24,36,18);
-export const MASTERPLAN_SHADOW_INTERVAL=.15;
+// The moving skinned silhouette must use the same pose as the visible frame.
+export const masterplanShadowMapSize=(mobile:boolean)=>mobile?1536:2048;
+export const shouldRefreshMasterplanShadow=(visible:boolean,wasVisible:boolean,focusChanged:boolean)=>visible||wasVisible||focusChanged;
 export function createMasterplanShadowReceiver(source:THREE.Mesh){
  // Share exactly the sculpted mesh and indices; never change physical geometry.
  const material=new THREE.ShadowMaterial({color:HOME_WARM_MORNING.shadowColor,opacity:HOME_WARM_MORNING.shadowOpacity,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
@@ -33,7 +35,7 @@ export function createMasterplanDaylight(scene:THREE.Scene,renderer:THREE.WebGLR
  const sky=createMasterplanSky(mood,MASTERPLAN_SUN_OFFSET);scene.add(sky);
  const gradeNight=createNightPigmentPass();
  if(night){scene.background=new THREE.Color('#182647');scene.fog=new THREE.Fog('#657696',48,140);sun.color.set('#b8caff');sun.intensity=.55;hemisphere.color.set('#98b2dd');hemisphere.groundColor.set('#80778d');hemisphere.intensity=.80;fill.color.set('#b6bfe7');fill.intensity=.18;gradeNight(scene)}
- configureSunShadows(sun,mobile);sun.shadow.mapSize.set(1024,1024);
+ configureSunShadows(sun,mobile);const mapSize=Math.min(masterplanShadowMapSize(mobile),renderer.capabilities.maxTextureSize);sun.shadow.mapSize.set(mapSize,mapSize);
  sun.shadow.radius=3;sun.shadow.camera.left=-32;sun.shadow.camera.right=32;sun.shadow.camera.top=32;sun.shadow.camera.bottom=-32;sun.shadow.camera.updateProjectionMatrix();
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
  focusSunShadows(sun,PLAN.spawn.x,PLAN.spawn.z,offset);
@@ -58,21 +60,25 @@ export function createMasterplanDaylight(scene:THREE.Scene,renderer:THREE.WebGLR
    o.receiveShadow=o.material instanceof THREE.MeshLambertMaterial||o.material instanceof THREE.MeshStandardMaterial;
   }});renderer.shadowMap.needsUpdate=true;
  }
- let lastUpdate=-Infinity,lastX=Infinity,lastZ=Infinity,lastYaw=Infinity,lastY=Infinity;
- return {sun,hemisphere,fill,overlays,contact,sky,loadClouds,markCaster,gradeDynamic(root:THREE.Object3D){if(night)gradeNight(root)},update(camera:THREE.Camera,target:THREE.Vector3,actor:THREE.Object3D|undefined,dt:number,time:number){
+ let lastX=Infinity,lastZ=Infinity,wasVisible=false;
+ return {sun,hemisphere,fill,overlays,contact,sky,loadClouds,markCaster,gradeDynamic(root:THREE.Object3D){if(night)gradeNight(root)},update(camera:THREE.Camera,target:THREE.Vector3,actor:THREE.Object3D|undefined,dt:number,_time:number){
   sky.position.copy(camera.position);clouds?.update(camera,dt);
-  const x=target.x,z=target.z;
-  if(!Number.isFinite(lastX)||Math.hypot(x-lastX,z-lastZ)>2){
-   focusSunShadows(sun,x,z,offset);lastX=x;lastZ=z;renderer.shadowMap.needsUpdate=true;
-  }
   const visible=!!actor?.visible;
+  // Follow the interpolated actor, not the damped/clamped camera target.
+  const focus=visible&&actor?actor.position:target;
+  const x=focus.x,z=focus.z;
+  const focusChanged=visible||wasVisible||!Number.isFinite(lastX)||Math.hypot(x-lastX,z-lastZ)>2;
+  if(focusChanged){
+   focusSunShadows(sun,x,z,offset);lastX=x;lastZ=z;
+  }
+  // Render the current skeleton every visible frame; retain the cached
+  // environment map when the actor is hidden and the overview is stationary.
+  if(shouldRefreshMasterplanShadow(visible,wasVisible,focusChanged))renderer.shadowMap.needsUpdate=true;
+  wasVisible=visible;
   contact.visible=visible;
   if(actor&&visible){
    const p=actor.position,ground=masterplanShadowGround(p.x,p.z),air=Math.max(0,p.y-ground);
    contact.position.set(p.x,ground+.026,p.z);contact.scale.set(1+air*.17,1+air*.17,1);contact.material.opacity=.30/(1+air*.8);
-   // Dynamic actor shadows at a bounded rate instead of rendering expensive
-   // entire-world shadow passes every frame.
-   if(time-lastUpdate>=MASTERPLAN_SHADOW_INTERVAL){renderer.shadowMap.needsUpdate=true;lastUpdate=time;lastYaw=actor.rotation.y;lastY=p.y;}
-  }else if(Number.isFinite(lastYaw)||Number.isFinite(lastY)){renderer.shadowMap.needsUpdate=true;lastYaw=lastY=Infinity;}
+  }
  }};
 }

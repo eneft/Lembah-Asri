@@ -32,7 +32,7 @@ try{
   const actor=s?.getObjectByName('Masterplan existing player 1.68m');let actorCasters=0;actor?.traverse(o=>{if(o.isMesh&&o.castShadow)actorCasters++});
   return {sun:!!sun?.castShadow,map:sun?.shadow.mapSize.x,receives:!!shadow?.receiveShadow,sameGeometry:shadow?.geometry===ground?.geometry,casters,actorCasters,cloudAngle:cloud?.children[1]?.rotation.y,clouds:cloud?.children.length,contact:s?.getObjectByName('Character soft painted contact shadow')?.visible};
  });
- const initialLight=await atmosphere();assert.ok(initialLight.sun&&initialLight.map===1024&&initialLight.receives&&initialLight.sameGeometry&&initialLight.casters>0&&initialLight.clouds===2);
+ const initialLight=await atmosphere();assert.ok(initialLight.sun&&initialLight.map===2048&&initialLight.receives&&initialLight.sameGeometry&&initialLight.casters>0&&initialLight.clouds===2);
  await page.waitForFunction(a=>{const s=(window.masterplanQAScenes??[]).find(s=>s.userData.masterplanLighting);return s?.getObjectByName('Awan pekarangan')?.children[1]?.rotation.y>a},initialLight.cloudAngle);
  const uvStats=await page.evaluate(()=>{
   const mesh=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan unified terrain')).find(m=>m?.material?.userData?.worldTerrainUV);

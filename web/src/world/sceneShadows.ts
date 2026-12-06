@@ -65,12 +65,20 @@ export const homeMorningSunOffset = new THREE.Vector3(8, 3, -27);
 
 export function focusSunShadows(sun: THREE.DirectionalLight, x: number, z: number, offset = villageSunOffset): void {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-  const width = sun.shadow.camera.right - sun.shadow.camera.left;
-  const snap = width / Math.max(1, sun.shadow.mapSize.x);
-  const fx = Math.round(x / snap) * snap;
-  const fz = Math.round(z / snap) * snap;
-  sun.target.position.set(fx, 0, fz);
-  sun.position.copy(sun.target.position).add(offset);
+  const camera = sun.shadow.camera;
+  const texelX = (camera.right - camera.left) / Math.max(1, sun.shadow.mapSize.x);
+  const texelY = (camera.top - camera.bottom) / Math.max(1, sun.shadow.mapSize.y);
+  // Snap in the shadow camera's actual image plane, not world X/Z.
+  // Keep the light direction fixed so static geometry does not shimmer as
+  // the interpolated actor moves. Movement along the light ray is harmless.
+  const direction = offset.clone().normalize();
+  const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
+  const up = new THREE.Vector3().crossVectors(direction, right).normalize();
+  const focus = sun.target.position.set(x, 0, z);
+  const u = focus.dot(right), v = focus.dot(up);
+  focus.addScaledVector(right, Math.round(u / texelX) * texelX - u);
+  focus.addScaledVector(up, Math.round(v / texelY) * texelY - v);
+  sun.position.copy(focus).add(offset);
 }
 
 /**
