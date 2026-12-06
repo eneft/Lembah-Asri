@@ -1,4 +1,5 @@
 import {createBanks,chunkBankVegetation} from './masterplanBanks.ts';
+import {loadPlainRockPaint} from './masterplanRockPaint.ts';
 import {addMasterplanRocks} from './masterplanRocks.ts';
 import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
 import {previousWorldURL} from './worldRoute.ts';
@@ -146,7 +147,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const farm=storyMode?new ChapterFarm(farmSurface,'masterplan'):new HomeFarm(farmSurface);
  const gm=new THREE.Mesh(gardenG,gardenMaterial);gm.name='Existing front garden rows';scene.add(gm);
  // Stable full-world geometry, with authored root masks and geometry-only LOD.
- const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed});
+ const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed,rockPaint:await loadPlainRockPaint()});
  const bankVegetation=chunkBankVegetation(bankPlants as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>);
  scene.add(bank,...bankVegetation.meshes,bankStones);bankPlants.geometry.dispose();
  const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture,bank.geometry);scene.add(meadow.group);

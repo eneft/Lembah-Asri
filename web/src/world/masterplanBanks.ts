@@ -1,5 +1,6 @@
 import {MEADOW_STYLE,sampleMeadowStyle} from './masterplanMeadowStyle.ts';
 import * as T from 'three';
+import {ROCK_PAINT_GLSL} from './masterplanRockPaint.ts';
 import {PLAN,RIVER,riverAt,planHeight,smooth} from './masterplanLayout.ts';
 
 export const BANK_NAME='Sculpted stream banks';
@@ -22,7 +23,7 @@ function surface(name:string){
  return {vertex,quad,ix,build};
 }
 
-export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Texture}){
+export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Texture,rockPaint?:T.Texture}){
  const soil=surface(BANK_NAME),plants=surface('Trailing turf, ferns and rushes');
  // Texture coordinates only: original station distance, cross-bank UV and height relative to water.
  const bankPaintUV:number[]=[];
@@ -219,6 +220,26 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
    diffuseColor.rgb=mineral*(.78+.28*brush+.13*fleck+.09*vein);
   `);
  };
+ if(paint?.rockPaint){
+  // Preserve all original instances and cheap small gravel. Larger outcrops
+  // use the same authored land-rock paint as the river boulders.
+  const previous=stones.material.onBeforeCompile;
+  stones.material.customProgramCacheKey=()=>'shore-gravel-original-land-02-v2';
+  stones.material.onBeforeCompile=(shader,renderer)=>{
+   previous.call(stones.material,shader,renderer);
+   shader.uniforms.landStonePaint={value:paint.rockPaint};
+   shader.vertexShader='varying float largeGravel; varying vec3 gravelNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    gravelNormal=normal;
+    largeGravel=0.;
+    #ifdef USE_INSTANCING
+     largeGravel=step(.20,length(instanceMatrix[0].xyz));
+    #endif
+   `);
+   shader.fragmentShader='varying float largeGravel; varying vec3 gravelNormal; uniform sampler2D landStonePaint;\n'+ROCK_PAINT_GLSL+shader.fragmentShader.replace('diffuseColor.rgb=mineral*(.78+.28*brush+.13*fleck+.09*vein);',`if(largeGravel>.5){diffuseColor.rgb=originalStonePaint(landStonePaint,gravelLocal,gravelNormal)*(.84+.16*max(gravelNormal.y,0.));}else{diffuseColor.rgb=mineral*(.78+.28*brush+.13*fleck+.09*vein);}`);
+  };
+  stones.userData.largePaintSource='original-variant-02';
+  stones.userData.largePaintCount=gravel.filter(m=>Math.hypot(m.elements[0],m.elements[1],m.elements[2])>=.20).length;
+ }
  stones.name='Shore gravel';
  gravel.forEach((m,i)=>{stones.setMatrixAt(i,m);stones.setColorAt(i,colors[i])});
  return [bank,leaves,stones];

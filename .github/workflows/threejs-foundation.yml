@@ -116,7 +116,7 @@ jobs:
       - name: Verify native Three.js world JSON round-trip
         run: node --experimental-strip-types --test tests/world-export.test.mjs
       - name: Verify masterplan layout and relocated plot identity
-        run: node --experimental-strip-types --test tests/masterplan-layout.test.mjs tests/masterplan-farm.test.mjs tests/masterplan-motion.test.mjs tests/masterplan-chapter.test.mjs tests/masterplan-export.test.mjs tests/world-route.test.mjs tests/masterplan-terrain-uv.test.mjs tests/masterplan-meadow.test.mjs tests/masterplan-daylight.test.mjs tests/masterplan-sky.test.mjs tests/imported-tree03.test.mjs tests/masterplan-banks.test.mjs
+        run: node --experimental-strip-types --test tests/masterplan-layout.test.mjs tests/masterplan-farm.test.mjs tests/masterplan-motion.test.mjs tests/masterplan-chapter.test.mjs tests/masterplan-export.test.mjs tests/world-route.test.mjs tests/masterplan-terrain-uv.test.mjs tests/masterplan-meadow.test.mjs tests/masterplan-daylight.test.mjs tests/masterplan-sky.test.mjs tests/imported-tree03.test.mjs tests/masterplan-banks.test.mjs tests/masterplan-rocks.test.mjs
       - name: Type-check and build
         run: npm run build
       - name: Verify production entry point

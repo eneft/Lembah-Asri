@@ -103,8 +103,7 @@ test('all channel stones, including submerged rocks, use clean mineral classific
  }
 });
 
-test('channel rock uses original painted UV luminance and removes only green moss, not stone grain',()=>{
- assert.match(CLEAN_CHANNEL_ROCK_FRAGMENT,/mix\(diffuseColor\.rgb,stonePigment\*instanceTint,bakedMoss\)/);
- assert.match(CLEAN_CHANNEL_ROCK_FRAGMENT,/greenExcess/);
- assert.doesNotMatch(CLEAN_CHANNEL_ROCK_FRAGMENT,/mossNoise|vec3 mineral|fleck|vein/);
+test('channel rock preserves original land paint and never adds moss',()=>{
+ assert.match(CLEAN_CHANNEL_ROCK_FRAGMENT,/diffuseColor\.rgb\*=/);
+ assert.doesNotMatch(CLEAN_CHANNEL_ROCK_FRAGMENT,/mossNoise|bakedMoss|fleck|vein/);
 });
