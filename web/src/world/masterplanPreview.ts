@@ -23,6 +23,7 @@ import {createMasterplanDaylight,MASTERPLAN_LIGHT} from './masterplanDaylight.ts
 import {createMasterplanMeadow} from './masterplanMeadow.ts';
 import {loadPaintedTreeSource} from './treeAsset.ts';
 import {loadImportedTree03,placeImportedTree03,TREE_03_TEXTURE_STATUS} from './importedTree03.ts';
+import {transferCourtyardBark} from './masterplanBarkTransfer.ts';
 import {IMPORTED_TREE_03,validImportedTree,type ImportedTreePlacement} from './importedTreeLayout.ts';
 import {masterplanTreeKind} from './masterplanMeadowLayout.ts';
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
@@ -163,6 +164,12 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const well=asset(1);if(well)place(well,'Sumur existing',PLAN.well.x,PLAN.well.z,3,3,3.3,-1.24);
  const shed=asset(2);if(shed)place(shed,'Gudang existing',PLAN.shed.x,PLAN.shed.z,4.5,3.5,2.65);
  const tree=asset(3),shade=asset(6),orchard=asset(7);
+ // The approved imported 912 tree supplies the bark only, before any courtyard clones are placed.
+ const barkReference=loaded[8];
+ if(tree&&barkReference.status==='fulfilled'){
+  try{host.dataset.courtyardBark=String(transferCourtyardBark(tree,barkReference.value));}
+  catch(error){console.warn('Courtyard bark transfer failed; retaining original bark',error);host.dataset.courtyardBark='original';}
+ }
  const treeSources={courtyard:tree,shade,orchard};
  TREES.forEach(([x,z,h],i)=>{const kind=masterplanTreeKind(i),source=treeSources[kind];if(source){const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);anchor.userData.masterplanTreeKind=kind;}});
  host.dataset.treeKinds=String(new Set(TREES.map((_,i)=>masterplanTreeKind(i))).size);
