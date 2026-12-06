@@ -27,7 +27,8 @@ const cross=(ax:number,az:number,bx:number,bz:number)=>ax*bz-az*bx;
 
 /** A single batched draw: broken, narrow contact rims and two fading downstream
  * strokes. No white discs, no foam on stones entirely above/below water. */
-export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number):THREE.Mesh{
+export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number|((x:number,z:number)=>number),flowAt?:(x:number,z:number)=>Point):THREE.Mesh{
+  const level=typeof waterY==='number'?()=>waterY:waterY;
   const positions:number[]=[],colors:number[]=[],indices:number[]=[];
   const matrix=new THREE.Matrix4();
   let contacts=0;
@@ -35,7 +36,7 @@ export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number):THREE.
     const start=positions.length/3;
     for(const row of rows){
       for(const edge of [-1,0,1]){
-        positions.push(row.point.x+edge*row.nx*row.width,waterY+.006,row.point.z+edge*row.nz*row.width);
+        positions.push(row.point.x+edge*row.nx*row.width,level(row.point.x+edge*row.nx*row.width,row.point.z+edge*row.nz*row.width)+.009,row.point.z+edge*row.nz*row.width);
         colors.push(.94,.98,.91,edge===0?row.alpha:0);
       }
     }
@@ -46,7 +47,9 @@ export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number):THREE.
   }
   for(let i=0;i<rocks.count;i++){
     rocks.getMatrixAt(i,matrix);
-    const segments=waterlineSegments(rocks.geometry,matrix,waterY);
+    const x=matrix.elements[12],z=matrix.elements[14];
+    const flow=flowAt?.(x,z)??{x:0,z:1},len=Math.hypot(flow.x,flow.z)||1,fx=flow.x/len,fz=flow.z/len;
+    const segments=waterlineSegments(rocks.geometry,matrix,level(x,z));
     if(segments.length<3)continue;
     const points=segments.flat();
     const cx=(Math.min(...points.map(p=>p.x))+Math.max(...points.map(p=>p.x)))/2;
@@ -64,7 +67,7 @@ export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number):THREE.
       }
       if(distance<0)continue;
       // Stronger on the upstream face; irregular white paint breaks on both flanks.
-      const upstream=1-THREE.MathUtils.smoothstep(dz,-.35,.85);
+      const upstream=1-THREE.MathUtils.smoothstep(dx*fx+dz*fz,-.35,.85);
       const breakup=THREE.MathUtils.smoothstep(Math.sin(theta*5+i*.83)+.35*Math.sin(theta*11),-.72,.32);
       const width=.022+.016*upstream;
       radial.push({point:{x:cx+dx*(distance+width*.75),z:cz+dz*(distance+width*.75)},
@@ -75,13 +78,15 @@ export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number):THREE.
     strip(radial);
     // Follow the +Z current on each side rather than paint through the rock.
     for(const side of [-1,1]){
-      const flank=points.reduce((a,b)=>side*b.x>side*a.x?b:a);
-      const span=Math.max(.18,Math.abs(flank.x-cx));
+      const across=(p:Point)=>p.x*fz-p.z*fx;
+      const flank=points.reduce((a,b)=>side*across(b)>side*across(a)?b:a);
+      const span=Math.max(.18,Math.abs(across(flank)-across({x:cx,z:cz})));
       const trail=[];
       for(let j=0;j<=14;j++){
         const t=j/14;
-        trail.push({point:{x:flank.x+side*(.034+span*.23*Math.sin(t*Math.PI*.8)),z:flank.z+t*(span*1.5+.23)},
-          nx:1,nz:0,width:.019*(1-.60*t),alpha:.63*(1-t)*(.78+.22*Math.sin(t*16+i))});
+        const lateral=side*(.034+span*.23*Math.sin(t*Math.PI*.8)),down=t*(span*1.5+.23);
+        trail.push({point:{x:flank.x+fz*lateral+fx*down,z:flank.z-fx*lateral+fz*down},
+          nx:fz,nz:-fx,width:.019*(1-.60*t),alpha:.63*(1-t)*(.78+.22*Math.sin(t*16+i))});
       }
       strip(trail);
     }

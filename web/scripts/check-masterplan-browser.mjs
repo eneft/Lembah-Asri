@@ -32,6 +32,8 @@ try{
   const actor=s?.getObjectByName('Masterplan existing player 1.68m');let actorCasters=0;actor?.traverse(o=>{if(o.isMesh&&o.castShadow)actorCasters++});
   return {sun:!!sun?.castShadow,map:sun?.shadow.mapSize.x,receives:!!shadow?.receiveShadow,sameGeometry:shadow?.geometry===ground?.geometry,casters,actorCasters,cloudAngle:cloud?.children[1]?.rotation.y,clouds:cloud?.children.length,contact:s?.getObjectByName('Character soft painted contact shadow')?.visible};
  });
+ const bridgeFinish=await page.evaluate(()=>{const s=(window.masterplanQAScenes??[]).find(s=>s.getObjectByName('Bridge approach ramps'));const m=s?.getObjectByName('Bridge approach ramps');return {finish:m?.material?.userData?.bridgeFinish,uv:m?.geometry?.getAttribute('uv')?.count,positions:m?.geometry?.getAttribute('position')?.count,map:!!m?.material?.map?.isCanvasTexture,ripples:s?.children.filter(o=>o.name==='Masterplan stone waterline ripples').reduce((n,o)=>n+o.userData.waterlineContacts,0)}});
+ assert.equal(bridgeFinish.finish,'original-deck-footpath-v1');assert.ok(bridgeFinish.map&&bridgeFinish.uv===bridgeFinish.positions&&bridgeFinish.ripples>0,'Original bridge paint and stone contact ripples: '+JSON.stringify(bridgeFinish));
  const initialLight=await atmosphere();assert.ok(initialLight.sun&&initialLight.map===2048&&initialLight.receives&&initialLight.sameGeometry&&initialLight.casters>0&&initialLight.clouds===2);
  await page.waitForFunction(a=>{const s=(window.masterplanQAScenes??[]).find(s=>s.userData.masterplanLighting);return s?.getObjectByName('Awan pekarangan')?.children[1]?.rotation.y>a},initialLight.cloudAngle);
  const uvStats=await page.evaluate(()=>{

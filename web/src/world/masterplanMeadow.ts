@@ -36,7 +36,7 @@ export function masterplanBladeGeometry(variant:number,level:0|1|2){
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
  g.userData={masterplanStructure:MEADOW_STRUCTURE,variant,level,blades:count};return g;
 }
-function groundSampler(terrain:THREE.BufferGeometry){
+export function groundSampler(terrain:THREE.BufferGeometry){
  const b=PLAN.bounds,cols=(b.maxX-b.minX)*2+1,rows=(b.maxZ-b.minZ)*2+1;
  const p=terrain.getAttribute('position');
  if(p.count!==cols*rows)throw Error('Unexpected masterplan terrain grid');

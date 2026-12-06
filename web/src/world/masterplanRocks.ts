@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {findCuratedRockVariant,loadCuratedRockSource} from './homeRocks.ts';
 import {PLAN,RIVER,planHeight,riverAt,earthWeight,grassZone} from './masterplanLayout.ts';
+import {buildContactFoam} from './rockContactFoam.ts';
 
 export function rockSites(){
  const sites:{x:number,z:number,size:number,yaw:number,wet:boolean,base:number,height:number}[]=[];
@@ -58,6 +59,8 @@ export const CLEAN_CHANNEL_ROCK_FRAGMENT=`
     vec3 instanceTint=diffuseColor.rgb/max(channelAtlas,vec3(.001));
     diffuseColor.rgb=mix(diffuseColor.rgb,stonePigment*instanceTint,bakedMoss);
     diffuseColor.rgb*=.84+.16*max(mossUp,0.);
+    // Restrained wet mineral response; preserve the original atlas grain.
+    diffuseColor.rgb*=vec3(.93,.95,.96);
 `;
 
 export async function addMasterplanRocks(scene:THREE.Scene){
@@ -129,6 +132,11 @@ export async function addMasterplanRocks(scene:THREE.Scene){
    batch.setColorAt(i,new THREE.Color(clean?'#efdfc9':wet?'#c4d4bd':'#efdfc9').multiplyScalar(.81+.19*(i%7)/6));
   });
   batch.computeBoundingSphere();scene.add(batch);
+  if(clean){
+   const foam=buildContactFoam(batch,(x,z)=>riverAt(x,z).water,(x,z)=>{const n=riverAt(x,z),a=RIVER[n.index-1],b=RIVER[n.index];return {x:b[0]-a[0],z:b[1]-a[1]}});
+   if(foam.userData.waterlineContacts>0){foam.name='Masterplan stone waterline ripples';foam.userData.masterplanRuntimeOnly=true;foam.material instanceof THREE.MeshBasicMaterial&&(foam.material.opacity=.43);scene.add(foam)}
+   else{foam.geometry.dispose();(foam.material as THREE.Material).dispose()}
+  }
   }
  }
  // Soft contact shadows follow both the bank slope and the opaque water surface.

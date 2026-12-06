@@ -20,7 +20,8 @@ import {farmKeys,farmLabels,type FarmAction} from './farmPlots.ts';
 import {FARM_OFFSET,legacyFarmPosition,masterplanPlots,masterplanFarmHeight} from './masterplanFarm.ts';
 import {resolveSkyMood,skyMoodURL} from './masterplanSky.ts';
 import {createMasterplanDaylight,MASTERPLAN_LIGHT} from './masterplanDaylight.ts';
-import {createMasterplanMeadow} from './masterplanMeadow.ts';
+import {createMasterplanMeadow,groundSampler} from './masterplanMeadow.ts';
+import {createBridgeApproachMaterial} from './masterplanBridgeFinish.ts';
 import {loadPaintedTreeSource} from './treeAsset.ts';
 import {loadImportedTree03,placeImportedTree03,TREE_03_TEXTURE_STATUS} from './importedTree03.ts';
 import {transferCourtyardBark} from './masterplanBarkTransfer.ts';
@@ -65,6 +66,9 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,planHeight(x,z));weights[i]=earthWeight(x,z)}
  g.setAttribute('earthWeight',new THREE.BufferAttribute(weights,1));g.computeVertexNormals();
  const ground=createMasterplanTerrain(renderer,g,grass,earth);scene.add(ground);
+ const sampleGround=groundSampler(g);
+ // Sink only the visual trunk base into the real triangulated slope. Keep X/Z and colliders unchanged.
+ const treeRoot=(x:number,z:number,r:number)=>Math.min(sampleGround(x,z),sampleGround(x-r,z),sampleGround(x+r,z),sampleGround(x,z-r),sampleGround(x,z+r))-.025;
  host.dataset.terrainUv=TERRAIN_UV_REVISION;host.dataset.terrainAtlas=String(ground.material.map!.image.width);
  // One continuous water ribbon, both banks use exactly the terrain distance field.
  const wp:number[]=[],wi:number[]=[],flowUV:number[]=[];
@@ -171,12 +175,12 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   catch(error){console.warn('Courtyard bark transfer failed; retaining original bark',error);host.dataset.courtyardBark='original';}
  }
  const treeSources={courtyard:tree,shade,orchard};
- TREES.forEach(([x,z,h],i)=>{const kind=masterplanTreeKind(i),source=treeSources[kind];if(source){const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);anchor.userData.masterplanTreeKind=kind;}});
+ TREES.forEach(([x,z,h],i)=>{const kind=masterplanTreeKind(i),source=treeSources[kind];if(source){const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);anchor.position.y=treeRoot(x,z,h*.075);anchor.userData.masterplanTreeKind=kind;}});
  host.dataset.treeKinds=String(new Set(TREES.map((_,i)=>masterplanTreeKind(i))).size);
  const importedPlacements:ImportedTreePlacement[]=[];
  const imported=loaded[8];
  if(imported.status==='fulfilled'){
-  for(const [i,p] of IMPORTED_TREE_03.entries())if(validImportedTree(p)){scene.add(placeImportedTree03(imported.value,p,i));importedPlacements.push(p)}
+  for(const [i,p] of IMPORTED_TREE_03.entries())if(validImportedTree(p)){const anchor=placeImportedTree03(imported.value,p,i);anchor.position.y=treeRoot(p.x,p.z,p.height*.065);scene.add(anchor);importedPlacements.push(p)}
  }else console.warn('Optional tree 03 could not load',imported.reason);
  host.dataset.importedTrees=String(importedPlacements.length);
  host.dataset.importedTreeMaterial=importedPlacements.length?TREE_03_TEXTURE_STATUS:'unavailable';
@@ -199,7 +203,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  // Actual bridge deck collision shares these ramps; render only the two approaches.
  const ramp=masterplanRampGeometry();
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
- const wood=new THREE.Mesh(approach,basic('#956d48'));wood.name='Bridge approach ramps';scene.add(wood);
+ const woodMaterial=bridge?createBridgeApproachMaterial(renderer,bridge,approach,ground.material.map as THREE.CanvasTexture):basic('#956d48');
+ const wood=new THREE.Mesh(approach,woodMaterial);wood.name='Bridge approach ramps';scene.add(wood);
  scene.add(...createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed}));
  const rockSolids=await addMasterplanRocks(scene);
  const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
