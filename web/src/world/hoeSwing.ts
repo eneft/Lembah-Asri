@@ -239,7 +239,9 @@ export class HoeSwing {
   private readonly jumpTracks:{bone:THREE.Bone,sampler:THREE.Interpolant}[]=[];
   private jumpDuration=0;
   private readonly uploadedMotion?:ReturnType<typeof createUploadedHoeMotion>;
-  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,private readonly nativeHoe?:NativeHoe) {
+  private readonly nativeHoe?:NativeHoe;
+  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe) {
+    this.nativeHoe=nativeHoe;
     // Legs and both arms share the normal jump clock.
     if(jump){
       this.jumpDuration=jump.duration;

@@ -71,7 +71,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  for(const name of ['idle','walk','run','jump'] as const){const clip=clips[name];removeBakedHipTravel(clip,name);clip.name=name;const a=mixer.clipAction(clip);a.setLoop(name==='jump'?THREE.LoopOnce:THREE.LoopRepeat,name==='jump'?1:Infinity);a.clampWhenFinished=name==='jump';actions[name]=a}
  let active=activateCharacterMotion(actions,undefined,'idle',0),landingPose=0;
  actor.visible=false;scene.add(actor);actor.updateMatrixWorld(true);
- const nativeHoe=await loadNativeHoe(actor,model,atlas,anisotropy);
+ const nativeHoe=await loadNativeHoe(actor,model,anisotropy);
  if(nativeHoe)for(const skin of nativeHoe.skins)skeletons.add(skin.skeleton);
  actor.userData.nativeHoeAsset=!!nativeHoe;
  const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
