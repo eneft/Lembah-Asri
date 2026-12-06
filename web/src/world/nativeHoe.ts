@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
 import {fitActionCharacter} from './nativeHoeHeight.ts';
+import {isolateActorScene} from './actorSceneIsolation.ts';
 
 // Assets are optional at build time so a missing upload cannot break the
 // existing game. Vite copies an uploaded FBX without conversion.
@@ -20,6 +21,7 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  const manager=new THREE.LoadingManager();
  manager.setURLModifier(path=>/shaded\.png(?:[?#].*)?$/i.test(path)?textureURL:path);
  const [model,paint]=await Promise.all([new FBXLoader(manager).loadAsync(url),new THREE.TextureLoader().loadAsync(textureURL)]);
+ const isolated=isolateActorScene(model);
  const clip=model.animations[0];
  if(!clip||clip.duration<=0||!clip.tracks.length)throw Error('Original cangkul FBX has no animation');
  const skins:THREE.SkinnedMesh[]=[];
@@ -29,7 +31,7 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  // do not squeeze a T-pose into the old model's arms-down width.
  const fit=fitActionCharacter(actor,locomotion,model);
  model.name='Original cangkul FBX skinned model';
- model.userData={nativeHoeAsset:true,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:fit.height,fittedHeight:fit.fittedHeight,referenceFloor:fit.floor,fittedFloor:fit.fittedFloor,heightScale:fit.scale,referenceDimensions:fit.targetSize,authoredDimensions:fit.sourceSize,fittedDimensions:fit.fittedSize,proportionScale:fit.axisScale,proportionMode:'uniform-preserve-authored'};
+ model.userData={nativeHoeAsset:true,isolatedLights:isolated.lights,isolatedCameras:isolated.cameras,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:fit.height,fittedHeight:fit.fittedHeight,referenceFloor:fit.floor,fittedFloor:fit.fittedFloor,heightScale:fit.scale,referenceDimensions:fit.targetSize,authoredDimensions:fit.sourceSize,fittedDimensions:fit.fittedSize,proportionScale:fit.axisScale,proportionMode:'uniform-preserve-authored'};
  paint.flipY=true;applyHandPaintedMaterials(model,anisotropy,paint);
  model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
  model.visible=false;actor.updateMatrixWorld(true);

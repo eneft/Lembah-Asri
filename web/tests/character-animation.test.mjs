@@ -475,3 +475,18 @@ test('native hoe matches height without flattening the authored T-pose into arms
  assert.deepEqual(b.geometry.attributes.position.array,vertices);assert.equal(source.parent,fit.wrapper);
  const bounds=characterBindBounds(source,actor);assert.ok(Math.abs(bounds.max.y-bounds.min.y-1.68)<1e-6);
 });
+
+import {isolateActorScene} from '../src/world/actorSceneIsolation.ts';
+test('native actor FBX cannot inject its own lighting or camera into the game world',async()=>{
+ const THREE=await import('three');
+ const scene=new THREE.Scene(),actor=new THREE.Group(),model=new THREE.Group();
+ const sun=new THREE.DirectionalLight(0xffffff,1.32);scene.add(sun,actor);actor.add(model);
+ const imported=new THREE.PointLight(0xffffff,1000);imported.castShadow=true;imported.name='Light';model.add(imported);
+ const camera=new THREE.PerspectiveCamera();camera.name='Camera';model.add(camera);
+ const mesh=new THREE.SkinnedMesh(new THREE.BoxGeometry(1,2,1));model.add(mesh);
+ const clip=new THREE.AnimationClip('original',2.7,[]);model.animations=[clip];
+ assert.deepEqual(isolateActorScene(model),{lights:1,cameras:1});
+ assert.equal(imported.visible,false);assert.equal(imported.intensity,0);assert.equal(imported.castShadow,false);
+ assert.equal(camera.visible,false);assert.equal(model.getObjectByName('Light'),imported);assert.equal(model.animations[0],clip);
+ assert.equal(mesh.visible,true);assert.equal(sun.intensity,1.32);assert.equal(sun.visible,true);
+});
