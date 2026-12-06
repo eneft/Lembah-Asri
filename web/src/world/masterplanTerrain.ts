@@ -20,7 +20,10 @@ vec3 terrainPaint(vec2 q,float dirt,vec3 n,vec2 meadowStyle){
  a=mix(pigment,a,${MEADOW_STYLE.textureWeight});
  a*=1.-${MEADOW_STYLE.shelterDarken}*meadowStyle.y;
  vec3 b=mix(texture2D(earth,q*.40).rgb,texture2D(earth,q*.83+vec2(.41,.17)).rgb,.32);
- vec3 c=mix(a,b,smoothstep(.06,.94,dirt));
+ // Break the painted edge only; retain the centre and all gameplay masks.
+ float edgeNoise=.55*sin(q.x*2.7+sin(q.y*1.8))+.45*sin(q.y*3.1+q.x*1.3);
+ float ragged=clamp(dirt+.48*dirt*(1.-dirt)*edgeNoise,0.,1.);
+ vec3 c=mix(a,b,smoothstep(.06,.94,ragged));
  float slope=.85+.15*max(0.,dot(normalize(n),normalize(vec3(-.35,1.,.22))));
  return c*slope;
 }

@@ -7,7 +7,7 @@ export const MEADOW_STYLE=Object.freeze({
  revision:'soft-organic-meadow-v2',
  low:[.105,.278,.066] as const,
  high:[.325,.505,.132] as const,
- textureWeight:.12,
+ textureWeight:.24,
  shelterDarken:.24,
 });
 const canopy=[...TREES.map(([x,z,height])=>({x,z,height,radius:.7})),...IMPORTED_TREE_03.map(p=>({...p,radius:importedTreeRadius(p.height)+.12}))];

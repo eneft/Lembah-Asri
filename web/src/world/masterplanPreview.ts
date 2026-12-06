@@ -1,4 +1,4 @@
-import {createBanks} from './masterplanBanks.ts';
+import {createBanks,chunkBankVegetation} from './masterplanBanks.ts';
 import {addMasterplanRocks} from './masterplanRocks.ts';
 import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
 import {previousWorldURL} from './worldRoute.ts';
@@ -146,7 +146,10 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const farm=storyMode?new ChapterFarm(farmSurface,'masterplan'):new HomeFarm(farmSurface);
  const gm=new THREE.Mesh(gardenG,gardenMaterial);gm.name='Existing front garden rows';scene.add(gm);
  // Stable full-world geometry, with authored root masks and geometry-only LOD.
- const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture);scene.add(meadow.group);
+ const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed});
+ const bankVegetation=chunkBankVegetation(bankPlants as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>);
+ scene.add(bank,...bankVegetation.meshes,bankStones);bankPlants.geometry.dispose();
+ const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture,bank.geometry);scene.add(meadow.group);
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
  async function model(file:string,house=false){const {scene:s}=await loader.loadAsync(MODELS+file);
   if(house)s.traverse(o=>{if(o instanceof THREE.Mesh){const convert=(m:THREE.Material)=>m instanceof THREE.MeshStandardMaterial||m instanceof THREE.MeshBasicMaterial?createHousePainterlyMaterial(m):m;o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material)}});
@@ -205,7 +208,6 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
  const woodMaterial=bridge?createBridgeApproachMaterial(renderer,bridge,approach,ground.material.map as THREE.CanvasTexture):basic('#956d48');
  const wood=new THREE.Mesh(approach,woodMaterial);wood.name='Bridge approach ramps';scene.add(wood);
- scene.add(...createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed}));
  const rockSolids=await addMasterplanRocks(scene);
  const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
  host.dataset.skyMood=mood;
@@ -374,7 +376,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    const delta=walk.actor.position.clone().sub(before);const nextY=followJumpCameraHeight(cameraY,walk.actor.position.y,walk.takeoffY,walk.jumping,frameTime);delta.y=nextY-cameraY;cameraY=nextY;camera.position.add(delta);controls.target.add(delta);
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
   }
-  controls.update();if(walking&&walk)constrainGameplayCamera(frameTime);meadow.update(camera,elapsed);daylight.gradeDynamic(farmSurface.crops);daylight.update(camera,controls.target,walk?.actor,frameTime,elapsed);renderer.render(scene,camera);
+  controls.update();if(walking&&walk)constrainGameplayCamera(frameTime);meadow.update(camera,elapsed);bankVegetation.update(elapsed);daylight.gradeDynamic(farmSurface.crops);daylight.update(camera,controls.target,walk?.actor,frameTime,elapsed);renderer.render(scene,camera);
   if(showFPS){perfSeconds+=rawTime;perfFrames++;if(perfSeconds>=1){perfReading.textContent=Math.round(perfFrames/perfSeconds)+' FPS · '+renderer.info.render.calls+' draw · '+renderer.info.render.triangles.toLocaleString('id-ID')+' tris';perfSeconds=perfFrames=0}}
  });
 }

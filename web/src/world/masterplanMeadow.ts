@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {MEADOW_STYLE} from './masterplanMeadowStyle.ts';
 import {BLADE_PIGMENT,MEADOW_PIGMENT,makeMeadowPigmentSampler} from './masterplanMeadowPigment.ts';
 import {PLAN} from './masterplanLayout.ts';
+import {bankSurfaceSampler,meadowRootSurface} from './masterplanBankSurface.ts';
 import {MEADOW,scatterMasterplanMeadow,meadowLOD,triangleHeight,type MeadowRoot} from './masterplanMeadowLayout.ts';
 import {createBananaGeometry} from './bananaGeometry.ts';
 import {makeBroadLeafGeometry,makePaintedLeafAlbedo} from './homeArtPass.ts';
@@ -77,8 +78,11 @@ function accentGeometry(flower:boolean,variant=0){
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
-export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.CanvasTexture){
- const roots=scatterMasterplanMeadow(),sample=groundSampler(terrain),pigment=makeMeadowPigmentSampler(atlas),group=new THREE.Group();group.name='Masterplan meadow — stable 3D roots';
+export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.CanvasTexture,bank?:THREE.BufferGeometry){
+ const sample=groundSampler(terrain),bankAt=bank?bankSurfaceSampler(bank):undefined;
+ let lifted=0,rejected=0;
+ const roots=scatterMasterplanMeadow().flatMap(p=>{const root=meadowRootSurface(p.x,p.z,sample(p.x,p.z),bankAt?.(p.x,p.z));if(root.kind==='reject'){rejected++;return []}if(root.kind==='crest')lifted++;return [{...p,rootY:root.height}]});
+ const pigment=makeMeadowPigmentSampler(atlas),group=new THREE.Group();group.name='Masterplan meadow — stable 3D roots';
  const material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
  const wind={value:0};material.onBeforeCompile=shader=>{
   shader.uniforms.meadowWind=wind;
@@ -103,7 +107,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
   `);
  };material.customProgramCacheKey=()=>MEADOW.revision+'-wind-v2';
  const levels=Array.from({length:MEADOW.variants},(_,v)=>([0,1,2] as const).map(l=>masterplanBladeGeometry(v,l)));
- const buckets=new Map<string,{ix:number;iz:number;variant:number;roots:MeadowRoot[]}>();
+ const buckets=new Map<string,{ix:number;iz:number;variant:number;roots:(MeadowRoot&{rootY:number})[]}>();
  // One geometry variant per spatial chunk, not 8 draw calls in each chunk.
  for(const p of roots){const ix=Math.floor((p.x-PLAN.bounds.minX)/MEADOW.chunk),iz=Math.floor((p.z-PLAN.bounds.minZ)/MEADOW.chunk),key=ix+':'+iz;
   let b=buckets.get(key);if(!b){b={ix,iz,variant:(ix*3+iz*5)%MEADOW.variants,roots:[]};buckets.set(key,b)}b.roots.push(p)}
@@ -112,7 +116,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
  for(const b of buckets.values()){
   const x=PLAN.bounds.minX+(b.ix+.5)*MEADOW.chunk,z=PLAN.bounds.minZ+(b.iz+.5)*MEADOW.chunk,mesh=new THREE.InstancedMesh(levels[b.variant][2],material,b.roots.length);
   mesh.position.set(x,0,z);mesh.name='Masterplan grass chunk '+b.ix+':'+b.iz;
-  b.roots.forEach((p,i)=>{dummy.position.set(p.x-x,sample(p.x,p.z)-.012,p.z-z);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(p.width,p.height,p.width);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,pigment(p.x,p.z,p.tint,color))});
+  b.roots.forEach((p,i)=>{dummy.position.set(p.x-x,p.rootY,p.z-z);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(p.width,p.height,p.width);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,pigment(p.x,p.z,p.tint,color))});
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();if(mesh.boundingSphere)mesh.boundingSphere.radius+=.45;
   mesh.userData={masterplanMeadow:MEADOW.revision,capacity:b.roots.length,variant:b.variant,lod:2};
   group.add(mesh);chunks.push({mesh,variant:b.variant,x,z,level:2});
@@ -129,7 +133,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
   groups.forEach((plants,id)=>{
    const mesh=new THREE.InstancedMesh(accentGeometry(kind==='flower',id),accentMat,plants.length);
    mesh.name=id===0?label:label+' '+id;
-   plants.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(kind==='flower' ? .82+p.tint*.45 : .78+p.tint*.58);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});
+   plants.forEach((p,i)=>{dummy.position.set(p.x,p.rootY,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(kind==='flower' ? .82+p.tint*.45 : .78+p.tint*.58);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});
    mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
   });
  }
@@ -137,7 +141,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
  bananas.name='Existing painted banana clumps';
  MASTERPLAN_BANANAS.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();bananas.setMatrixAt(i,dummy.matrix)});
  bananas.instanceMatrix.needsUpdate=true;bananas.computeBoundingSphere();group.add(bananas);
- group.userData={revision:MEADOW.revision,meadowStyle:MEADOW_STYLE.revision,structure:MEADOW_STRUCTURE,pigment:MEADOW_PIGMENT,roots:roots.length,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
+ group.userData={revision:MEADOW.revision,meadowStyle:MEADOW_STYLE.revision,structure:MEADOW_STRUCTURE,pigment:MEADOW_PIGMENT,roots:roots.length,bankRootLifted:lifted,bankRootRejected:rejected,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
  return {group,roots:roots.length,update(camera:THREE.Camera,time:number){
   wind.value=time;
   for(const c of chunks){const distance=camera.position.distanceTo(dummy.position.set(c.x,0,c.z));const next=meadowLOD(distance,c.level);

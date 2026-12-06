@@ -5,16 +5,16 @@ import {PLAN,RIVER,riverAt,planHeight,smooth} from './masterplanLayout.ts';
 export const BANK_NAME='Sculpted stream banks';
 type P=[number,number,number];
 function surface(name:string){
- const xyz:number[]=[],rgb:number[]=[],ix:number[]=[];
- function vertex(p:P,hex:number,light=1){
+ const xyz:number[]=[],rgb:number[]=[],ix:number[]=[],flex:number[]=[];
+ function vertex(p:P,hex:number,light=1,bend=0){
   const c=new T.Color(hex).multiplyScalar(light);
-  rgb.push(c.r,c.g,c.b);xyz.push(...p);return xyz.length/3-1;
+  rgb.push(c.r,c.g,c.b);xyz.push(...p);flex.push(bend);return xyz.length/3-1;
  }
  function quad(a:number,b:number,c:number,d:number){ix.push(a,b,c,a,c,d)}
  function build(){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setAttribute('bankFlex',new T.Float32BufferAttribute(flex,1));
   g.setIndex(ix);g.computeVertexNormals();
   const m=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false}));
   m.name=name;return m;
@@ -86,7 +86,7 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
       const reach=hanging?-.08-rand()*.16:spread*.63;
       const u=(rand()-.5)*(hanging?.15:.63),width=hanging?.009:.012;
       const shade=.57+.48*rand();
-      const v=(q:number,y:number,b:number,c:number)=>plants.vertex(point(d+reach*q,h+y,u*q+b),c,shade);
+      const v=(q:number,y:number,b:number,c:number)=>plants.vertex(point(d+reach*q,h+y,u*q+b),c,shade,q*q);
       const l=v(0,0,-width,0x4e742b),rr=v(0,0,width,0x5d842d);
       const mid=hanging?.06:length*.68;
       const ml=v(.52,mid,-width,0x8eb333),mr=v(.52,mid,width,0x91b542);
@@ -222,4 +222,37 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
  stones.name='Shore gravel';
  gravel.forEach((m,i)=>{stones.setMatrixAt(i,m);stones.setColorAt(i,colors[i])});
  return [bank,leaves,stones];
+}
+
+/** Spatial culling and fixed-root wind, retaining every authored triangle. */
+export function chunkBankVegetation(source:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>){
+ const g=source.geometry,p=g.getAttribute('position'),ix=g.getIndex()!,buckets=new Map<string,number[]>();
+ for(let i=0;i<ix.count;i+=3){
+  const a=ix.getX(i),b=ix.getX(i+1),c=ix.getX(i+2),x=(p.getX(a)+p.getX(b)+p.getX(c))/3,z=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
+  const key=Math.floor(x/12)+':'+Math.floor(z/12);let list=buckets.get(key);if(!list){list=[];buckets.set(key,list)}list.push(a,b,c);
+ }
+ const wind={value:0},material=source.material;
+ material.customProgramCacheKey=()=>'masterplan-bank-rooted-wind-v1';
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.bankWind=wind;
+  shader.vertexShader='attribute float bankFlex; uniform float bankWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   float phase=dot(position.xz,vec2(.83,.38))-bankWind*2.45;
+   float gust=sin(phase+.48*sin(dot(position.xz,vec2(.21,-.36))-bankWind*.86));
+   float ripple=sin(phase*1.73+position.z*.71-bankWind*.65);
+   transformed.xz+=vec2(.92,.39)*(.025+.085*gust+.018*ripple)*bankFlex;
+  `);
+ };
+ const meshes:T.Mesh[]=[];
+ for(const [key,indices] of buckets){
+  const remap=new Map<number,number>(),ids:number[]=[],local=indices.map(id=>{let n=remap.get(id);if(n===undefined){n=ids.length;ids.push(id);remap.set(id,n)}return n});
+  const chunk=new T.BufferGeometry();
+  for(const name of ['position','color','normal','bankFlex']){
+   const attr=g.getAttribute(name);if(!attr)continue;
+   const a=new Float32Array(ids.length*attr.itemSize);for(let i=0;i<ids.length;i++)for(let j=0;j<attr.itemSize;j++)a[i*attr.itemSize+j]=attr.array[ids[i]*attr.itemSize+j];
+   chunk.setAttribute(name,new T.BufferAttribute(a,attr.itemSize));
+  }
+  chunk.setIndex(local);chunk.computeBoundingSphere();if(chunk.boundingSphere)chunk.boundingSphere.radius+=.15;
+  const mesh=new T.Mesh(chunk,material);mesh.name='Trailing turf, ferns and rushes '+key;mesh.userData.bankVegetationChunk=true;meshes.push(mesh);
+ }
+ return {meshes,update(time:number){wind.value=time}};
 }

@@ -95,6 +95,8 @@ try{
   }
   return {heightBands,minHeight,maxHeight,mixedBlades,structure:g.userData.structure,roots:chunks.reduce((s,o)=>s+o.count,0),lods:chunks.map(o=>o.userData.lod),counts:chunks.map(o=>o.count),visible:chunks.every(o=>o.visible),flowers:g.userData.flowers,leaves:g.userData.leaves,bananas:g.getObjectByName('Existing painted banana clumps')?.count,matrices:chunks.map(o=>Array.from(o.instanceMatrix.array.slice(0,16))),treeKinds:[...new Set(treeKinds)],trees:treeKinds.length};
  });
+ const audit=await page.evaluate(()=>{const s=(window.masterplanQAScenes??[]).find(s=>s.getObjectByName('Masterplan meadow — stable 3D roots'));const m=s.getObjectByName('Masterplan meadow — stable 3D roots');const chunks=s.children.filter(o=>o.userData.bankVegetationChunk);return {lifted:m.userData.bankRootLifted,rejected:m.userData.bankRootRejected,chunks:chunks.length,triangles:chunks.reduce((n,o)=>n+o.geometry.index.count/3,0)}});
+ assert.ok(audit.lifted>0&&audit.lifted+audit.rejected>1000&&audit.chunks>8,'Environment audit '+JSON.stringify(audit));console.log('Environment audit',JSON.stringify(audit));
  const farMeadow=await meadowStats();assert.ok(farMeadow?.roots>30000&&farMeadow.flowers>300&&farMeadow.leaves>200&&farMeadow.visible);
  assert.equal(farMeadow.structure,'organic-three-tier-grass-v1');
  assert.ok(farMeadow.heightBands.every(n=>n>500)&&farMeadow.minHeight<.08&&farMeadow.maxHeight>.4&&farMeadow.mixedBlades,JSON.stringify(farMeadow.heightBands));
