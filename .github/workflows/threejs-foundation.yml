@@ -34,6 +34,9 @@ jobs:
           cache: npm
           cache-dependency-path: web/package.json
       - name: Install dependencies
+        # Browser builds and Chromium QA do not require the Electron executable.
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: npm install
       - name: Verify character root-motion and jump landing regressions
         run: npm run test:animation

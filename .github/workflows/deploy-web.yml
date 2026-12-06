@@ -32,6 +32,9 @@ jobs:
           cache-dependency-path: web/package.json
 
       - name: Install dependencies and build
+        # Browser builds and Chromium QA do not require the Electron executable.
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         working-directory: web
         run: |
           npm install
