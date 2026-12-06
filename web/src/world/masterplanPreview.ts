@@ -83,7 +83,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const [riverPaint,bed,foam]=await Promise.all([tile('creek_water_painterly_illustrated.webp'),tile('creek_cobbles.webp'),tile('creek_foam_painterly_restored_v2.png')]);
  riverPaint.wrapS=THREE.ClampToEdgeWrapping;
  const water=new THREE.Mesh(wg,new THREE.ShaderMaterial({
-  side:THREE.DoubleSide,
+  side:THREE.DoubleSide,transparent:true,depthWrite:false,
   uniforms:{time:{value:0},paint:{value:riverPaint},bed:{value:bed},foam:{value:foam}},
   vertexShader:`varying vec2 course;
    void main(){course=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -98,8 +98,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
     vec2 uvWater=vec2(.5+.55*x+.012*ripple,drift*.13+.012*sin(7.*x+s-time));
     vec3 art=texture2D(paint,uvWater).rgb;
     vec3 gravel=texture2D(bed,vec2(x*1.6,s*.29)+.005*ripple).rgb;
-    vec3 pool=mix(vec3(.055,.24,.25),art,.66);
-    vec3 shallows=mix(vec3(.16,.43,.37),gravel*vec3(.65,.94,.87),.56);
+    vec3 pool=mix(vec3(.025,.135,.155),art,.42);
+    vec3 shallows=mix(vec3(.13,.36,.32),gravel*vec3(.57,.82,.75),.34);
     vec3 c=mix(pool,shallows,edge);
     float patches=smoothstep(.22,.92,sin(1.47*s+3.*x)+.34*sin(s*3.1));
     vec2 foamUV=fract(vec2(x*.95,drift*.21));
@@ -110,7 +110,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
     float glint=sin(x*48.+sin(drift*3.1)*2.+s*.7);
     float broken=smoothstep(.78,.99,glint)*smoothstep(.64,.99,sin(drift*8.+x*11.));
     c+=vec3(.10,.14,.14)*broken*patches*(1.-edge);
-    gl_FragColor=vec4(c,1.);
+    gl_FragColor=vec4(c,mix(.90,.66,edge));
     #include <colorspace_fragment>
    }`
  }));water.name='Continuous upstream downstream water';scene.add(water);
@@ -188,7 +188,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const rockSolids=await addMasterplanRocks(scene);
  const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
  host.dataset.skyMood=mood;
- if(night){water.material.uniforms.visualNight={value:1};water.material.fragmentShader='uniform float visualNight;\n'+water.material.fragmentShader.replace('gl_FragColor=vec4(c,1.);','gl_FragColor=vec4(c*mix(vec3(1.),vec3(.18,.28,.46),visualNight),1.);');water.material.needsUpdate=true;}
+ if(night){water.material.uniforms.visualNight={value:1};water.material.fragmentShader='uniform float visualNight;\n'+water.material.fragmentShader.replace('gl_FragColor=vec4(c,mix(.90,.66,edge));','gl_FragColor=vec4(c*mix(vec3(1.),vec3(.18,.28,.46),visualNight),mix(.90,.66,edge));');water.material.needsUpdate=true;}
  for(const o of scene.children){if(/^(Rumah utama existing|Sumur existing|Gudang existing|Existing tropical tree|Imported tree 03|Existing bamboo fence|River boulders|Meadow stones|Existing bridge)/.test(o.name))daylight.markCaster(o)}
  const cloudReady=await daylight.loadClouds();host.dataset.clouds=cloudReady?'ready':'fallback';host.dataset.lighting=MASTERPLAN_LIGHT;
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(meadow.roots);host.dataset.meadowRevision=meadow.group.userData.revision;

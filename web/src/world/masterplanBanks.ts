@@ -50,10 +50,10 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
     const toe=w+.10+.05*Math.sin(s*2.1),foot=lip+.11*bluff;
     const rim=toe+(top-toe)*(.23+.70*bluff);
     const profile:[number,number,number][]=[
-     [shore-.31,w-.15,0x706353],[shore,w,0x927350],
-     [shore+.15,w+.052,0xc49a66],[foot-.07,toe,0xb68854],
-     [foot,toe+.025,0x795031],[foot+.025,(rim+toe)/2,0xa87041],
-     [lip+.09,rim-.045,0x644329],[lip,rim,0x52652a],
+     [shore-.31,w-.15,0x62665b],[shore,w,0x737665],
+     [shore+.15,w+.052,0x85816a],[foot-.07,toe,0x817963],
+     [foot,toe+.025,0x57574b],[foot+.025,(rim+toe)/2,0x77705a],
+     [lip+.09,rim-.045,0x616c42],[lip,rim,0x657f3c],
      [lip+.035,rim+.055,0x789b43],[1.14,top,0x80a84c],
      [1.51,land-.085,0x81aa52]];
     const row=profile.map(([d,h,c],k)=>soil.vertex(point(d,h-(1-clear)*(Math.abs(land-w)+1.2)),c,1));
@@ -144,9 +144,20 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
    vec3 pigment=mix(vec3(${MEADOW_STYLE.low.join(',')}),vec3(${MEADOW_STYLE.high.join(',')}),meadow.x);
    vec3 turf=mix(pigment,art,${MEADOW_STYLE.textureWeight})*(1.-${MEADOW_STYLE.shelterDarken}*meadow.y);
    turf*=.85+.15*max(0.,dot(n,normalize(vec3(-.35,1.,.22))));
-   float grassMask=smoothstep(-.06,.07,base.g-base.r+(dirt.r-.33)*.24);
-   vec3 earth=base*clamp(.24+2.45*dirt,.44,1.48);
-   earth=mix(earth,pebbles*.74,.42*n.y*smoothstep(.09,.38,base.r));
+   // Exposed bank is a compact, weathered cliff rather than loose orange soil.
+   float wall=1.-smoothstep(.25,.80,n.y);
+   vec3 rockFace=mix(texture2D(bankStones,bankP.xy*vec2(.42,1.65)).rgb,texture2D(bankStones,bankP.zy*vec2(.42,1.65)).rgb,n.x/(n.x+n.z+.001));
+   float strata=.5+.5*sin(bankP.y*23.+sin(q.x*1.5+q.y*.8)*1.7+sin(q.y*3.)*.42);
+   vec3 earth=base*clamp(.60+1.25*dirt,.58,1.25);
+   vec3 cliff=mix(earth,rockFace*vec3(.48,.51,.40),.42);
+   cliff*=.76+.24*smoothstep(.1,.8,strata);
+   earth=mix(earth,cliff,wall*.85);
+   earth=mix(earth,pebbles*vec3(.53,.59,.48),.27*n.y);
+   // Vertex-painted grass lip blends into the identical world-space meadow pigment.
+   float green=base.g-base.r;
+   float grassMask=smoothstep(.012,.105,green+(dirt.g-dirt.r)*.10);
+   float moss=smoothstep(.025,.10,green)*wall*(.35+.35*variation);
+   earth=mix(earth,turf*.64,moss);
    diffuseColor.rgb=mix(earth,turf,grassMask);
   `);
  };

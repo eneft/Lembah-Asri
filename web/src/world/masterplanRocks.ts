@@ -17,8 +17,12 @@ export function rockSites(){
    if(earthWeight(x,z)>.05)continue;
    const r=riverAt(x,z),wet=r.distance<r.half+.55;
    if(!river&&!['yard','meadow'].includes(grassZone(x,z)))continue;
-   const ground=planHeight(x,z),top=Math.max(ground,wet?r.water:ground)+size*(.34+random()*.32);
-   const base=ground-size*.23;
+   const ground=planHeight(x,z),rise=size*(.34+random()*.32);
+   const submerged=river&&r.distance<r.half&&ground<r.water;
+   // Keep the original rock proportions; settle river rocks into the bed, never float them.
+   const height=rise+size*.23;
+   const base=submerged?Math.min(ground-size*.23,r.water-.09-height):ground-size*.23;
+   const top=base+height;
    sites.push({x,z,size,wet,base,height:top-base,yaw:random()*6.28});
   }
  }
@@ -104,6 +108,8 @@ export async function addMasterplanRocks(scene:THREE.Scene){
  // Soft contact shadows follow both the bank slope and the opaque water surface.
  const xyz:number[]=[],rgba:number[]=[],indices:number[]=[];
  for(const p of sites){
+  const local=riverAt(p.x,p.z);
+  if(p.base+p.height<local.water&&local.distance<local.half)continue;
   const start=xyz.length/3,n=12;
   for(let ring=0;ring<=3;ring++)for(let j=0;j<n;j++){
    const angle=j*2*Math.PI/n,r=ring/3;
@@ -125,6 +131,6 @@ export async function addMasterplanRocks(scene:THREE.Scene){
  const contact=new THREE.Mesh(shade,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
  contact.name='Stone contact shadows';contact.userData.masterplanRuntimeOnly=true;
  scene.add(contact);
- return sites.filter(p=>p.size>=.65);
+ return sites.filter(p=>p.size>=.65&&!(p.base+p.height<riverAt(p.x,p.z).water&&riverAt(p.x,p.z).distance<riverAt(p.x,p.z).half));
 }
 

@@ -71,7 +71,10 @@ export function planHeight(x:number,z:number){
  const flat=1-smooth(0,5,Math.hypot(Math.max(-48-x,x+12,0),Math.max(-41-z,z-20,0)));
  const base=(hill+rear+.16*Math.sin(x*.22)*Math.cos(z*.23))*(1-flat);
  const r=riverAt(x,z);
- return (r.water-.48)*(1-smooth(r.half-.25,r.half+1.5,r.distance))+base*smooth(r.half-.25,r.half+1.5,r.distance);
+ // Deepen the channel interior without moving the existing shoreline or bridge approaches.
+ const bankBlend=smooth(r.half-.25,r.half+1.5,r.distance);
+ const channelDepth=.48+1.22*(1-smooth(r.half*.48,r.half-.12,r.distance));
+ return (r.water-channelDepth)*(1-bankBlend)+base*bankBlend;
 }
 const routes=[{points:curve(VILLAGE_PATH),width:1.5},{points:curve(WELL_PATH),width:.85},{points:curve(GARDEN_PATH),width:.85},{points:curve(HILL_PATH),width:1.0}];
 export function earthWeight(x:number,z:number){
