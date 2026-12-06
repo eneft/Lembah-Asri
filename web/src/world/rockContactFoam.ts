@@ -27,7 +27,7 @@ const cross=(ax:number,az:number,bx:number,bz:number)=>ax*bz-az*bx;
 
 /** A single batched draw: broken, narrow contact rims and two fading downstream
  * strokes. No white discs, no foam on stones entirely above/below water. */
-export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number|((x:number,z:number)=>number),flowAt?:(x:number,z:number)=>Point):THREE.Mesh{
+export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number|((x:number,z:number)=>number),flowAt?:(x:number,z:number)=>Point,surfaceOffset=.006):THREE.Mesh{
   const level=typeof waterY==='number'?()=>waterY:waterY;
   const positions:number[]=[],colors:number[]=[],indices:number[]=[];
   const matrix=new THREE.Matrix4();
@@ -36,7 +36,7 @@ export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number|((x:num
     const start=positions.length/3;
     for(const row of rows){
       for(const edge of [-1,0,1]){
-        positions.push(row.point.x+edge*row.nx*row.width,level(row.point.x+edge*row.nx*row.width,row.point.z+edge*row.nz*row.width)+.009,row.point.z+edge*row.nz*row.width);
+        positions.push(row.point.x+edge*row.nx*row.width,level(row.point.x+edge*row.nx*row.width,row.point.z+edge*row.nz*row.width)+surfaceOffset,row.point.z+edge*row.nz*row.width);
         colors.push(.94,.98,.91,edge===0?row.alpha:0);
       }
     }
@@ -76,7 +76,7 @@ export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number|((x:num
     if(radial.length<48)continue;
     contacts++;
     strip(radial);
-    // Follow the +Z current on each side rather than paint through the rock.
+    // Follow the local current (legacy default +Z) rather than paint through the rock.
     for(const side of [-1,1]){
       const across=(p:Point)=>p.x*fz-p.z*fx;
       const flank=points.reduce((a,b)=>side*across(b)>side*across(a)?b:a);

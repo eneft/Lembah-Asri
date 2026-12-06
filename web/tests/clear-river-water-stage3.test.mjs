@@ -115,3 +115,29 @@ test('contact foam uses actual rotated mesh waterline and excludes dry or submer
   }
   assert.equal(foam.material.depthWrite,false);
 });
+
+// The masterplan uses sloped water and a distinct visual offset. Preserve the
+// original legacy regression above and verify the new path independently.
+test('contact foam supports a sloped water surface and an explicit masterplan offset',()=>{
+  const g=new THREE.BoxGeometry(.8,.6,.4);
+  const rocks=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial(),3);
+  const level=(x,z)=>-.20+.015*x-.01*z;
+  const transform=new THREE.Object3D();
+  for(let i=0;i<3;i++){
+    const x=i*3;
+    transform.position.set(x,level(x,0)+(i===1?1:i===2?-1:0),0);
+    transform.rotation.y=.7;
+    transform.updateMatrix();rocks.setMatrixAt(i,transform.matrix);
+  }
+  const foam=buildContactFoam(rocks,level,()=>({x:1,z:0}),.009);
+  assert.equal(foam.userData.waterlineContacts,1);
+  const p=foam.geometry.getAttribute('position');
+  assert.ok(p.count>100);
+  for(let i=0;i<p.count;i++){
+    assert.ok(Math.abs(p.getY(i)-level(p.getX(i),p.getZ(i))-.009)<1e-6);
+    assert.ok(Math.abs(p.getX(i))<1.5,'no foam on dry or fully submerged stones');
+  }
+  const legacy=buildContactFoam(rocks,level);
+  const q=legacy.geometry.getAttribute('position');
+  for(let i=0;i<q.count;i++)assert.ok(Math.abs(q.getY(i)-level(q.getX(i),q.getZ(i))-.006)<1e-6);
+});

@@ -133,7 +133,7 @@ export async function addMasterplanRocks(scene:THREE.Scene){
   });
   batch.computeBoundingSphere();scene.add(batch);
   if(clean){
-   const foam=buildContactFoam(batch,(x,z)=>riverAt(x,z).water,(x,z)=>{const n=riverAt(x,z),a=RIVER[n.index-1],b=RIVER[n.index];return {x:b[0]-a[0],z:b[1]-a[1]}});
+   const foam=buildContactFoam(batch,(x,z)=>riverAt(x,z).water,(x,z)=>{const n=riverAt(x,z),a=RIVER[n.index-1],b=RIVER[n.index];return {x:b[0]-a[0],z:b[1]-a[1]}},.009);
    if(foam.userData.waterlineContacts>0){foam.name='Masterplan stone waterline ripples';foam.userData.masterplanRuntimeOnly=true;foam.material instanceof THREE.MeshBasicMaterial&&(foam.material.opacity=.43);scene.add(foam)}
    else{foam.geometry.dispose();(foam.material as THREE.Material).dispose()}
   }
