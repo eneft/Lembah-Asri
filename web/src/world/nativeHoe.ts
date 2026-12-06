@@ -25,11 +25,11 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  const skins:THREE.SkinnedMesh[]=[];
  model.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skins.push(o)});
  if(!skins.length)throw Error('Original cangkul FBX has no skinned mesh');
- // Match the actual existing player's neutral mesh, not the height of
- // the first animation pose. Scale only a parent wrapper.
+ // Match the actual existing player's neutral proportions, not the first
+ // animation pose or the size of the hoe. Transform only a parent wrapper.
  const fit=fitActionCharacter(actor,locomotion,model);
  model.name='Original cangkul FBX skinned model';
- model.userData={nativeHoeAsset:true,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:fit.height,fittedHeight:fit.fittedHeight,referenceFloor:fit.floor,fittedFloor:fit.fittedFloor,heightScale:fit.scale};
+ model.userData={nativeHoeAsset:true,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:fit.height,fittedHeight:fit.fittedHeight,referenceFloor:fit.floor,fittedFloor:fit.fittedFloor,heightScale:fit.scale,referenceDimensions:fit.targetSize,fittedDimensions:fit.fittedSize,proportionScale:fit.axisScale};
  paint.flipY=true;applyHandPaintedMaterials(model,anisotropy,paint);
  model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
  model.visible=false;actor.updateMatrixWorld(true);

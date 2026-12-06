@@ -458,7 +458,7 @@ test('uploaded cangkul retains original timing, body and finger channels',()=>{
 });
 
 import {characterBindBounds,fitActionCharacter} from '../src/world/nativeHoeHeight.ts';
-test('native hoe matches the existing skinned mesh height and floor by uniform outer transform only',async()=>{
+test('native hoe matches existing character dimensions and floor using only an outer transform',async()=>{
  const THREE=await import('three');
  const actor=new THREE.Group();actor.position.set(12,3,-9);actor.rotation.y=.8;
  const reference=new THREE.Group(),source=new THREE.Group();
@@ -468,6 +468,8 @@ test('native hoe matches the existing skinned mesh height and floor by uniform o
  const fit=fitActionCharacter(actor,reference,source);
  assert.ok(Math.abs(fit.height-1.68)<1e-6);assert.ok(Math.abs(fit.fittedHeight-fit.height)<1e-6);
  assert.ok(Math.abs(fit.fittedFloor-fit.floor)<1e-6);assert.ok(Math.abs(fit.scale-1.68/190)<1e-8);
+ assert.ok(fit.targetSize.every((v,i)=>Math.abs(v-fit.fittedSize[i])<1e-6));
+ assert.ok(Math.abs(fit.axisScale[0]-.005/.7)<1e-8);assert.ok(Math.abs(fit.axisScale[2]-.004/.4)<1e-8);
  assert.deepEqual(source.position.toArray(),original.toArray());assert.deepEqual(source.scale.toArray(),originalScale.toArray());
  assert.deepEqual(b.geometry.attributes.position.array,vertices);assert.equal(source.parent,fit.wrapper);
  const bounds=characterBindBounds(source,actor);assert.ok(Math.abs(bounds.max.y-bounds.min.y-1.68)<1e-6);

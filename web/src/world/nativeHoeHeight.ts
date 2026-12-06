@@ -21,16 +21,24 @@ export function characterBindBounds(root:THREE.Object3D,space?:THREE.Object3D){
  return bounds;
 }
 
-/** Fit only the outer wrapper, preserving the imported FBX root, bones,
- * geometry, skin weights, UVs and every original animation track. */
+/** Match the complete neutral silhouette on all three axes. The reference
+ * is the actual existing player's skinned mesh in actor space. Do not use
+ * the animated pose or the hoe prop as a size reference. The outer wrapper
+ * leaves the FBX hierarchy, local poses, geometry and clip data unchanged. */
 export function fitActionCharacter(actor:THREE.Group,reference:THREE.Group,source:THREE.Group){
  const target=characterBindBounds(reference,actor),authored=characterBindBounds(source);
- const height=target.max.y-target.min.y,sourceHeight=authored.max.y-authored.min.y;
- const scale=height/sourceHeight;
- const wrapper=new THREE.Group();wrapper.name='Native hoe height alignment';
- wrapper.scale.setScalar(scale);wrapper.position.y=target.min.y-authored.min.y*scale;
+ const targetSize=target.getSize(new THREE.Vector3()),sourceSize=authored.getSize(new THREE.Vector3());
+ if(Math.min(...targetSize.toArray(),...sourceSize.toArray())<=.001)throw Error('Invalid neutral character proportions');
+ const axisScale=targetSize.clone().divide(sourceSize);
+ const wrapper=new THREE.Group();wrapper.name='Native hoe character proportions';
+ wrapper.scale.copy(axisScale);
+ const targetCenter=target.getCenter(new THREE.Vector3()),sourceCenter=authored.getCenter(new THREE.Vector3());
+ // Match the neutral centre and floor, keeping the shared actor/collision
+ // origin unchanged. This is a fixed character-only placement, not an IK
+ // or a frame-dependent correction to the supplied motion.
+ wrapper.position.set(targetCenter.x-sourceCenter.x*axisScale.x,target.min.y-authored.min.y*axisScale.y,targetCenter.z-sourceCenter.z*axisScale.z);
  wrapper.add(source);actor.add(wrapper);
- const fitted=characterBindBounds(source,actor),fittedHeight=fitted.max.y-fitted.min.y;
- if(Math.abs(fittedHeight-height)>1e-5||Math.abs(fitted.min.y-target.min.y)>1e-5)throw Error('Native hoe height alignment failed');
- return {wrapper,height,fittedHeight,scale,floor:target.min.y,fittedFloor:fitted.min.y};
+ const fitted=characterBindBounds(source,actor),fittedSize=fitted.getSize(new THREE.Vector3());
+ if(fittedSize.distanceTo(targetSize)>1e-5||fitted.min.distanceTo(target.min)>1e-5)throw Error('Native hoe proportion alignment failed');
+ return {wrapper,height:targetSize.y,fittedHeight:fittedSize.y,scale:axisScale.y,axisScale:axisScale.toArray(),targetSize:targetSize.toArray(),fittedSize:fittedSize.toArray(),floor:target.min.y,fittedFloor:fitted.min.y};
 }
