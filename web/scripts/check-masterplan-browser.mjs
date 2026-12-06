@@ -17,9 +17,9 @@ try{
  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
  const page=await browser.newPage({viewport:{width:960,height:640},deviceScaleFactor:.75});
  await page.addInitScript(()=>{const events=new EventTarget();window.__THREE_DEVTOOLS__=events;events.addEventListener('observe',e=>{if(e.detail?.isScene)(window.masterplanQAScenes??=[]).push(e.detail)})});
- const failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|Masterplan walk failed/i.test(m.text()))failures.push(m.text())});
+ const failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('console',m=>{if(m.type()==='error')failures.push(m.text())});
  await page.goto('http://127.0.0.1:'+server.address().port+prefix+'?masterplan=1',{waitUntil:'domcontentloaded'});
- const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000}).catch(error=>{throw Error('Terrain load failed: '+JSON.stringify(failures)+'; '+error.message)});
+ const host=page.locator('[data-masterplan="ready"]');await host.waitFor({timeout:150000}).catch(async error=>{throw Error('Terrain load failed: '+JSON.stringify(failures)+'; '+(await page.locator('body').innerText().catch(()=>'' )).slice(0,600)+'; '+error.message)});
  assert.equal(await host.getAttribute('data-terrain-uv'),'masterplan-global-uv-v3');
  assert.equal(await host.getAttribute('data-lighting'),'masterplan-warm-daylight-v1');
  assert.equal(await host.getAttribute('data-clouds'),'ready');
@@ -137,6 +137,7 @@ try{
  assert.ok(Math.abs(end[1])<.25,'character remains on terrain');
  await page.getByRole('button',{name:'Action',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('[data-swinging="true"]'),null,{timeout:20000});
+ await page.waitForFunction(()=>{const scenes=window.masterplanQAScenes??[];const actor=scenes.map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const tool=actor?.getObjectByName('Cangkul');return tool?.visible&&tool.userData.hoeAnimationSource==='cangkul.fbx'&&tool.userData.hoeAnimationTracks>=20&&tool.userData.hoeAnimationDuration>2.7},null,{timeout:20000});
  assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('lembah-asri:home-garden:v1:')).length),0,'free swing never modifies farm');
  await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:60000});
  await page.screenshot({path:'artifacts/masterplan/character.jpg'});

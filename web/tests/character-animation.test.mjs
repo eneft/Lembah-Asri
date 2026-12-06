@@ -449,3 +449,10 @@ test('hoe hop peaks during windup and commits one strike even across a slow fram
   assert.equal(hits,1);
   hoe.dispose();
 });
+
+import {decodeHoeTracks,uploadedHoeHipDelta,UPLOADED_HOE_DURATION,UPLOADED_HOE_IMPACT} from '../src/world/uploadedHoeMotion.ts';
+test('uploaded cangkul retains original timing, body and finger channels',()=>{
+ const tracks=decodeHoeTracks();assert.equal(tracks.length,52);assert.equal(tracks.reduce((n,t)=>n+t.keys.length,0),777);assert.equal(UPLOADED_HOE_DURATION,82/30);assert.ok(UPLOADED_HOE_IMPACT>1.3&&UPLOADED_HOE_IMPACT<1.5);
+ for(const t of tracks){assert.equal(t.keys[0].frame,0);assert.ok(t.keys.every((k,i)=>k.q.toArray().every(Number.isFinite)&&Math.abs(k.q.length()-1)<1e-6&&(!i||k.frame>t.keys[i-1].frame)));if(t.keys.length>1)assert.equal(t.keys.at(-1).frame,82);}
+ assert.ok(uploadedHoeHipDelta(1.4).y<-30);assert.ok(uploadedHoeHipDelta(1.4).z>20);assert.ok(uploadedHoeHipDelta(0).length()<.01);assert.ok(uploadedHoeHipDelta(UPLOADED_HOE_DURATION).length()<2);
+});

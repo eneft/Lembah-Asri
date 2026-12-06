@@ -1,3 +1,4 @@
+import {createUploadedHoeMotion,UPLOADED_HOE_DURATION,UPLOADED_HOE_IMPACT,UPLOADED_HOE_SOURCE} from './uploadedHoeMotion.ts';
 import * as THREE from 'three';
 import {JUMP_FLIGHT_SECONDS,JUMP_GRAVITY,JUMP_UPWARD_SPEED,jumpPoseTime} from './characterAnimation.ts';
 
@@ -236,7 +237,8 @@ export class HoeSwing {
   private bodyLift=0;
   private readonly jumpTracks:{bone:THREE.Bone,sampler:THREE.Interpolant}[]=[];
   private jumpDuration=0;
-  constructor(root: THREE.Group,jump?:THREE.AnimationClip) {
+  private readonly uploadedMotion?:ReturnType<typeof createUploadedHoeMotion>;
+  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false) {
     // Legs and both arms share the normal jump clock.
     if(jump){
       this.jumpDuration=jump.duration;
@@ -251,6 +253,7 @@ export class HoeSwing {
       }
     }
     this.root=root;
+    if(useUploaded)this.uploadedMotion=createUploadedHoeMotion(root);
     const bone = (suffix: string) => {
       const object=root.getObjectByName('mixamorig'+suffix);
       return object instanceof THREE.Bone?object:undefined;
@@ -326,6 +329,7 @@ export class HoeSwing {
     this.plantedFeet=this.legs.map(leg=>({leg,target:this.root.worldToLocal(leg.hand.getWorldPosition(vec())),
       rotation:this.root.getWorldQuaternion(quat()).invert().multiply(leg.hand.getWorldQuaternion(quat())),
       toe:this.toes.has(leg.hand)?this.root.worldToLocal(this.toes.get(leg.hand)!.getWorldPosition(vec())):undefined}));
+    this.uploadedMotion?.begin();
     this.ground = groundOffset;
     this.distance = THREE.MathUtils.clamp(distance,.62,.95);
     this.tool.visible = true;
@@ -600,10 +604,52 @@ export class HoeSwing {
     this.dust.instanceMatrix.needsUpdate=true;
   }
 
+  /** Authored motion controls every mapped joint. Only the existing prop is
+   * fitted to the palms and the selected soil contact; no procedural IK or
+   * old jump pose is layered onto the imported animation. */
+  private updateUploaded(dt:number) {
+    const motion=this.uploadedMotion!;
+    this.strikeClock=Math.min(UPLOADED_HOE_DURATION,this.strikeClock+Math.max(0,dt));
+    const time=this.strikeClock;
+    if(time>=UPLOADED_HOE_DURATION){
+      this.tool.visible=false;this.dust.visible=false;return;
+    }
+    const weight=motion.apply(time,b=>this.remember(b),b=>{if(!this.positions.has(b))this.positions.set(b,b.position.clone())});
+    const primary=this.arms.find(a=>a.hand.name==='mixamorigRightHand');
+    const secondary=this.arms.find(a=>a.hand.name==='mixamorigLeftHand');
+    if(primary){
+      const p=this.root.worldToLocal(this.palm(primary.hand));
+      const q=secondary?this.root.worldToLocal(this.palm(secondary.hand)):p.clone().add(vec().set(0,-.1,-.1));
+      const along=p.clone().sub(q);
+      if(along.lengthSq()<1e-6)along.set(0,1,0);
+      const normal=along.normalize();
+      const preferred=quat().setFromUnitVectors(vec().set(0,1,0),normal);
+      const target=vec().set(-.035,this.ground+.025,this.distance),toTarget=target.clone().sub(p);
+      const planting=smooth(time,1.15,UPLOADED_HOE_IMPACT)*(1-smooth(time,1.82,2.24));
+      const grip=THREE.MathUtils.lerp(.42,THREE.MathUtils.clamp(HOE_EDGE.y-Math.sqrt(Math.max(0,toTarget.lengthSq()-HOE_EDGE.z*HOE_EDGE.z)),.18,1.02),planting);
+      const edge=HOE_EDGE.clone().sub(vec().set(0,grip,0));
+      const contact=toTarget.lengthSq()>1e-6?quat().setFromUnitVectors(edge.normalize(),toTarget.normalize()):preferred;
+      this.tool.quaternion.copy(preferred).slerp(contact,planting);
+      this.tool.position.copy(p).sub(vec().set(0,grip,0).applyQuaternion(this.tool.quaternion));
+      this.tool.userData.hoeBlade=HOE_EDGE.clone().applyQuaternion(this.tool.quaternion).add(this.tool.position).toArray();
+      this.tool.userData.hoeGrip=[grip,Math.max(.04,grip-p.distanceTo(q))];
+    }
+    this.elapsed=HOE_TIMING.impact+time-UPLOADED_HOE_IMPACT;
+    this.tool.userData.hoePhase=time<1.15?'windup':time<UPLOADED_HOE_IMPACT?'strike':time<1.82?'contact':time<2.24?'pull':'recover';
+    this.tool.userData.hoeAnimationSource=UPLOADED_HOE_SOURCE;
+    this.tool.userData.hoeAnimationTime=time;
+    this.tool.userData.hoeAnimationDuration=UPLOADED_HOE_DURATION;
+    this.tool.userData.hoeAnimationTracks=motion.count;
+    this.tool.userData.hoeWeight=weight;
+    if(time>=UPLOADED_HOE_IMPACT&&this.onImpact){const strike=this.onImpact;this.onImpact=undefined;strike();}
+    this.soilCrumbs();
+  }
+
   update(dt: number) {
     if (!this.active) return;
     // Also safe when called without an animation mixer (tests, first frame).
     this.restore();
+    if(this.uploadedMotion){this.updateUploaded(dt);return;}
     this.frameDt=dt;
     this.strikeClock+=dt;
     const jumping=this.jumpTracks.length>0;
