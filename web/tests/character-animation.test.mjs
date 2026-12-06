@@ -456,3 +456,18 @@ test('uploaded cangkul retains original timing, body and finger channels',()=>{
  for(const t of tracks){assert.equal(t.keys[0].frame,0);assert.ok(t.keys.every((k,i)=>k.q.toArray().every(Number.isFinite)&&Math.abs(k.q.length()-1)<1e-6&&(!i||k.frame>t.keys[i-1].frame)));if(t.keys.length>1)assert.equal(t.keys.at(-1).frame,82);}
  assert.ok(uploadedHoeHipDelta(1.4).y<-30);assert.ok(uploadedHoeHipDelta(1.4).z>20);assert.ok(uploadedHoeHipDelta(0).length()<.01);assert.ok(uploadedHoeHipDelta(UPLOADED_HOE_DURATION).length()<2);
 });
+
+import {characterBindBounds,fitActionCharacter} from '../src/world/nativeHoeHeight.ts';
+test('native hoe matches the existing skinned mesh height and floor by uniform outer transform only',()=>{
+ const actor=new THREE.Group();actor.position.set(12,3,-9);actor.rotation.y=.8;
+ const reference=new THREE.Group(),source=new THREE.Group();
+ const a=new THREE.SkinnedMesh(new THREE.BoxGeometry(.5,168,.4)),b=new THREE.SkinnedMesh(new THREE.BoxGeometry(.7,190,.4));
+ reference.scale.setScalar(.01);reference.position.y=.84;reference.add(a);actor.add(reference);
+ source.position.y=15;source.add(b);const original=source.position.clone(),originalScale=source.scale.clone(),vertices=b.geometry.attributes.position.array.slice();
+ const fit=fitActionCharacter(actor,reference,source);
+ assert.ok(Math.abs(fit.height-1.68)<1e-6);assert.ok(Math.abs(fit.fittedHeight-fit.height)<1e-6);
+ assert.ok(Math.abs(fit.fittedFloor-fit.floor)<1e-6);assert.ok(Math.abs(fit.scale-1.68/190)<1e-8);
+ assert.deepEqual(source.position.toArray(),original.toArray());assert.deepEqual(source.scale.toArray(),originalScale.toArray());
+ assert.deepEqual(b.geometry.attributes.position.array,vertices);assert.equal(source.parent,fit.wrapper);
+ const bounds=characterBindBounds(source,actor);assert.ok(Math.abs(bounds.max.y-bounds.min.y-1.68)<1e-6);
+});

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
+import {fitActionCharacter} from './nativeHoeHeight.ts';
 
 // Assets are optional at build time so a missing upload cannot break the
 // existing game. Vite copies an uploaded FBX without conversion.
@@ -24,17 +25,14 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  const skins:THREE.SkinnedMesh[]=[];
  model.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skins.push(o)});
  if(!skins.length)throw Error('Original cangkul FBX has no skinned mesh');
- // Align only the visual model's world units and initial floor placement.
- // The original FBX keyframes, local bone transforms and proportions remain.
- const box=new THREE.Box3().setFromObject(model,true);
- const h=box.max.y-box.min.y;
- if(!Number.isFinite(h)||h<=.001)throw Error('Invalid cangkul FBX bounds');
- const scale=1.68/h;model.scale.multiplyScalar(scale);model.position.y-=box.min.y*scale;
+ // Match the actual existing player's neutral mesh, not the height of
+ // the first animation pose. Scale only a parent wrapper.
+ const fit=fitActionCharacter(actor,locomotion,model);
  model.name='Original cangkul FBX skinned model';
- model.userData={nativeHoeAsset:true,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload'};
+ model.userData={nativeHoeAsset:true,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:fit.height,fittedHeight:fit.fittedHeight,referenceFloor:fit.floor,fittedFloor:fit.fittedFloor,heightScale:fit.scale};
  paint.flipY=true;applyHandPaintedMaterials(model,anisotropy,paint);
  model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
- model.visible=false;actor.add(model);actor.updateMatrixWorld(true);
+ model.visible=false;actor.updateMatrixWorld(true);
  const mixer=new THREE.AnimationMixer(model),action=mixer.clipAction(clip);
  action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
  const get=(side:string)=>model.getObjectByName('mixamorig'+side+'Hand')??model.getObjectByName('mixamorig:'+side+'Hand');
