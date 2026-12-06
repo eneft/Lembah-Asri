@@ -458,7 +458,8 @@ test('uploaded cangkul retains original timing, body and finger channels',()=>{
 });
 
 import {characterBindBounds,fitActionCharacter} from '../src/world/nativeHoeHeight.ts';
-test('native hoe matches the existing skinned mesh height and floor by uniform outer transform only',()=>{
+test('native hoe matches the existing skinned mesh height and floor by uniform outer transform only',async()=>{
+ const THREE=await import('three');
  const actor=new THREE.Group();actor.position.set(12,3,-9);actor.rotation.y=.8;
  const reference=new THREE.Group(),source=new THREE.Group();
  const a=new THREE.SkinnedMesh(new THREE.BoxGeometry(.5,168,.4)),b=new THREE.SkinnedMesh(new THREE.BoxGeometry(.7,190,.4));
