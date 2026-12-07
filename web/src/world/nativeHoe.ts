@@ -4,7 +4,7 @@ import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
 import {fitActionCharacter} from './nativeHoeHeight.ts';
 import {isolateActorScene} from './actorSceneIsolation.ts';
-import {fitNativeHoeGrip,makeNativeHoeTransition} from './nativeHoeGrip.ts';
+import {calibrateNativeHoe,fitNativeHoeGrip,makeNativeHoeTransition,type HoePalmSample} from './nativeHoeGrip.ts';
 
 // Assets are optional at build time so a missing upload cannot break the
 // existing game. Vite copies an uploaded FBX without conversion.
@@ -47,45 +47,50 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
   return finger?hand.worldToLocal(finger.getWorldPosition(new THREE.Vector3())).multiplyScalar(.65):new THREE.Vector3();
  };
  const rp=palm(right,'Right'),lp=palm(left,'Left');
- let time=0,contactTime=NATIVE_HOE_IMPACT,direction:1|-1=1;
+ let time=0,contactTime=NATIVE_HOE_IMPACT,direction:1|-1=1,lockedGrip=.42,reservedSpan=0,transitionWeight=0;
  const target=new THREE.Vector3(0,.018,.82),edge=new THREE.Vector3(0,1.14,.21);
  let previous:THREE.Quaternion|undefined;
  const transition=makeNativeHoeTransition(locomotion,model);
  const palms=()=>({p:actor.worldToLocal(right.localToWorld(rp.clone())),q:actor.worldToLocal(left.localToWorld(lp.clone()))});
  const play=()=>action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+ // Cache the authored full-cycle palm trajectory once (no pose changes).
+ // Calibrating a new soil target subsequently requires no mixer re-sampling.
+ const samples:HoePalmSample[]=[];
+ const nominal=Math.min(NATIVE_HOE_IMPACT,clip.duration*.65);
+ play();
+ const sampleTimes=new Set<number>();
+ for(let i=0;i<=Math.ceil(clip.duration*60);i++)sampleTimes.add(Math.min(i/60,clip.duration));
+ for(let t=Math.max(0,nominal-.26);t<=Math.min(clip.duration,nominal+.26)+1e-6;t+=1/30)sampleTimes.add(t);
+ for(const sampleTime of [...sampleTimes].sort((a,b)=>a-b)){
+  action.time=sampleTime;mixer.update(0);actor.updateMatrixWorld(true);
+  samples.push({time:sampleTime,...palms()});
+ }
+ action.stop();actor.updateMatrixWorld(true);
  return {model,clip,skins,
   get contactTime(){return contactTime;},
+  get transitionWeight(){return transitionWeight;},
   start(ground:number,distance:number,cuttingEdge:THREE.Vector3){
    target.set(-.035,ground+.018,distance);edge.copy(cuttingEdge);
-   const nominal=Math.min(NATIVE_HOE_IMPACT,clip.duration*.65);
-   let best=Infinity;direction=1;contactTime=nominal;
-   play();
-   // Sample original FBX around strike to select a fixed blade direction
-   // and the nearest reachable contact without changing source tracks.
-   for(let t=Math.max(0,nominal-.26);t<=Math.min(clip.duration,nominal+.26)+1e-6;t+=1/30){
-    action.time=t;mixer.update(0);actor.updateMatrixWorld(true);
-    const {p,q}=palms();
-    for(const sign of [1,-1] as const){
-     const fit=fitNativeHoeGrip(p,q,target,edge,sign);
-     const score=fit.targetError+fit.secondaryError*2+Math.abs(t-nominal)*.08;
-     if(score<best){best=score;direction=sign;contactTime=t;}
-    }
-   }
-   time=0;previous=undefined;play();mixer.update(0);
+   const calibrated=calibrateNativeHoe(samples,target,edge,nominal);
+   direction=calibrated.direction;contactTime=calibrated.contactTime;
+   lockedGrip=calibrated.grip;reservedSpan=calibrated.reservedSpan;
+   time=0;transitionWeight=0;previous=undefined;play();mixer.update(0);
    transition.set(0);actor.updateMatrixWorld(true);
   },
   update(dt:number){
    const step=Math.min(Math.max(0,dt),clip.duration-time);time+=step;mixer.update(step);
    const weight=THREE.MathUtils.smoothstep(time,0,.12)*(1-THREE.MathUtils.smoothstep(time,Math.max(0,clip.duration-.14),clip.duration));
-   transition.set(weight);actor.updateMatrixWorld(true);return time;
+   transitionWeight=weight;transition.set(weight);actor.updateMatrixWorld(true);return time;
   },
   placeTool(tool:THREE.Group){
    const {p,q}=palms();
    const planting=THREE.MathUtils.smoothstep(time,Math.max(0,contactTime-.40),contactTime)*
     (1-THREE.MathUtils.smoothstep(time,contactTime+.10,contactTime+.44));
-   const fit=fitNativeHoeGrip(p,q,target,edge,direction,Math.max(.10,planting),previous);
+   const fit=fitNativeHoeGrip(p,q,target,edge,direction,Math.max(.10,planting),previous,lockedGrip,reservedSpan);
    previous=fit.quaternion.clone();tool.quaternion.copy(fit.quaternion);tool.position.copy(fit.position);
    tool.userData.hoeGrip=[fit.leftGrip,fit.rightGrip];
+   tool.userData.hoeLockedGrip=lockedGrip;
+   tool.userData.hoeGripDrift=Math.abs(fit.rightGrip-lockedGrip);
    tool.userData.hoePalmErrors=[fit.secondaryError,0];
    tool.userData.hoeTargetError=fit.targetError;
    tool.userData.hoeBlade=fit.blade.toArray();

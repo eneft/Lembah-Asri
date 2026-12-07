@@ -555,7 +555,7 @@ test('sample original native FBX palms through complete clip without changing tr
  const THREE=await import('three');
  const {FBXLoader}=await import('three/examples/jsm/loaders/FBXLoader.js');
  const {readFile}=await import('node:fs/promises');
- const {fitNativeHoeGrip}=await import('../src/world/nativeHoeGrip.ts');
+ const {fitNativeHoeGrip,calibrateNativeHoe,nativeHoeSubsteps,nativeHoeImpactMode}=await import('../src/world/nativeHoeGrip.ts');
  const {PAINTED_HOE_EDGE}=await import('../src/world/paintedHoe.ts');
  const previousWindow=globalThis.window,previousLoad=THREE.TextureLoader.prototype.load;
  let locomotion,actionModel;
@@ -582,32 +582,88 @@ test('sample original native FBX palms through complete clip without changing tr
  const palmLocal=(hand,side)=>{const finger=get(side+'HandMiddle1');return finger?hand.worldToLocal(finger.getWorldPosition(new THREE.Vector3())).multiplyScalar(.65):new THREE.Vector3()};
  const rp=palmLocal(right,'Right'),lp=palmLocal(left,'Left'),target=new THREE.Vector3(-.035,.018,.82);
  const palms=()=>[actor.worldToLocal(right.localToWorld(rp.clone())),actor.worldToLocal(left.localToWorld(lp.clone()))];
- let best=Infinity,direction=1,contact=1.36;
- for(let time=1.10;time<=1.62+1e-6;time+=1/30){
+ const sampleTimes=new Set();
+ for(let i=0;i<=Math.ceil(clip.duration*60);i++)sampleTimes.add(Math.min(i/60,clip.duration));
+ for(let time=1.10;time<=1.62+1e-6;time+=1/30)sampleTimes.add(time);
+ const samples=[];
+ for(const time of [...sampleTimes].sort((a,b)=>a-b)){
   action.time=time;mixer.update(0);actor.updateMatrixWorld(true);
-  const [p,q]=palms();
-  for(const sign of [1,-1]){
-   const fit=fitNativeHoeGrip(p,q,target,PAINTED_HOE_EDGE,sign);
-   const score=fit.targetError+fit.secondaryError*2+Math.abs(time-1.36)*.08;
-   if(score<best){best=score;direction=sign;contact=time;}
-  }
+  const [p,q]=palms();samples.push({time,p,q});
  }
- let previous,maxSecondary=0,minGroundGap=Infinity,closestTarget=Infinity,maxSpan=0;
+ const {direction,contactTime:contact,grip,reservedSpan}=calibrateNativeHoe(samples,target,PAINTED_HOE_EDGE,1.36);
+ assert.ok(Number.isFinite(grip)&&reservedSpan>0);
+ let previous,maxSecondary=0,minGroundGap=Infinity,closestTarget=Infinity,maxSpan=0,maxGripDrift=0;
+ let footMin=Infinity,footMax=-Infinity,minFinger=Infinity,maxFinger=0;
+ const feet=['LeftFoot','RightFoot','LeftToeBase','RightToeBase'].map(get).filter(Boolean);
+ const fingers=['LeftHandMiddle1','RightHandMiddle1','LeftHandIndex1','RightHandIndex1'].map(get).filter(Boolean);
  action.reset().play();
  for(let i=0;i<=Math.ceil(clip.duration*60);i++){
   const time=Math.min(i/60,clip.duration);
   action.time=time;mixer.update(0);actor.updateMatrixWorld(true);
   const [p,q]=palms();
   const planting=THREE.MathUtils.smoothstep(time,Math.max(0,contact-.40),contact)*(1-THREE.MathUtils.smoothstep(time,contact+.10,contact+.44));
-  const fit=fitNativeHoeGrip(p,q,target,PAINTED_HOE_EDGE,direction,Math.max(.10,planting),previous);previous=fit.quaternion;
+  const fit=fitNativeHoeGrip(p,q,target,PAINTED_HOE_EDGE,direction,Math.max(.10,planting),previous,grip,reservedSpan);previous=fit.quaternion;
   const primary=new THREE.Vector3(0,fit.rightGrip,0).applyQuaternion(fit.quaternion).add(fit.position);
   assert.ok(primary.distanceTo(p)<1e-6);
   assert.ok(fit.blade.toArray().every(Number.isFinite));
   assert.ok(fit.leftGrip>=.055-1e-8&&fit.leftGrip<=PAINTED_HOE_EDGE.y-.085+1e-8);
   maxSecondary=Math.max(maxSecondary,fit.secondaryError);maxSpan=Math.max(maxSpan,fit.span);
+  maxGripDrift=Math.max(maxGripDrift,Math.abs(fit.rightGrip-grip));
   if(Math.abs(time-contact)<.25){minGroundGap=Math.min(minGroundGap,Math.abs(fit.blade.y-target.y));closestTarget=Math.min(closestTarget,fit.targetError);}
+  const footYs=feet.map(f=>actor.worldToLocal(f.getWorldPosition(new THREE.Vector3())).y);
+  if(footYs.length){const low=Math.min(...footYs);footMin=Math.min(footMin,low);footMax=Math.max(footMax,low);}
+  const axis=new THREE.Vector3(0,1,0).applyQuaternion(fit.quaternion);
+  for(const finger of fingers){
+   const rel=actor.worldToLocal(finger.getWorldPosition(new THREE.Vector3())).sub(fit.position);
+   const radial=rel.clone().addScaledVector(axis,-rel.dot(axis)).length();
+   minFinger=Math.min(minFinger,radial);maxFinger=Math.max(maxFinger,radial);
+  }
  }
+ assert.ok(maxGripDrift<.001,'right palm grip must not slide along shaft');
+ assert.ok(maxSecondary<.002,'actual native palm span must fit rigid handle');
+ assert.ok(closestTarget<.08,'locked grip must keep the calibrated strike reachable');
+ // Examine loaded GPU weights without rewriting the source FBX or hiding
+ // the loader warning. Foot/finger measurements are bone proxies, not mesh contact.
+ let vertices=0,nonUnit=0,invalid=0,zero=0,weightsWithFour=0;
+ actionModel.traverse(mesh=>{
+  if(!mesh.isSkinnedMesh)return;
+  const w=mesh.geometry.getAttribute('skinWeight'),j=mesh.geometry.getAttribute('skinIndex');
+  if(!w||!j)return;
+  for(let i=0;i<w.count;i++){
+   vertices++;
+   const weights=[w.getX(i),w.getY(i),w.getZ(i),w.getW(i)],indices=[j.getX(i),j.getY(i),j.getZ(i),j.getW(i)];
+   const sum=weights.reduce((a,b)=>a+b,0);
+   if(weights.some(v=>!Number.isFinite(v)||v<0)||indices.some((v,k)=>weights[k]>0&&(!Number.isInteger(v)||v<0||v>=mesh.skeleton.bones.length)))invalid++;
+   if(sum<1e-8)zero++;
+   if(Math.abs(sum-1)>1e-4)nonUnit++;
+   if(weights.every(v=>v>0))weightsWithFour++;
+  }
+ });
+ assert.ok(vertices>0&&invalid===0,'GPU skin attributes must be valid');
+ // Exercise the same substep and roll logic at real 15/30/60 FPS.
+ const fpsReports=[];
+ for(const fps of [15,30,60]){
+  action.reset().play();let time=0,prev,previousGap,impactMode,impactTime,drift=0;
+  while(time<clip.duration-1e-9){
+   const {count,step}=nativeHoeSubsteps(Math.min(1/fps,clip.duration-time));
+   for(let i=0;i<count;i++){
+    time=Math.min(clip.duration,time+step);action.time=time;mixer.update(0);actor.updateMatrixWorld(true);
+    const [p,q]=palms();
+    const planting=THREE.MathUtils.smoothstep(time,Math.max(0,contact-.40),contact)*(1-THREE.MathUtils.smoothstep(time,contact+.10,contact+.44));
+    const fit=fitNativeHoeGrip(p,q,target,PAINTED_HOE_EDGE,direction,Math.max(.10,planting),prev,grip,reservedSpan);prev=fit.quaternion;
+    drift=Math.max(drift,Math.abs(fit.rightGrip-grip));
+    const gap=fit.blade.y-target.y;
+    if(!impactMode){impactMode=nativeHoeImpactMode(time,contact,fit.blade,target,previousGap);if(impactMode)impactTime=time;}
+    previousGap=gap;
+   }
+  }
+  assert.ok(drift<.001);assert.ok(impactMode);
+  fpsReports.push({fps,impactMode,impactTime,drift});
+ }
+ assert.ok(fpsReports.every(r=>r.impactMode===fpsReports[0].impactMode));
+ assert.ok(Math.max(...fpsReports.map(r=>r.impactTime))-Math.min(...fpsReports.map(r=>r.impactTime))<=1/60+1e-6);
+ console.log('Native hoe stable grip and skin audit',JSON.stringify({grip,reservedSpan,maxGripDrift,footBoneY:[footMin,footMax],fingerBoneRadial:[minFinger,maxFinger],skin:{vertices,invalid,nonUnit,zero,weightsWithFour},fpsReports}));
  assert.equal(clip.tracks.length,tracks.length);
  for(const x of tracks){assert.deepEqual(x.track.times,x.times);assert.deepEqual(x.track.values,x.values);}
- console.log('Native FBX rigid prop audit',JSON.stringify({duration:clip.duration,direction,calibratedContact:contact,maxSecondary,maxSpan,minGroundGap,closestTarget}));
+ console.log('Native FBX rigid prop audit',JSON.stringify({duration:clip.duration,direction,calibratedContact:contact,maxSecondary,maxSpan,minGroundGap,closestTarget,maxGripDrift}));
 });

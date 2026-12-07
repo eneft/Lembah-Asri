@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
 /** Rigid prop fit in actor metres, without changing authored bone poses. */
-export function fitNativeHoeGrip(p:THREE.Vector3,q:THREE.Vector3,target:THREE.Vector3,edge:THREE.Vector3,direction:1|-1,weight=1,previous?:THREE.Quaternion){
+export function fitNativeHoeGrip(p:THREE.Vector3,q:THREE.Vector3,target:THREE.Vector3,edge:THREE.Vector3,direction:1|-1,weight=1,previous?:THREE.Quaternion,lockedGrip?:number,reservedSpan=0){
  const span=p.distanceTo(q),shaft=p.clone().sub(q).multiplyScalar(direction);
  if(shaft.lengthSq()<1e-8)shaft.set(0,1,0).applyQuaternion(previous??new THREE.Quaternion());
  shaft.normalize();
- const min=.055,max=Math.max(min+.1,edge.y-.085),usable=Math.min(span,max-min);
+ const min=.055,max=Math.max(min+.1,edge.y-.085),usable=Math.min(Math.max(span,reservedSpan),max-min);
  const lo=direction===1?min+usable:min,hi=direction===1?max:max-usable;
  const delta=target.clone().sub(p),along=delta.dot(shaft);
- const grip=THREE.MathUtils.clamp(THREE.MathUtils.lerp(.42,edge.y-along,weight),lo,hi);
+ const grip=THREE.MathUtils.clamp(lockedGrip??THREE.MathUtils.lerp(.42,edge.y-along,weight),lo,hi);
  const project=(v:THREE.Vector3)=>v.addScaledVector(shaft,-v.dot(shaft));
  let desired=project(delta.clone());
  if(desired.lengthSq()<1e-8)desired=project(new THREE.Vector3(0,-1,0));
@@ -29,6 +29,32 @@ export function fitNativeHoeGrip(p:THREE.Vector3,q:THREE.Vector3,target:THREE.Ve
  const leftGrip=THREE.MathUtils.clamp(grip-direction*span,min,max);
  const secondary=position.clone().addScaledVector(shaft,leftGrip);
  return {position,quaternion,blade,rightGrip:grip,leftGrip,secondaryError:secondary.distanceTo(q),targetError:blade.distanceTo(target),span};
+}
+
+export type HoePalmSample={time:number,p:THREE.Vector3,q:THREE.Vector3};
+
+/** Select one grip per strike, reserving room for the full authored palm span.
+ * No per-frame sliding to chase the soil. Secondary palm follows the actual
+ * separation authored in the FBX; changing that requires editing its pose. */
+export function calibrateNativeHoe(samples:readonly HoePalmSample[],target:THREE.Vector3,edge:THREE.Vector3,nominal:number){
+ const reservedSpan=samples.reduce((max,s)=>Math.max(max,s.p.distanceTo(s.q)),0)+.005;
+ let best=Infinity,direction:1|-1=1,contactTime=nominal,grip=.42;
+ for(const sample of samples){
+  if(Math.abs(sample.time-nominal)>.26+1e-6)continue;
+  for(const sign of [1,-1] as const){
+   const fit=fitNativeHoeGrip(sample.p,sample.q,target,edge,sign,1,undefined,undefined,reservedSpan);
+   const score=fit.targetError+fit.secondaryError*2+Math.abs(sample.time-nominal)*.08;
+   if(score<best){best=score;direction=sign;contactTime=sample.time;grip=fit.rightGrip;}
+  }
+ }
+ return {direction,contactTime,grip,reservedSpan,score:best};
+}
+
+/** Bound physics/contact samples to at most 1/60 s. Epsilon avoids adding a
+ * redundant substep for floating-point multiples of the simulation rate. */
+export function nativeHoeSubsteps(dt:number){
+ const elapsed=Math.max(0,dt),count=Math.max(1,Math.ceil(elapsed*60-1e-9));
+ return {count,step:elapsed/count};
 }
 
 /** A fallback must not be reported as physical contact. */

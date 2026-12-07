@@ -1,5 +1,5 @@
 import type {NativeHoe} from './nativeHoe.ts';
-import {nativeHoeImpactMode} from './nativeHoeGrip.ts';
+import {nativeHoeImpactMode,nativeHoeSubsteps} from './nativeHoeGrip.ts';
 import {PAINTED_HOE_EDGE,type HoeProp} from './paintedHoe.ts';
 import {createUploadedHoeMotion,UPLOADED_HOE_DURATION,UPLOADED_HOE_IMPACT,UPLOADED_HOE_SOURCE} from './uploadedHoeMotion.ts';
 import * as THREE from 'three';
@@ -681,10 +681,10 @@ export class HoeSwing {
   private updateNative(dt:number){
     const motion=this.nativeHoe!;
     const target=vec().set(-.035,this.ground+.018,this.distance);
-    const count=Math.max(1,Math.ceil(Math.max(0,dt)*60));
+    const {count,step}=nativeHoeSubsteps(dt);
     let time=0;
     for(let i=0;i<count;i++){
-      time=motion.update(Math.max(0,dt)/count);
+      time=motion.update(step);
       const blade=motion.placeTool(this.tool);
       const gap=blade.y-target.y;
       if(this.nativeImpactTime===undefined){
@@ -697,6 +697,15 @@ export class HoeSwing {
         }
       }
       this.nativePreviousGap=gap;
+    }
+    // During the visual model handover, carry the SAME prop continuously
+    // between the visible locomotion palm and the authored action palms.
+    // Contact measurements above always use the actual action pose.
+    if(motion.transitionWeight<1&&this.carryingHand){
+      const palm=this.root.worldToLocal(this.palm(this.carryingHand));
+      placeCarriedHoe(this.carry,palm,palm.x<0?-1:1);
+      this.tool.position.lerpVectors(this.carry.position,this.tool.position,motion.transitionWeight);
+      this.tool.quaternion.slerpQuaternions(this.carry.quaternion,this.tool.quaternion,motion.transitionWeight);
     }
     this.tool.userData.hoeAnimationSource='cangkul.fbx';
     this.tool.userData.hoeAnimationMode='native-mesh-native-rig';
