@@ -75,6 +75,13 @@ export class HomeFarm {
     }
   }
 
+  canAct(action:FarmAction,expectedId=this.selected){
+    if(expectedId<0||expectedId!==this.selected)return false;
+    this.store.reload();
+    const plot=this.store.plots[expectedId];
+    return !!plot&&availableActions(plot,Date.now()).includes(action);
+  }
+
   act(action: FarmAction, expectedId = this.selected) {
     if (expectedId < 0 || expectedId !== this.selected) return false;
     const now = Date.now();

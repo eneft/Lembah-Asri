@@ -364,6 +364,9 @@ export class HoeSwing {
     this.distance = THREE.MathUtils.clamp(distance,.62,.95);
     this.nativeImpactTime=undefined;this.nativePreviousGap=undefined;
     this.tool.userData.hoeImpactMode=undefined;
+    this.tool.userData.hoeImpactRecord=null;
+    this.tool.userData.hoeAudit={mode:this.nativeHoe?'native-mesh-native-rig':this.uploadedMotion?'uploaded-retarget':'procedural',samples:0,phases:[],maxPalmError:0,maxGripDrift:0,finished:false};
+    this.tool.userData.hoeGround=this.ground;
     this.nativeHoe?.start(this.ground,this.distance,this.cuttingEdge);
     this.tool.visible = true;
     this.dust.visible=false;
@@ -687,12 +690,22 @@ export class HoeSwing {
       time=motion.update(step);
       const blade=motion.placeTool(this.tool);
       const gap=blade.y-target.y;
+      const audit=this.tool.userData.hoeAudit;
+      audit.samples++;
+      audit.maxPalmError=Math.max(audit.maxPalmError,...(this.tool.userData.hoePalmErrors as number[]));
+      audit.maxGripDrift=Math.max(audit.maxGripDrift,this.tool.userData.hoeGripDrift);
+      const recordPhase=(phase:string)=>{if(!audit.phases.includes(phase))audit.phases.push(phase)};
+      recordPhase(time<motion.contactTime-.25?'windup':this.nativeImpactTime===undefined?'strike':time<this.nativeImpactTime+.3?'contact':'recover');
       if(this.nativeImpactTime===undefined){
         const mode=nativeHoeImpactMode(time,motion.contactTime,blade,target,this.nativePreviousGap)
           ??(time>=motion.clip.duration?'timed-fallback':undefined);
         if(mode){
           this.nativeImpactTime=time;this.tool.userData.hoeImpactMode=mode;
           this.tool.userData.hoeImpactGap=gap;
+          this.tool.userData.hoeImpactRecord={mode,time,blade:blade.toArray(),target:target.toArray(),gap,
+            horizontal:Math.hypot(blade.x-target.x,blade.z-target.z),previousGap:this.nativePreviousGap??null,
+            errors:[...this.tool.userData.hoePalmErrors],gripDrift:this.tool.userData.hoeGripDrift};
+          recordPhase('contact');
           if(this.onImpact){const strike=this.onImpact;this.onImpact=undefined;strike();}
         }
       }
@@ -717,7 +730,7 @@ export class HoeSwing {
     this.tool.userData.hoePhase=time<motion.contactTime-.25?'windup':this.nativeImpactTime===undefined?'strike':time<(this.nativeImpactTime+.3)?'contact':'recover';
     this.elapsed=HOE_TIMING.impact+(this.nativeImpactTime===undefined?Math.min(-.001,time-motion.contactTime):time-this.nativeImpactTime);
     if(this.tool.userData.hoeImpactMode==='contact')this.soilCrumbs();else this.dust.visible=false;
-    if(time>=motion.clip.duration){motion.finish();this.tool.visible=false;this.dust.visible=false;}
+    if(time>=motion.clip.duration){motion.finish();this.tool.userData.hoeAudit.finished=true;this.tool.visible=false;this.dust.visible=false;}
   }
 
   update(dt: number) {
@@ -726,6 +739,17 @@ export class HoeSwing {
     this.restore();
     if(this.nativeHoe){this.updateNative(dt);return;}
     if(this.uploadedMotion){this.updateUploaded(dt);return;}
+    // Capture the exact contact boundary even if the render skips the hold.
+    if(!this.jumpTracks.length&&this.strikeClock<HOE_TIMING.impact&&this.strikeClock+dt>HOE_TIMING.impact){
+      const first=HOE_TIMING.impact-this.strikeClock;
+      this.updateProcedural(first);
+      if(this.active){this.restore();this.updateProcedural(dt-first);}
+      return;
+    }
+    this.updateProcedural(dt);
+  }
+
+  private updateProcedural(dt:number){
     this.frameDt=dt;
     this.strikeClock+=dt;
     const jumping=this.jumpTracks.length>0;
@@ -752,7 +776,7 @@ export class HoeSwing {
       this.onImpact=undefined;
       strike();
     }
-    if (this.elapsed >= HOE_TIMING.end) { this.tool.visible = false; this.dust.visible=false; return; }
+    if (this.elapsed >= HOE_TIMING.end) { this.tool.userData.hoeAudit.finished=true;this.tool.visible = false; this.dust.visible=false; return; }
     const pose=sampleHoePose(this.elapsed,this.ground,this.distance,this.cuttingEdge);
     const root=this.root;
     const beat=sampleHoeBody(this.elapsed);
@@ -833,6 +857,16 @@ export class HoeSwing {
     });
     this.tool.userData.hoeBody=beat;
     this.tool.userData.hoeRigDeltas=Object.fromEntries([...this.joints].map(([bone,base])=>[bone.name,bone.quaternion.angleTo(base)]));
+    const audit=this.tool.userData.hoeAudit;
+    audit.samples++;
+    const phase=this.tool.userData.hoePhase;
+    if(!audit.phases.includes(phase))audit.phases.push(phase);
+    if(phase==='contact'&&!this.tool.userData.hoeImpactRecord){
+      const data=this.tool.userData;
+      this.tool.userData.hoeImpactRecord={mode:'procedural',time:this.elapsed,phase,bend:data.hoeBend,
+        blade:data.hoeBlade?.slice()??null,ground:data.hoeGround,errors:data.hoePalmErrors?.slice()??[],
+        primarySocket:data.hoePrimarySocketError,secondaryContact:data.hoeSecondaryContact,body:{...data.hoeBody}};
+    }
     this.soilCrumbs();
   }
 

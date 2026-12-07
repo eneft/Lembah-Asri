@@ -58,6 +58,11 @@ export class ChapterFarm {
     if (task && (!expected || task === expected) && visit(this.state,task)) this.changed();
     else this.refresh();
   }
+  canAct(action:FarmAction,expected=this.id){
+    if(expected<0||expected!==this.id)return false;
+    this.load();
+    return chapterActions(this.state,expected).includes(action);
+  }
   act(action: FarmAction, expected = this.id) {
     if (this.id<0 || this.id!==expected) return false;
     this.load();

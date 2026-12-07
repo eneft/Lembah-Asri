@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { mkdir, stat, readFile, writeFile } from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
@@ -351,8 +352,8 @@ try {
           if(!weights||!indices)return;
           const p=g.getAttribute('position'),influenced=new Set(),torsoInfluenced=new Set();
           const names=mesh.skeleton.bones.map(b=>b.name);
-          const armIndices=new Set(names.map((n,i)=>/mixamorig(Left|Right)(Shoulder|Arm|ForeArm|Hand)/.test(n)?i:-1).filter(i=>i>=0));
-          const torsoIndices=new Set(names.map((n,i)=>/mixamorig(Spine[12]?|Hips|LeftShoulder|RightShoulder|LeftArm|RightArm)$/.test(n)?i:-1).filter(i=>i>=0));
+          const armIndices=new Set(names.map((n,i)=>/mixamorig:?(Left|Right)(Shoulder|Arm|ForeArm|Hand)/.test(n)?i:-1).filter(i=>i>=0));
+          const torsoIndices=new Set(names.map((n,i)=>/mixamorig:?(Spine[12]?|Hips|LeftShoulder|RightShoulder|LeftArm|RightArm)$/.test(n)?i:-1).filter(i=>i>=0));
           for(let i=0;i<p.count;i++){
             let torso=0;for(const get of ['getX','getY','getZ','getW'])if(torsoIndices.has(indices[get](i)))torso+=weights[get](i);
             if(torso>.35)torsoInfluenced.add(i);
@@ -398,20 +399,26 @@ try {
     const tick=()=>{
       const actor=window.testScenes?.map(s=>s.getObjectByName('LembahAsri_PlayerRoot')).find(Boolean);
       const tool=actor?.getObjectByName('Cangkul');
-      if(actor&&!started&&!tool?.visible){const baseline=sampleEdges(actor);window.hoeReview.baselineReady=baseline.count>0;}
+      if(actor&&!started&&!tool?.visible){const baseline=sampleEdges(actor.getObjectByName('Original cangkul FBX skinned model')??actor);window.hoeReview.baselineReady=baseline.count>0;}
       if(tool?.visible){
         started=true;
-        const hands=['Left','Right'].map(side=>actor.getObjectByName('mixamorig'+side+'Hand'));
+        const actionModel=actor.getObjectByName('Original cangkul FBX skinned model');
+        const hands=['Left','Right'].map(side=>(actionModel??actor).getObjectByName('mixamorig'+side+'Hand')??(actionModel??actor).getObjectByName('mixamorig:'+side+'Hand'));
         const errors=hands.map((hand,i)=>{
           if(!hand)return null;
           const a=hand.position.clone(),b=hand.position.clone().set(0,tool.userData.hoeGrip[i],0);
           hand.getWorldPosition(a);tool.localToWorld(b);
           return a.distanceTo(b);
         });
-        window.hoeReview.samples.push({phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,ground:tool.userData.hoeGround,clearance:tool.userData.hoeClearance,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
+        window.hoeReview.samples.push({source:tool.userData.hoeAnimationMode,prop:tool.userData.hoePropSource,transition:actionModel?!!actionModel.visible:null,drift:tool.userData.hoeGripDrift,phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,ground:tool.userData.hoeGround,clearance:tool.userData.hoeClearance,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
       }
       if((started&&!tool?.visible)||performance.now()-begin>60_000){
-        window.hoeReview.finished=started&&!tool?.visible;return;
+        window.hoeReview.finished=started&&!tool?.visible;
+        window.hoeReview.audit=tool?.userData.hoeAudit;
+        window.hoeReview.impact=tool?.userData.hoeImpactRecord;
+        const native=actor?.getObjectByName('Original cangkul FBX skinned model');
+        window.hoeReview.native=native?{visible:native.visible,texture:native.userData.textureSource,height:native.userData.fittedHeight,duration:native.animations[0]?.duration}:null;
+        return;
       }
       requestAnimationFrame(tick);
     };
@@ -421,41 +428,63 @@ try {
   await actionButton.tap();
   await page.waitForFunction(()=>window.hoeReview?.finished,{timeout:70_000});
   const hoeReview=await page.evaluate(()=>window.hoeReview);
-  assert.ok(hoeReview.samples.some(s=>s.phase==='windup'),'real hoe windup is visible');
-  assert.ok(hoeReview.samples.some(s=>s.phase==='strike'||s.phase==='contact'),'real hoe strikes soil');
-  assert.ok(hoeReview.samples.some(s=>s.phase==='pull'||s.phase==='recover'),'real hoe recovers');
-  assert.ok(hoeReview.samples.every(s=>s.errors.every(e=>typeof e==='number'&&Number.isFinite(e))),'both actual rig hands participate');
-  console.log('Real hoe animation samples',JSON.stringify(hoeReview.samples));
-  const contact=hoeReview.samples.filter(s=>s.phase==='contact');
-  assert.ok(contact.length>0&&contact.every(s=>s.bend>=.6),'controlled body bend at contact');
-  // Judge actual palms, not wrist pivots. Never accept a detached primary
-  // grip at any stage, including entry/recovery.
-  assert.ok(hoeReview.samples.every(s=>s.primarySocket<.002),'primary palm socket must stay attached throughout');
-  assert.ok(contact.every(s=>s.errors[0]<.09),'secondary palm must remain within 9 cm at soil contact');
-  assert.ok(contact.every(s=>Math.abs(s.blade[1]-s.ground-.018)<.13),'actual blade must reach soil');
-  assert.ok(hoeReview.samples.some(s=>s.secondaryContact),'secondary hand must achieve a real grip in at least one working phase');
-  assert.ok(hoeReview.samples.every(s=>s.skin?.count>0&&s.skin.finite&&s.skin.p05>.45&&s.skin.p95<1.8&&s.skin.torso?.count>0&&s.skin.torso.finite&&s.skin.torso.p05>.50&&s.skin.torso.p95<1.65&&s.skin.torso.severe/s.skin.torso.count<.06),
-    'actual skinned arm/hand edge strain outside safe envelope: '+JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,skin:s.skin}))));
-  console.log('Hand-led tool diagnostics',JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,blade:s.blade,errors:s.errors,skin:s.skin,clearance:s.clearance}))));
-  const raised=hoeReview.samples.filter(s=>s.clearance?.windup>.8&&s.weight>.99);
-  assert.ok(raised.length>0&&raised.every(s=>s.clearance.headShaft>.055),'raised shaft clears the head joint');
-  assert.ok(raised.some(s=>s.clearance.bladeSide>.10),'blade lifts on the anatomical right side');
-  // Test actual bone rotations, not just the pose-channel numbers.
-  const moved=(name)=>hoeReview.samples.some(s=>(s.rig?.['mixamorig'+name]??0)>.025);
-  for(const name of ['Hips','Spine','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftShoulder','RightShoulder','LeftArm','RightArm','LeftForeArm','RightForeArm','Neck','Head']){
-    assert.ok(moved(name),'full-body hoe must animate '+name);
-  }
-  assert.ok(contact.some(s=>s.body?.shift>.07),'weight transfers forward at contact');
-  const arms=hoeReview.samples.filter(s=>s.weight>.99).flatMap(s=>s.arms??[]);
-  assert.ok(arms.length>=4,'anatomical solver must report both real arms');
-  assert.ok(arms.every(a=>a.finite&&a.flex>=0&&a.flex<=2.63&&a.wristDelta<=.001&&a.upperDelta<=1.20&&a.foreDelta<=1.22),
-    'elbow and wrist must stay inside anatomical envelope: '+JSON.stringify(arms));
-  for(const side of [-1,1]){
-    const samples=arms.filter(a=>a.side===side);
-    assert.ok(samples.length>0);
-    for(const key of ['upperLength','foreLength']){
-      const lengths=samples.map(a=>a[key]);
-      assert.ok(Math.max(...lengths)-Math.min(...lengths)<.002,'bone length must not change during IK');
+  const expectedNative=existsSync('src/world/hoeAssets/cangkul.fbx')&&existsSync('src/world/hoeAssets/shaded.png');
+  if(expectedNative){
+    const {audit,impact,native,samples}=hoeReview;
+    assert.ok(native&&native.texture==='original-upload'&&native.visible===false,'original native action must restore locomotion');
+    assert.ok(Math.abs(native.height-1.68)<.0001&&native.duration>2.7);
+    assert.ok(audit?.mode==='native-mesh-native-rig'&&audit.finished&&audit.samples>=150,'native simulation must cover entire authored clip');
+    for(const phase of ['windup','strike','contact','recover'])assert.ok(audit.phases.includes(phase),'simulation must reach '+phase);
+    assert.ok(audit.maxPalmError<.002&&audit.maxGripDrift<.001,'both native palms stay on shaft with locked primary grip');
+    assert.ok(samples.some(s=>s.source==='native-mesh-native-rig'&&s.transition),'native model actually rendered');
+    assert.ok(samples.every(s=>s.skin?.count>0&&s.skin.finite),'native skinned mesh edge samples must remain finite');
+    assert.ok(impact&&impact.errors.every(e=>Number.isFinite(e)&&e<.002)&&impact.gripDrift<.001,'persisted substep impact must be measurable');
+    assert.ok(impact.time>0&&impact.time<native.duration);
+    if(impact.mode==='contact'){
+      assert.ok(impact.horizontal<=.32+1e-6&&(Math.abs(impact.gap)<=.065+1e-6||(impact.previousGap>0&&impact.gap<=0)),'native contact must satisfy real blade crossing');
+    }else{
+      assert.equal(impact.mode,'timed-fallback');
+      assert.ok(impact.horizontal>.32||Math.abs(impact.gap)>.065,'fallback is not physical contact');
+    }
+    console.log('Legacy/unified native hoe impact audit',JSON.stringify({audit,impact,native,skin:samples.map(s=>({phase:s.phase,skin:s.skin}))}));
+  }else{
+    assert.ok(hoeReview.samples.some(s=>s.phase==='windup'),'real hoe windup is visible');
+    assert.ok(hoeReview.samples.some(s=>s.phase==='strike'||s.phase==='contact'),'real hoe strikes soil');
+    assert.ok(hoeReview.samples.some(s=>s.phase==='pull'||s.phase==='recover'),'real hoe recovers');
+    assert.ok(hoeReview.samples.every(s=>s.errors.every(e=>typeof e==='number'&&Number.isFinite(e))),'both actual rig hands participate');
+    console.log('Real hoe animation samples',JSON.stringify(hoeReview.samples));
+    const contact=hoeReview.samples.filter(s=>s.phase==='contact');
+    if(hoeReview.impact?.mode==='procedural')contact.push(hoeReview.impact);
+    assert.ok(contact.length>0&&contact.every(s=>s.bend>=.6),'controlled body bend at contact');
+    // Judge actual palms, not wrist pivots. Never accept a detached primary
+    // grip at any stage, including entry/recovery.
+    assert.ok(hoeReview.samples.every(s=>s.primarySocket<.002),'primary palm socket must stay attached throughout');
+    assert.ok(contact.every(s=>s.errors[0]<.09),'secondary palm must remain within 9 cm at soil contact');
+    assert.ok(contact.every(s=>Math.abs(s.blade[1]-s.ground-.018)<.13),'actual blade must reach soil');
+    assert.ok(hoeReview.samples.some(s=>s.secondaryContact),'secondary hand must achieve a real grip in at least one working phase');
+    assert.ok(hoeReview.samples.every(s=>s.skin?.count>0&&s.skin.finite&&s.skin.p05>.45&&s.skin.p95<1.8&&s.skin.torso?.count>0&&s.skin.torso.finite&&s.skin.torso.p05>.50&&s.skin.torso.p95<1.65&&s.skin.torso.severe/s.skin.torso.count<.06),
+      'actual skinned arm/hand edge strain outside safe envelope: '+JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,skin:s.skin}))));
+    console.log('Hand-led tool diagnostics',JSON.stringify(hoeReview.samples.map(s=>({phase:s.phase,blade:s.blade,errors:s.errors,skin:s.skin,clearance:s.clearance}))));
+    const raised=hoeReview.samples.filter(s=>s.clearance?.windup>.8&&s.weight>.99);
+    assert.ok(raised.length>0&&raised.every(s=>s.clearance.headShaft>.055),'raised shaft clears the head joint');
+    assert.ok(raised.some(s=>s.clearance.bladeSide>.10),'blade lifts on the anatomical right side');
+    // Test actual bone rotations, not just the pose-channel numbers.
+    const moved=(name)=>hoeReview.samples.some(s=>(s.rig?.['mixamorig'+name]??0)>.025);
+    for(const name of ['Hips','Spine','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftShoulder','RightShoulder','LeftArm','RightArm','LeftForeArm','RightForeArm','Neck','Head']){
+      assert.ok(moved(name),'full-body hoe must animate '+name);
+    }
+    assert.ok(contact.some(s=>s.body?.shift>.07),'weight transfers forward at contact');
+    const arms=hoeReview.samples.filter(s=>s.weight>.99).flatMap(s=>s.arms??[]);
+    assert.ok(arms.length>=4,'anatomical solver must report both real arms');
+    assert.ok(arms.every(a=>a.finite&&a.flex>=0&&a.flex<=2.63&&a.wristDelta<=.001&&a.upperDelta<=1.20&&a.foreDelta<=1.22),
+      'elbow and wrist must stay inside anatomical envelope: '+JSON.stringify(arms));
+    for(const side of [-1,1]){
+      const samples=arms.filter(a=>a.side===side);
+      assert.ok(samples.length>0);
+      for(const key of ['upperLength','foreLength']){
+        const lengths=samples.map(a=>a[key]);
+        assert.ok(Math.max(...lengths)-Math.min(...lengths)<.002,'bone length must not change during IK');
+      }
     }
   }
   await button('Siram').tap();

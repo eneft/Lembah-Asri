@@ -18,6 +18,7 @@ import { chapterMode, type ChapterTask } from './homeChapter';
 import { HomeFarm, type FarmHUD } from './homeFarm';
 import { HoeSwing } from './hoeSwing';
 import {loadPaintedHoe} from './paintedHoe.ts';
+import {loadNativeHoe} from './nativeHoe.ts';
 import { reachablePlot, farmKeys, type FarmAction } from './farmPlots';
 import { sculptGardenGround, plantingPlaces, gardenHeightAt, type GardenGround } from './gardenLayout';
 import { createHomeStage, HOME, type SolidCollider } from './homeStage';
@@ -81,6 +82,8 @@ export class Game {
   private player!: RAPIER.RigidBody;
   private playerMesh!: THREE.Group;
   private hoe?: HoeSwing;
+  private readonly playerSkeletons=new Set<THREE.Skeleton>();
+  private farmTarget?:{id:number;x:number;z:number};
   private equippedTool: FarmAction = 'hoe';
   private toolListener?: (tool: FarmAction) => void;
   private mixer?: THREE.AnimationMixer;
@@ -197,18 +200,24 @@ export class Game {
   useFarmAction(action: FarmAction, id?: number) {
     if (!this.playerMesh) return false;
     const {x, y, z} = this.playerMesh.position;
-    this.farm.update(x, y, z, this.playerMesh.rotation.y);
+    if(this.farmTarget&&Math.hypot(x-this.farmTarget.x,z-this.farmTarget.z)>.24)this.farmTarget=undefined;
+    this.farm.update(x, y, z, this.playerMesh.rotation.y,this.farmTarget?.id);
     if (action !== 'hoe') return this.farm.act(action, id);
-    if (this.jumpInProgress || this.hoe?.active) return false;
-    const plot = plantingPlaces[id ?? reachablePlot(x,z,this.playerMesh.rotation.y)];
-    if (!plot || !this.farm.act(action, plot.id)) return false;
+    if (this.jumpInProgress || !this.hoe || this.hoe.active) return false;
+    const plot = plantingPlaces[id ?? this.farmTarget?.id ?? reachablePlot(x,z,this.playerMesh.rotation.y)];
+    if (!plot || !this.farm.canAct(action, plot.id)) return false;
+    this.farmTarget={id:plot.id,x,z};
     if (Math.hypot(plot.x-x,plot.z-z) > .05)
       this.playerMesh.rotation.y = Math.atan2(plot.x-x,plot.z-z);
     const facing = this.playerMesh.rotation.y;
     const distance = THREE.MathUtils.clamp(Math.hypot(plot.x-x,plot.z-z),.62,.95);
     const bladeX = x + distance*Math.sin(facing);
     const bladeZ = z + distance*Math.cos(facing);
-    this.hoe?.start(gardenHeightAt(bladeX,bladeZ)-y,distance);
+    this.hoe.start(THREE.MathUtils.clamp(gardenHeightAt(bladeX,bladeZ)-y,-.18,.30),distance,true,()=>{
+      const p=this.playerMesh.position;
+      this.farm.update(p.x,p.y,p.z,this.playerMesh.rotation.y,plot.id);
+      this.farm.act('hoe',plot.id);
+    });
     return true;
   }
 
@@ -598,7 +607,11 @@ export class Game {
     this.actions.idle = idleAction;
     // Start the actual FBX Idle immediately at full weight (no zero-length fade).
     this.activeMotion = activateCharacterMotion(this.actions, undefined, 'idle', 0);
-    this.hoe = new HoeSwing(actorRoot,undefined,false,undefined,await loadPaintedHoe(),model);
+    const anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
+    const nativeHoe=await loadNativeHoe(actorRoot,model,anisotropy);
+    actorRoot.userData.nativeHoeAsset=!!nativeHoe;
+    actorRoot.traverse(o=>{if(o instanceof THREE.SkinnedMesh)this.playerSkeletons.add(o.skeleton)});
+    this.hoe = new HoeSwing(actorRoot,undefined,false,nativeHoe,await loadPaintedHoe(),model);
     return actorRoot;
   }
 
@@ -1107,10 +1120,13 @@ export class Game {
       if (this.idleSpine) this.idleSpine.rotation.x += this.idleSpineOffset;
       this.hoe?.update(dt);
       this.hoe?.updateCarry(this.equippedTool==='hoe' && this.hasTools());
+      this.playerMesh.updateMatrixWorld(true);
+      for(const skeleton of this.playerSkeletons)skeleton.update();
     }
     const target=this.playerMesh?.position??new THREE.Vector3();
     if (this.playerMesh) {
-      this.farm.update(target.x, target.y, target.z, this.playerMesh.rotation.y);
+      if(this.farmTarget&&Math.hypot(target.x-this.farmTarget.x,target.z-this.farmTarget.z)>.24)this.farmTarget=undefined;
+      this.farm.update(target.x, target.y, target.z, this.playerMesh.rotation.y,this.farmTarget?.id);
       focusSunShadows(this.sunLight, target.x, target.z, this.sunOffset);
       updateCharacterContactShadow(this.characterContactShadow, target);
     }

@@ -667,3 +667,21 @@ test('sample original native FBX palms through complete clip without changing tr
  for(const x of tracks){assert.deepEqual(x.track.times,x.times);assert.deepEqual(x.track.values,x.values);}
  console.log('Native FBX rigid prop audit',JSON.stringify({duration:clip.duration,direction,calibratedContact:contact,maxSecondary,maxSpan,minGroundGap,closestTarget,maxGripDrift}));
 });
+
+test('procedural fallback retains exact impact evidence when render skips contact interval',async()=>{
+ const THREE=await import('three');
+ const {HoeSwing,HOE_TIMING}=await import('../src/world/hoeSwing.ts');
+ const root=new THREE.Group();const hoe=new HoeSwing(root);
+ let hits=0;
+ hoe.start(0,.82,true,()=>hits++);
+ hoe.update(.6326);hoe.update(.2);
+ const tool=root.getObjectByName('Cangkul'),impact=tool.userData.hoeImpactRecord;
+ assert.equal(hits,1);assert.equal(impact.mode,'procedural');
+ assert.ok(Math.abs(impact.time-HOE_TIMING.impact)<1e-8);
+ assert.ok(impact.bend>=.6);
+ hoe.update(HOE_TIMING.end);
+ assert.equal(hits,1);assert.equal(tool.userData.hoeAudit.finished,true);assert.equal(hoe.active,false);
+ hoe.start(0,.82,true);
+ assert.equal(tool.userData.hoeImpactRecord,null,'new action cannot reuse stale impact');
+ hoe.dispose();
+});

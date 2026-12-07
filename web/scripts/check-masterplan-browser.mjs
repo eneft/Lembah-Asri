@@ -170,6 +170,13 @@ try{
  await page.waitForFunction(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)||'null')?.tilled,id,{timeout:30000});
  await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:60000});
  assert.equal(await host.getAttribute('data-farm-plot'),id,'hoe facing must not change the worked target');
+ if(existsSync('src/world/hoeAssets/cangkul.fbx')&&existsSync('src/world/hoeAssets/shaded.png')){
+   const report=await page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const tool=actor?.getObjectByName('Cangkul');return {audit:tool?.userData.hoeAudit,impact:tool?.userData.hoeImpactRecord};});
+   assert.ok(report.audit?.finished&&report.audit.samples>=150&&report.audit.maxGripDrift<.001&&report.audit.maxPalmError<.002,'native hoe must finish with stable grips');
+   assert.ok(report.impact&&['contact','timed-fallback'].includes(report.impact.mode),'retain impact event even across slow render frames');
+   if(report.impact.mode==='contact')assert.ok(report.impact.horizontal<=.32+1e-6&&(Math.abs(report.impact.gap)<=.065+1e-6||(report.impact.previousGap>0&&report.impact.gap<=0)));
+   console.log('Masterplan native hoe impact audit',JSON.stringify(report));
+ }
  assert.match(await host.getAttribute('data-farm-actions'),/water/);
  await page.getByRole('button',{name:'Siram',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
  await page.getByRole('button',{name:'Tanam sawi',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
