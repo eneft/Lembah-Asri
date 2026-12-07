@@ -24,6 +24,7 @@ import {createMasterplanDaylight,MASTERPLAN_LIGHT} from './masterplanDaylight.ts
 import {createMasterplanMeadow,groundSampler} from './masterplanMeadow.ts';
 import {createBridgeApproachMaterial} from './masterplanBridgeFinish.ts';
 import {loadPaintedTreeSource} from './treeAsset.ts';
+import {thickenFrontTreeCanopy,FRONT_TREE_SINK} from './frontTreeCanopy.ts';
 import {loadImportedTree03,placeImportedTree03,TREE_03_TEXTURE_STATUS} from './importedTree03.ts';
 import {transferCourtyardBark} from './masterplanBarkTransfer.ts';
 import {IMPORTED_TREE_03,validImportedTree,type ImportedTreePlacement} from './importedTreeLayout.ts';
@@ -183,7 +184,20 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   const frontTree=frontTreeResult.status==='fulfilled'?frontTreeResult.value:undefined;
   host.dataset.frontTree=frontTree?'source-glb':'fallback';
   if(!frontTree){missing.push('pohon depan rumah');console.warn('Front courtyard tree unavailable; retaining original',frontTreeResult.status==='rejected'?frontTreeResult.reason:'');}
- TREES.forEach(([x,z,h],i)=>{const kind=masterplanTreeKind(i),source=i===1&&frontTree?frontTree:treeSources[kind];if(source){const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);anchor.position.y=treeRoot(x,z,i===1&&frontTree?1.1:h*.075);anchor.userData.masterplanTreeKind=kind;if(i===1&&frontTree)anchor.userData.frontCourtyardTree=true;}});
+ TREES.forEach(([x,z,h],i)=>{
+  const kind=masterplanTreeKind(i),isFront=i===1&&!!frontTree,source=isFront?frontTree:treeSources[kind];
+  if(!source)return;
+  const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);
+  anchor.position.y=treeRoot(x,z,isFront?1.1:h*.075)-(isFront?FRONT_TREE_SINK:0);
+  anchor.userData.masterplanTreeKind=kind;
+  if(isFront){
+   anchor.userData.frontCourtyardTree=true;
+   anchor.userData.frontTreeSink=FRONT_TREE_SINK;
+   const count=thickenFrontTreeCanopy(anchor.children[0]);
+   host.dataset.frontTreeLeafTriangles=String(count);
+   host.dataset.frontTreeSink=String(FRONT_TREE_SINK);
+  }
+ });
  host.dataset.treeKinds=String(new Set(TREES.map((_,i)=>masterplanTreeKind(i))).size);
  const importedPlacements:ImportedTreePlacement[]=[];
  const imported=loaded[8];
