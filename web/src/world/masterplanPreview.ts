@@ -164,7 +164,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const loaded=await Promise.allSettled([
  model('rumah_utama_red_roof.glb',true),model('sumur_pekarangan.glb'),model('garden_tool_shed_optimized.glb',true),
- model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene),loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard'),loadImportedTree03()
+ model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene),loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard'),loadImportedTree03(),model('pohon_besar_depan_rumah.glb')
  ]);
  const missing:string[]=[];const names=['rumah','sumur','gudang','pohon','pagar','jembatan','pohon rindang','pohon buah'];
  const asset=(i:number)=>{const a=loaded[i];if(a.status==='fulfilled')return a.value;missing.push(names[i]);console.error(a.reason);return undefined};
@@ -179,7 +179,11 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   catch(error){console.warn('Courtyard bark transfer failed; retaining original bark',error);host.dataset.courtyardBark='original';}
  }
  const treeSources={courtyard:tree,shade,orchard};
- TREES.forEach(([x,z,h],i)=>{const kind=masterplanTreeKind(i),source=treeSources[kind];if(source){const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);anchor.position.y=treeRoot(x,z,h*.075);anchor.userData.masterplanTreeKind=kind;}});
+  const frontTreeResult=loaded[9];
+  const frontTree=frontTreeResult.status==='fulfilled'?frontTreeResult.value:undefined;
+  host.dataset.frontTree=frontTree?'source-glb':'fallback';
+  if(!frontTree){missing.push('pohon depan rumah');console.warn('Front courtyard tree unavailable; retaining original',frontTreeResult.status==='rejected'?frontTreeResult.reason:'');}
+ TREES.forEach(([x,z,h],i)=>{const kind=masterplanTreeKind(i),source=i===1&&frontTree?frontTree:treeSources[kind];if(source){const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);anchor.position.y=treeRoot(x,z,i===1&&frontTree?1.1:h*.075);anchor.userData.masterplanTreeKind=kind;if(i===1&&frontTree)anchor.userData.frontCourtyardTree=true;}});
  host.dataset.treeKinds=String(new Set(TREES.map((_,i)=>masterplanTreeKind(i))).size);
  const importedPlacements:ImportedTreePlacement[]=[];
  const imported=loaded[8];

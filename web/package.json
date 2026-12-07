@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "predev": "node scripts/repair-red-roof-glb.mjs && node scripts/build-painted-trees.mjs && node scripts/build-character-clips.mjs",
+    "predev": "node scripts/materialize-front-tree.mjs && node scripts/repair-red-roof-glb.mjs && node scripts/build-painted-trees.mjs && node scripts/build-character-clips.mjs",
     "dev": "vite --host 0.0.0.0",
-    "prebuild": "node scripts/repair-red-roof-glb.mjs && node --experimental-strip-types --test tests/house-collision.test.mjs && node scripts/build-painted-trees.mjs && node scripts/build-character-clips.mjs",
+    "prebuild": "node scripts/materialize-front-tree.mjs && node scripts/repair-red-roof-glb.mjs && node --experimental-strip-types --test tests/house-collision.test.mjs && node scripts/build-painted-trees.mjs && node scripts/build-character-clips.mjs",
     "build": "tsc --noEmit && vite build",
     "test:animation": "node --experimental-strip-types --test tests/character-animation.test.mjs",
     "test:materials": "node --experimental-strip-types --test tests/hand-painted-materials.test.mjs",
@@ -20,6 +20,7 @@
     "test:earth-review": "node --experimental-strip-types --test tests/earth-screenshot-regression.test.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "desktop": "electron .",
+    "predesktop:dev": "node scripts/materialize-front-tree.mjs",
     "desktop:dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
     "dist:win": "npm run build && electron-builder --win"
   },

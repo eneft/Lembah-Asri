@@ -4,3 +4,4 @@ release/
 *.log
 .DS_Store
 public/models/character/clips/
+public/models/environment/pohon_besar_depan_rumah.glb

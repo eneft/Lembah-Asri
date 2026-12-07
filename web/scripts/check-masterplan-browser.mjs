@@ -108,6 +108,7 @@ try{
  assert.ok(farMeadow.heightBands.every(n=>n>500)&&farMeadow.minHeight<.08&&farMeadow.maxHeight>.4&&farMeadow.mixedBlades,JSON.stringify(farMeadow.heightBands));
  console.log('Meadow structure actual instance height bands',JSON.stringify({bands:farMeadow.heightBands,min:farMeadow.minHeight,max:farMeadow.maxHeight}));
  assert.deepEqual(farMeadow.treeKinds.sort(),['courtyard','orchard','shade']);assert.equal(farMeadow.trees,18);assert.equal(farMeadow.bananas,4);
+ assert.equal(await host.getAttribute('data-front-tree'),'source-glb','Uploaded courtyard GLB must load');
  assert.equal(await host.getAttribute('data-imported-trees'),'2');
  assert.equal(await host.getAttribute('data-imported-tree-material'),'original-912');
  const importedTrees=await page.evaluate(()=>{

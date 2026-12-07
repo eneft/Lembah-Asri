@@ -45,7 +45,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   solid((a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(dx,dz)/2,.19,1.45,-Math.atan2(dz,dx));
  }
  solid(PLAN.well.x,PLAN.well.z,.94,.94,2.6);solid(PLAN.shed.x,PLAN.shed.z,1.65,1.45,2.65);
- for(const [x,z,h] of TREES)solid(x,z,h*.075,h*.075,2);
+ for(const [i,[x,z,h]] of TREES.entries()){const radius=i===1?1.1:h*.075;solid(x,z,radius,radius,2);}
  for(const p of importedTrees)solid(p.x,p.z,importedTreeRadius(p.height),importedTreeRadius(p.height),2,p.yaw);
  for(const p of MASTERPLAN_BANANAS)solid(p.x,p.z,.36*p.scale,.34*p.scale,1.4*p.scale,p.yaw);
  // Collision on the two rail sides, never across the walking surface.
