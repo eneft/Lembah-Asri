@@ -31,9 +31,10 @@ export function thickenFrontTreeCanopy(root:THREE.Object3D):number{
   const minY=bounds.min.y+height*.40;
   const center=bounds.getCenter(new THREE.Vector3());
   center.y=bounds.min.y+height*.71;
+  const flipY=mat.map.flipY;
   function green(u:number,v:number){
    const px=Math.min(1023,Math.max(0,Math.floor(u*1024)));
-   const py=Math.min(1023,Math.max(0,Math.floor((mat.map!.flipY?1-v:v)*1024)));
+   const py=Math.min(1023,Math.max(0,Math.floor((flipY?1-v:v)*1024)));
    const k=(py*1024+px)*4,r=pixels[k],g=pixels[k+1],b=pixels[k+2];
    return g>r*1.06&&g>b*1.15;
   }
