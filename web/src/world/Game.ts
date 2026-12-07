@@ -598,7 +598,7 @@ export class Game {
     this.actions.idle = idleAction;
     // Start the actual FBX Idle immediately at full weight (no zero-length fade).
     this.activeMotion = activateCharacterMotion(this.actions, undefined, 'idle', 0);
-    this.hoe = new HoeSwing(actorRoot,undefined,false,undefined,await loadPaintedHoe());
+    this.hoe = new HoeSwing(actorRoot,undefined,false,undefined,await loadPaintedHoe(),model);
     return actorRoot;
   }
 

@@ -196,6 +196,21 @@ export function limitArmSwing(base:THREE.Quaternion,desired:THREE.Quaternion,axi
   return base.clone().multiply(cap(swing,swingLimit)).multiply(cap(twist,twistLimit)).normalize();
 }
 
+// Carry is a different pose from the two-handed digging action. The grip
+// is close to the handle butt so the short tail cannot reach the neck.
+// The shaft projects forward/outward and the cutting edge faces the ground.
+export const HOE_CARRY_GRIP=.12;
+export function placeCarriedHoe(tool:THREE.Group,palm:THREE.Vector3,side:number){
+ const drop=THREE.MathUtils.clamp((palm.y-.43)*.60,.06,.30);
+ const y=new THREE.Vector3(side*.30,-drop,1).normalize();
+ const z=new THREE.Vector3(0,-1,0).addScaledVector(y,y.y).normalize();
+ const x=y.clone().cross(z).normalize();
+ tool.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z));
+ tool.position.copy(palm).sub(new THREE.Vector3(0,HOE_CARRY_GRIP,0).applyQuaternion(tool.quaternion));
+ tool.userData.hoeCarryGrip=HOE_CARRY_GRIP;
+ tool.userData.hoeCarryPalm=palm.toArray();
+}
+
 export class HoeSwing {
   private readonly tool = new THREE.Group();
   private readonly cuttingEdge:THREE.Vector3;
@@ -242,7 +257,7 @@ export class HoeSwing {
   private jumpDuration=0;
   private readonly uploadedMotion?:ReturnType<typeof createUploadedHoeMotion>;
   private readonly nativeHoe?:NativeHoe;
-  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe,paintedHoe?:HoeProp) {
+  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe,paintedHoe?:HoeProp,locomotionModel?:THREE.Object3D) {
     this.nativeHoe=nativeHoe;
     this.cuttingEdge=(paintedHoe?PAINTED_HOE_EDGE:HOE_EDGE).clone();
     // Legs and both arms share the normal jump clock.
@@ -261,7 +276,8 @@ export class HoeSwing {
     this.root=root;
     if(useUploaded&&!nativeHoe)this.uploadedMotion=createUploadedHoeMotion(root);
     const bone = (suffix: string) => {
-      const object=root.getObjectByName('mixamorig'+suffix);
+      const source=locomotionModel??root;
+      const object=source.getObjectByName('mixamorig'+suffix)??source.getObjectByName('mixamorig:'+suffix);
       return object instanceof THREE.Bone?object:undefined;
     };
     this.spine = bone('Spine');
@@ -352,11 +368,11 @@ export class HoeSwing {
   updateCarry(equipped:boolean) {
     this.carry.visible=equipped&&!this.active&&!!this.carryingHand;
     if(!this.carry.visible||!this.carryingHand)return;
-    // Position the shaft through the animated hand, off the body, in actor
-    // space so it follows walk/run/idle without disturbing the original clips.
-    this.carry.rotation.set(2.36,0,-.15);
-    const grip=vec().set(0,this.primaryGrip,0).applyQuaternion(this.carry.quaternion);
-    this.carry.position.copy(this.root.worldToLocal(this.palm(this.carryingHand))).sub(grip);
+    // Sample the visible locomotion rig's actual palm on every frame.
+    const palm=this.root.worldToLocal(this.palm(this.carryingHand));
+    const side=palm.x<0?-1:1;
+    placeCarriedHoe(this.carry,palm,side);
+    this.carry.userData.hoeCarryHand=this.carryingHand.name;
   }
 
   // Undo every procedural joint change before the locomotion mixer runs.

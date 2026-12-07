@@ -490,3 +490,21 @@ test('native actor FBX cannot inject its own lighting or camera into the game wo
  assert.equal(camera.visible,false);assert.equal(model.getObjectByName('Light'),imported);assert.equal(model.animations[0],clip);
  assert.equal(mesh.visible,true);assert.equal(sun.intensity,1.32);assert.equal(sun.visible,true);
 });
+
+
+test('carry pose anchors shaft near its butt to palm, directs blade down/out and keeps tail away from neck',async()=>{
+ const THREE=await import('three');
+ const {placeCarriedHoe,HOE_CARRY_GRIP}=await import('../src/world/hoeSwing.ts');
+ const {PAINTED_HOE_EDGE}=await import('../src/world/paintedHoe.ts');
+ for(const side of [-1,1])for(const height of [.45,.65,.85]){
+  const tool=new THREE.Group(),palm=new THREE.Vector3(side*.25,height,.04);
+  placeCarriedHoe(tool,palm,side);
+  const point=p=>p.applyQuaternion(tool.quaternion).add(tool.position);
+  assert.ok(point(new THREE.Vector3(0,HOE_CARRY_GRIP,0)).distanceTo(palm)<1e-6);
+  assert.ok(tool.position.y-palm.y<.04,'butt must stay near the hand, not neck');
+  const blade=point(PAINTED_HOE_EDGE.clone());
+  assert.ok(side*(blade.x-palm.x)>0,'blade must remain outside body');
+  assert.ok(blade.y<palm.y&&blade.y>.01,'blade points down but clears floor');
+  assert.ok(blade.z>palm.z,'blade is carried ahead, away from neck');
+ }
+});
