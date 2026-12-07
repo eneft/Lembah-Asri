@@ -525,11 +525,16 @@ test('native rigid hoe fits two palms inside handle and aims blade towards reach
   assert.ok(fit.targetError<1e-6);
  }
  const target=new THREE.Vector3(0,.018,.82);
- assert.equal(nativeHoeImpactMode(1.1,1.36,target,0),undefined);
- assert.equal(nativeHoeImpactMode(1.36,1.36,target.clone().add(new THREE.Vector3(.02,.01,0)),.1),'contact');
- assert.equal(nativeHoeImpactMode(1.36,1.36,target.clone().add(new THREE.Vector3(0,-.1,0)),.1),'contact');
- assert.equal(nativeHoeImpactMode(1.36,1.36,target.clone().add(new THREE.Vector3(0,.4,0)),.4),undefined);
- assert.equal(nativeHoeImpactMode(1.53,1.36,target.clone().add(new THREE.Vector3(0,.4,0)),.4),'timed-fallback');
+ // Supply all five parameters, including the actual soil target.
+ const hit=(time,x,y,z,previousGap)=>nativeHoeImpactMode(time,1.36,target.clone().add(new THREE.Vector3(x,y,z)),target,previousGap);
+ assert.equal(hit(1.1,0,0,0,0),undefined,'ignore early contact during windup');
+ assert.equal(hit(1.36,.02,.01,0,.1),'contact','blade within soil tolerance');
+ assert.equal(hit(1.36,0,-.1,0,.1),'contact','downward crossing between frames');
+ assert.equal(hit(1.36,0,-.1,0,-.12),undefined,'already below ground is not a new crossing');
+ assert.equal(hit(1.36,0,.4,0,.4),undefined,'air strike must not trigger early');
+ assert.equal(hit(1.36,.5,-.01,0,.1),undefined,'strike outside target radius is not contact');
+ assert.equal(hit(1.53,0,.4,0,.4),'timed-fallback','preserve gameplay but distinguish fallback');
+ assert.equal(hit(1.53,.5,-.01,0,.1),'timed-fallback','off-target strike remains a fallback');
 });
 test('native visual handover restores materials and selects one shadow caster',async()=>{
  const THREE=await import('three');
