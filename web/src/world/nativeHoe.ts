@@ -4,6 +4,7 @@ import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
 import {fitActionCharacter} from './nativeHoeHeight.ts';
 import {isolateActorScene} from './actorSceneIsolation.ts';
+import {fitNativeHoeGrip,makeNativeHoeTransition} from './nativeHoeGrip.ts';
 
 // Assets are optional at build time so a missing upload cannot break the
 // existing game. Vite copies an uploaded FBX without conversion.
@@ -13,7 +14,8 @@ export const hasNativeHoeAsset=!!assets['./hoeAssets/cangkul.fbx']&&!!actionText
 export const NATIVE_HOE_IMPACT=1.36;
 
 /** Own mesh, own skin, own bones, own unedited FBX animation. No retarget,
- * optimize, track stripping, IK, root-motion correction, or pose blending. */
+ * optimize, track stripping, IK or root-motion correction. The visual
+ * handover does not alter the authored poses. */
 export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,anisotropy:number){
  const url=assets['./hoeAssets/cangkul.fbx'];if(!url||!actionTexture)return undefined;
  // Only the matching uploaded texture may be used with this mesh.
@@ -45,18 +47,52 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
   return finger?hand.worldToLocal(finger.getWorldPosition(new THREE.Vector3())).multiplyScalar(.65):new THREE.Vector3();
  };
  const rp=palm(right,'Right'),lp=palm(left,'Left');
- let time=0;
+ let time=0,contactTime=NATIVE_HOE_IMPACT,direction:1|-1=1;
+ const target=new THREE.Vector3(0,.018,.82),edge=new THREE.Vector3(0,1.14,.21);
+ let previous:THREE.Quaternion|undefined;
+ const transition=makeNativeHoeTransition(locomotion,model);
+ const palms=()=>({p:actor.worldToLocal(right.localToWorld(rp.clone())),q:actor.worldToLocal(left.localToWorld(lp.clone()))});
+ const play=()=>action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
  return {model,clip,skins,
-  start(){time=0;locomotion.visible=false;model.visible=true;action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();mixer.update(0);},
-  update(dt:number){const step=Math.min(Math.max(0,dt),clip.duration-time);time+=step;mixer.update(step);actor.updateMatrixWorld(true);return time;},
-  /** Fit only the existing prop to the animated palms. Do not alter pose. */
-  placeTool(tool:THREE.Group){
-   const p=actor.worldToLocal(right.localToWorld(rp.clone())),q=actor.worldToLocal(left.localToWorld(lp.clone()));
-   const axis=p.clone().sub(q);if(axis.lengthSq()<1e-8)axis.set(0,1,0);
-   tool.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize());
-   tool.position.copy(p).sub(new THREE.Vector3(0,.34,0).applyQuaternion(tool.quaternion));
+  get contactTime(){return contactTime;},
+  start(ground:number,distance:number,cuttingEdge:THREE.Vector3){
+   target.set(-.035,ground+.018,distance);edge.copy(cuttingEdge);
+   const nominal=Math.min(NATIVE_HOE_IMPACT,clip.duration*.65);
+   let best=Infinity;direction=1;contactTime=nominal;
+   play();
+   // Sample original FBX around strike to select a fixed blade direction
+   // and the nearest reachable contact without changing source tracks.
+   for(let t=Math.max(0,nominal-.26);t<=Math.min(clip.duration,nominal+.26)+1e-6;t+=1/30){
+    action.time=t;mixer.update(0);actor.updateMatrixWorld(true);
+    const {p,q}=palms();
+    for(const sign of [1,-1] as const){
+     const fit=fitNativeHoeGrip(p,q,target,edge,sign);
+     const score=fit.targetError+fit.secondaryError*2+Math.abs(t-nominal)*.08;
+     if(score<best){best=score;direction=sign;contactTime=t;}
+    }
+   }
+   time=0;previous=undefined;play();mixer.update(0);
+   transition.set(0);actor.updateMatrixWorld(true);
   },
-  finish(){action.stop();model.visible=false;locomotion.visible=true;}
+  update(dt:number){
+   const step=Math.min(Math.max(0,dt),clip.duration-time);time+=step;mixer.update(step);
+   const weight=THREE.MathUtils.smoothstep(time,0,.12)*(1-THREE.MathUtils.smoothstep(time,Math.max(0,clip.duration-.14),clip.duration));
+   transition.set(weight);actor.updateMatrixWorld(true);return time;
+  },
+  placeTool(tool:THREE.Group){
+   const {p,q}=palms();
+   const planting=THREE.MathUtils.smoothstep(time,Math.max(0,contactTime-.40),contactTime)*
+    (1-THREE.MathUtils.smoothstep(time,contactTime+.10,contactTime+.44));
+   const fit=fitNativeHoeGrip(p,q,target,edge,direction,Math.max(.10,planting),previous);
+   previous=fit.quaternion.clone();tool.quaternion.copy(fit.quaternion);tool.position.copy(fit.position);
+   tool.userData.hoeGrip=[fit.leftGrip,fit.rightGrip];
+   tool.userData.hoePalmErrors=[fit.secondaryError,0];
+   tool.userData.hoeTargetError=fit.targetError;
+   tool.userData.hoeBlade=fit.blade.toArray();
+   return fit.blade;
+  },
+  finish(){action.stop();transition.finish();}
  };
 }
+
 export type NativeHoe=NonNullable<Awaited<ReturnType<typeof loadNativeHoe>>>;

@@ -1,4 +1,5 @@
 import type {NativeHoe} from './nativeHoe.ts';
+import {nativeHoeImpactMode} from './nativeHoeGrip.ts';
 import {PAINTED_HOE_EDGE,type HoeProp} from './paintedHoe.ts';
 import {createUploadedHoeMotion,UPLOADED_HOE_DURATION,UPLOADED_HOE_IMPACT,UPLOADED_HOE_SOURCE} from './uploadedHoeMotion.ts';
 import * as THREE from 'three';
@@ -257,6 +258,8 @@ export class HoeSwing {
   private jumpDuration=0;
   private readonly uploadedMotion?:ReturnType<typeof createUploadedHoeMotion>;
   private readonly nativeHoe?:NativeHoe;
+  private nativeImpactTime?:number;
+  private nativePreviousGap?:number;
   constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe,paintedHoe?:HoeProp,locomotionModel?:THREE.Object3D) {
     this.nativeHoe=nativeHoe;
     this.cuttingEdge=(paintedHoe?PAINTED_HOE_EDGE:HOE_EDGE).clone();
@@ -357,9 +360,11 @@ export class HoeSwing {
       rotation:this.root.getWorldQuaternion(quat()).invert().multiply(leg.hand.getWorldQuaternion(quat())),
       toe:this.toes.has(leg.hand)?this.root.worldToLocal(this.toes.get(leg.hand)!.getWorldPosition(vec())):undefined}));
     this.uploadedMotion?.begin();
-    this.nativeHoe?.start();
     this.ground = groundOffset;
     this.distance = THREE.MathUtils.clamp(distance,.62,.95);
+    this.nativeImpactTime=undefined;this.nativePreviousGap=undefined;
+    this.tool.userData.hoeImpactMode=undefined;
+    this.nativeHoe?.start(this.ground,this.distance,this.cuttingEdge);
     this.tool.visible = true;
     this.dust.visible=false;
     this.update(0);
@@ -675,18 +680,34 @@ export class HoeSwing {
 
   private updateNative(dt:number){
     const motion=this.nativeHoe!;
-    const time=motion.update(dt);
-    const impact=Math.min(1.36,motion.clip.duration*.65);
-    motion.placeTool(this.tool);
+    const target=vec().set(-.035,this.ground+.018,this.distance);
+    const count=Math.max(1,Math.ceil(Math.max(0,dt)*60));
+    let time=0;
+    for(let i=0;i<count;i++){
+      time=motion.update(Math.max(0,dt)/count);
+      const blade=motion.placeTool(this.tool);
+      const gap=blade.y-target.y;
+      if(this.nativeImpactTime===undefined){
+        const mode=nativeHoeImpactMode(time,motion.contactTime,blade,target,this.nativePreviousGap)
+          ??(time>=motion.clip.duration?'timed-fallback':undefined);
+        if(mode){
+          this.nativeImpactTime=time;this.tool.userData.hoeImpactMode=mode;
+          this.tool.userData.hoeImpactGap=gap;
+          if(this.onImpact){const strike=this.onImpact;this.onImpact=undefined;strike();}
+        }
+      }
+      this.nativePreviousGap=gap;
+    }
     this.tool.userData.hoeAnimationSource='cangkul.fbx';
     this.tool.userData.hoeAnimationMode='native-mesh-native-rig';
     this.tool.userData.hoeAnimationTime=time;
     this.tool.userData.hoeAnimationDuration=motion.clip.duration;
     this.tool.userData.hoeAnimationTracks=motion.clip.tracks.length;
-    this.tool.userData.hoeBlade=this.cuttingEdge.clone().applyQuaternion(this.tool.quaternion).add(this.tool.position).toArray();
-    this.elapsed=HOE_TIMING.impact+time-impact;
-    if(time>=impact&&this.onImpact){const strike=this.onImpact;this.onImpact=undefined;strike();}
-    this.soilCrumbs();
+    this.tool.userData.hoeCalibratedContact=motion.contactTime;
+    this.tool.userData.hoeGroundGap=this.nativePreviousGap;
+    this.tool.userData.hoePhase=time<motion.contactTime-.25?'windup':this.nativeImpactTime===undefined?'strike':time<(this.nativeImpactTime+.3)?'contact':'recover';
+    this.elapsed=HOE_TIMING.impact+(this.nativeImpactTime===undefined?Math.min(-.001,time-motion.contactTime):time-this.nativeImpactTime);
+    if(this.tool.userData.hoeImpactMode==='contact')this.soilCrumbs();else this.dust.visible=false;
     if(time>=motion.clip.duration){motion.finish();this.tool.visible=false;this.dust.visible=false;}
   }
 

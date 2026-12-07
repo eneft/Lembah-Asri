@@ -508,3 +508,101 @@ test('carry pose anchors shaft near its butt to palm, directs blade down/out and
   assert.ok(blade.z>palm.z,'blade is carried ahead, away from neck');
  }
 });
+
+test('native rigid hoe fits two palms inside handle and aims blade towards reachable strike',async()=>{
+ const THREE=await import('three');
+ const {fitNativeHoeGrip,nativeHoeImpactMode}=await import('../src/world/nativeHoeGrip.ts');
+ const edge=new THREE.Vector3(0,.929,.303);
+ for(const sign of [-1,1]){
+  const p=new THREE.Vector3(.12,.65,.28),q=p.clone().add(new THREE.Vector3(0,sign*.24,0));
+  const target=p.clone().add(new THREE.Vector3(0,-.48,.303));
+  const fit=fitNativeHoeGrip(p,q,target,edge,sign);
+  const point=y=>new THREE.Vector3(0,y,0).applyQuaternion(fit.quaternion).add(fit.position);
+  assert.ok(point(fit.rightGrip).distanceTo(p)<1e-6);
+  assert.ok(point(fit.leftGrip).distanceTo(q)<1e-6);
+  assert.ok(fit.rightGrip>=.055-1e-8&&fit.leftGrip>=.055-1e-8);
+  assert.ok(fit.rightGrip<=edge.y-.085+1e-8&&fit.leftGrip<=edge.y-.085+1e-8);
+  assert.ok(fit.targetError<1e-6);
+ }
+ const target=new THREE.Vector3(0,.018,.82);
+ assert.equal(nativeHoeImpactMode(1.1,1.36,target,0),undefined);
+ assert.equal(nativeHoeImpactMode(1.36,1.36,target.clone().add(new THREE.Vector3(.02,.01,0)),.1),'contact');
+ assert.equal(nativeHoeImpactMode(1.36,1.36,target.clone().add(new THREE.Vector3(0,-.1,0)),.1),'contact');
+ assert.equal(nativeHoeImpactMode(1.36,1.36,target.clone().add(new THREE.Vector3(0,.4,0)),.4),undefined);
+ assert.equal(nativeHoeImpactMode(1.53,1.36,target.clone().add(new THREE.Vector3(0,.4,0)),.4),'timed-fallback');
+});
+test('native visual handover restores materials and selects one shadow caster',async()=>{
+ const THREE=await import('three');
+ const {makeNativeHoeTransition}=await import('../src/world/nativeHoeGrip.ts');
+ const idle=new THREE.Group(),action=new THREE.Group();
+ const a=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial()),b=a.clone();b.material=a.material.clone();
+ a.castShadow=b.castShadow=true;idle.add(a);action.add(b);
+ const transition=makeNativeHoeTransition(idle,action);
+ transition.set(.3);assert.equal(a.material.opacity,.7);assert.equal(b.material.opacity,.3);
+ assert.equal(a.material.alphaHash,true);assert.equal(b.castShadow,false);
+ transition.set(1);assert.equal(idle.visible,false);assert.equal(action.visible,true);
+ assert.equal(b.material.alphaHash,false);assert.equal(b.material.opacity,1);
+ transition.finish();assert.equal(idle.visible,true);assert.equal(action.visible,false);
+ assert.equal(a.castShadow,true);assert.equal(a.material.alphaHash,false);assert.equal(a.material.opacity,1);
+});
+
+test('sample original native FBX palms through complete clip without changing tracks or bones',async()=>{
+ const THREE=await import('three');
+ const {FBXLoader}=await import('three/examples/jsm/loaders/FBXLoader.js');
+ const {readFile}=await import('node:fs/promises');
+ const {fitNativeHoeGrip}=await import('../src/world/nativeHoeGrip.ts');
+ const {PAINTED_HOE_EDGE}=await import('../src/world/paintedHoe.ts');
+ const previousWindow=globalThis.window,previousLoad=THREE.TextureLoader.prototype.load;
+ let locomotion,actionModel;
+ try{
+  globalThis.window={URL};THREE.TextureLoader.prototype.load=()=>new THREE.Texture();
+  async function load(path){
+   const bytes=await readFile(new URL(path,import.meta.url));
+   return new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+  }
+  locomotion=await load('../public/models/character/Idle.fbx');
+  actionModel=await load('../src/world/hoeAssets/cangkul.fbx');
+ }finally{
+  THREE.TextureLoader.prototype.load=previousLoad;
+  if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;
+ }
+ const actor=new THREE.Group(),box=new THREE.Box3().setFromObject(locomotion),scale=1.68/Math.max(.001,box.max.y-box.min.y);
+ locomotion.scale.setScalar(scale);locomotion.position.y=-box.min.y*scale;actor.add(locomotion);
+ fitActionCharacter(actor,locomotion,actionModel);
+ const clip=actionModel.animations[0],tracks=clip.tracks.map(t=>({track:t,times:t.times.slice(),values:t.values.slice()}));
+ const mixer=new THREE.AnimationMixer(actionModel),action=mixer.clipAction(clip);
+ action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();
+ const get=name=>actionModel.getObjectByName('mixamorig'+name)??actionModel.getObjectByName('mixamorig:'+name);
+ const right=get('RightHand'),left=get('LeftHand');assert.ok(right&&left);
+ const palmLocal=(hand,side)=>{const finger=get(side+'HandMiddle1');return finger?hand.worldToLocal(finger.getWorldPosition(new THREE.Vector3())).multiplyScalar(.65):new THREE.Vector3()};
+ const rp=palmLocal(right,'Right'),lp=palmLocal(left,'Left'),target=new THREE.Vector3(-.035,.018,.82);
+ const palms=()=>[actor.worldToLocal(right.localToWorld(rp.clone())),actor.worldToLocal(left.localToWorld(lp.clone()))];
+ let best=Infinity,direction=1,contact=1.36;
+ for(let time=1.10;time<=1.62+1e-6;time+=1/30){
+  action.time=time;mixer.update(0);actor.updateMatrixWorld(true);
+  const [p,q]=palms();
+  for(const sign of [1,-1]){
+   const fit=fitNativeHoeGrip(p,q,target,PAINTED_HOE_EDGE,sign);
+   const score=fit.targetError+fit.secondaryError*2+Math.abs(time-1.36)*.08;
+   if(score<best){best=score;direction=sign;contact=time;}
+  }
+ }
+ let previous,maxSecondary=0,minGroundGap=Infinity,closestTarget=Infinity,maxSpan=0;
+ action.reset().play();
+ for(let i=0;i<=Math.ceil(clip.duration*60);i++){
+  const time=Math.min(i/60,clip.duration);
+  action.time=time;mixer.update(0);actor.updateMatrixWorld(true);
+  const [p,q]=palms();
+  const planting=THREE.MathUtils.smoothstep(time,Math.max(0,contact-.40),contact)*(1-THREE.MathUtils.smoothstep(time,contact+.10,contact+.44));
+  const fit=fitNativeHoeGrip(p,q,target,PAINTED_HOE_EDGE,direction,Math.max(.10,planting),previous);previous=fit.quaternion;
+  const primary=new THREE.Vector3(0,fit.rightGrip,0).applyQuaternion(fit.quaternion).add(fit.position);
+  assert.ok(primary.distanceTo(p)<1e-6);
+  assert.ok(fit.blade.toArray().every(Number.isFinite));
+  assert.ok(fit.leftGrip>=.055-1e-8&&fit.leftGrip<=PAINTED_HOE_EDGE.y-.085+1e-8);
+  maxSecondary=Math.max(maxSecondary,fit.secondaryError);maxSpan=Math.max(maxSpan,fit.span);
+  if(Math.abs(time-contact)<.25){minGroundGap=Math.min(minGroundGap,Math.abs(fit.blade.y-target.y));closestTarget=Math.min(closestTarget,fit.targetError);}
+ }
+ assert.equal(clip.tracks.length,tracks.length);
+ for(const x of tracks){assert.deepEqual(x.track.times,x.times);assert.deepEqual(x.track.values,x.values);}
+ console.log('Native FBX rigid prop audit',JSON.stringify({duration:clip.duration,direction,calibratedContact:contact,maxSecondary,maxSpan,minGroundGap,closestTarget}));
+});
