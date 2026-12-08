@@ -602,7 +602,7 @@ export class Game {
     // Start the actual FBX Idle immediately at full weight (no zero-length fade).
     this.activeMotion = activateCharacterMotion(this.actions, undefined, 'idle', 0);
     const anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
-    const nativeHoe=await loadNativeHoe(actorRoot,model,anisotropy);
+    const nativeHoe=await loadNativeHoe(actorRoot,model,anisotropy,{mixer:this.mixer,resume:()=>{this.activeMotion=activateCharacterMotion(this.actions,undefined,'idle',0)}});
     actorRoot.userData.nativeHoeAsset=!!nativeHoe;
     actorRoot.traverse(o=>{if(o instanceof THREE.SkinnedMesh)this.playerSkeletons.add(o.skeleton)});
     this.hoe = new HoeSwing(actorRoot,undefined,false,nativeHoe,await loadPaintedHoe(),model);
@@ -642,6 +642,7 @@ export class Game {
   }
 
   private playMotion(motion: Motion, fade = 0.18) {
+    if(this.hoe?.ownsMixer)return;
     this.activeMotion = activateCharacterMotion(this.actions, this.activeMotion, motion, fade);
   }
 
@@ -1102,7 +1103,7 @@ export class Game {
       // the idle state is visible without changing the asset or skeleton.
       this.hoe?.restore();
       if (this.idleSpine) this.idleSpine.rotation.x -= this.idleSpineOffset;
-      this.mixer?.update(dt);
+      if(!this.hoe?.ownsMixer)this.mixer?.update(dt);
       this.idleSeconds += dt;
       this.idleBlend = THREE.MathUtils.damp(
         this.idleBlend,

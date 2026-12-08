@@ -73,7 +73,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  for(const name of ['idle','walk','run','jump'] as const){const clip=clips[name];removeBakedHipTravel(clip,name);clip.name=name;const a=mixer.clipAction(clip);a.setLoop(name==='jump'?THREE.LoopOnce:THREE.LoopRepeat,name==='jump'?1:Infinity);a.clampWhenFinished=name==='jump';actions[name]=a}
  let active=activateCharacterMotion(actions,undefined,'idle',0),landingPose=0;
  actor.visible=false;scene.add(actor);actor.updateMatrixWorld(true);
- const nativeHoe=await loadNativeHoe(actor,model,anisotropy);
+ const nativeHoe=await loadNativeHoe(actor,model,anisotropy,{mixer,resume:()=>{active=activateCharacterMotion(actions,undefined,'idle',0)}});
  if(nativeHoe)for(const skin of nativeHoe.skins)skeletons.add(skin.skeleton);
  actor.userData.nativeHoeAsset=!!nativeHoe;
  const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe,await loadPaintedHoe(),model),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
@@ -132,8 +132,9 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
    if(jumpMayFinish(leftGround,grounded,landing))jumping=false;
    if(landing>=0)landing+=animationDt;
   }
-  if(!jumping)active=activateCharacterMotion(actions,active,loc.motion,active==='jump'?.12:.16);
-  hoe.restore();mixer.update(animationDt);hoe.update(animationDt);hoe.updateCarry(equipped);
+  const hoeOwnsMixer=!!nativeHoe?.sharedRig&&hoe.active;
+  if(!jumping&&!hoeOwnsMixer)active=activateCharacterMotion(actions,active,loc.motion,active==='jump'?.12:.16);
+  hoe.restore();if(!hoeOwnsMixer)mixer.update(animationDt);hoe.update(animationDt);hoe.updateCarry(equipped);
   // Publish the final pose and world translation together, including tool IK.
   actor.updateMatrixWorld(true);
   for(const skeleton of skeletons)skeleton.update();

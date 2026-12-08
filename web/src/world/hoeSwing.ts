@@ -246,6 +246,7 @@ export class HoeSwing {
   private readonly dust: THREE.InstancedMesh;
   private readonly dustTransform = new THREE.Object3D();
   get active() { return this.tool.visible; }
+  get ownsMixer(){return this.active&&!!this.nativeHoe?.sharedRig;}
 
   private strikeClock=0;
   private support=1;
@@ -365,7 +366,7 @@ export class HoeSwing {
     this.nativeImpactTime=undefined;this.nativePreviousGap=undefined;
     this.tool.userData.hoeImpactMode=undefined;
     this.tool.userData.hoeImpactRecord=null;
-    this.tool.userData.hoeAudit={mode:this.nativeHoe?'native-mesh-native-rig':this.uploadedMotion?'uploaded-retarget':'procedural',samples:0,phases:[],maxPalmError:0,maxGripDrift:0,finished:false};
+    this.tool.userData.hoeAudit={mode:this.nativeHoe?(this.nativeHoe.sharedRig?'shared-rig-direct':'native-mesh-native-rig'):this.uploadedMotion?'uploaded-retarget':'procedural',samples:0,phases:[],maxPalmError:0,maxGripDrift:0,finished:false};
     this.tool.userData.hoeGround=this.ground;
     this.nativeHoe?.start(this.ground,this.distance,this.cuttingEdge);
     this.tool.visible = true;
@@ -721,7 +722,8 @@ export class HoeSwing {
       this.tool.quaternion.slerpQuaternions(this.carry.quaternion,this.tool.quaternion,motion.transitionWeight);
     }
     this.tool.userData.hoeAnimationSource=motion.model.userData.animationSource??'cangkul.fbx';
-    this.tool.userData.hoeAnimationMode='native-mesh-native-rig';
+    this.tool.userData.hoeAnimationMode=motion.sharedRig?'shared-rig-direct':'native-mesh-native-rig';
+    this.tool.userData.hoeTransitionWeight=motion.transitionWeight;
     this.tool.userData.hoeAnimationTime=time;
     this.tool.userData.hoeAnimationDuration=motion.clip.duration;
     this.tool.userData.hoeAnimationTracks=motion.clip.tracks.length;

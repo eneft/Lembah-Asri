@@ -396,10 +396,11 @@ try {
     };
     const begin=performance.now();
     let started=false;
+    const rigState=actor=>{const all=[],visible=[];actor?.traverse(o=>{if(o.isSkinnedMesh)all.push(o.uuid)});actor?.traverseVisible(o=>{if(o.isSkinnedMesh)visible.push(o.uuid)});return {all:all.sort(),visible:visible.sort()}};
     const tick=()=>{
       const actor=window.testScenes?.map(s=>s.getObjectByName('LembahAsri_PlayerRoot')).find(Boolean);
       const tool=actor?.getObjectByName('Cangkul');
-      if(actor&&!started&&!tool?.visible){const baseline=sampleEdges(actor.getObjectByName('Original cangkul FBX skinned model')??actor);window.hoeReview.baselineReady=baseline.count>0;}
+      if(actor&&!started&&!tool?.visible){const baseline=sampleEdges(actor.getObjectByName('Original cangkul FBX skinned model')??actor);window.hoeReview.baselineReady=baseline.count>0;window.hoeReview.rigBefore=rigState(actor);}
       if(tool?.visible){
         started=true;
         const actionModel=actor.getObjectByName('Original cangkul FBX skinned model');
@@ -410,14 +411,16 @@ try {
           hand.getWorldPosition(a);tool.localToWorld(b);
           return a.distanceTo(b);
         });
-        window.hoeReview.samples.push({source:tool.userData.hoeAnimationMode,prop:tool.userData.hoePropSource,transition:actionModel?!!actionModel.visible:null,drift:tool.userData.hoeGripDrift,phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,ground:tool.userData.hoeGround,clearance:tool.userData.hoeClearance,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
+        window.hoeReview.samples.push({rigIdentity:rigState(actor),handover:tool.userData.hoeTransitionWeight,source:tool.userData.hoeAnimationMode,prop:tool.userData.hoePropSource,transition:actionModel?!!actionModel.visible:null,drift:tool.userData.hoeGripDrift,phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,ground:tool.userData.hoeGround,clearance:tool.userData.hoeClearance,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
       }
       if((started&&!tool?.visible)||performance.now()-begin>60_000){
         window.hoeReview.finished=started&&!tool?.visible;
         window.hoeReview.audit=tool?.userData.hoeAudit;
         window.hoeReview.impact=tool?.userData.hoeImpactRecord;
         const native=actor?.getObjectByName('Original cangkul FBX skinned model');
-        window.hoeReview.native=native?{visible:native.visible,texture:native.userData.textureSource,height:native.userData.fittedHeight,duration:native.animations[0]?.duration}:null;
+        const shared=actor?.getObjectByName('LembahAsri_Player');
+        window.hoeReview.rigAfter=rigState(actor);
+        window.hoeReview.native=native?{visible:native.visible,texture:native.userData.textureSource,height:native.userData.fittedHeight,duration:native.animations[0]?.duration}:actor?.userData.hoeRigMode==='shared'&&shared?{visible:shared.visible,texture:shared.userData.textureSource,height:shared.userData.fittedHeight,duration:shared.userData.animationDuration}:null;
         return;
       }
       requestAnimationFrame(tick);
@@ -431,13 +434,19 @@ try {
   const expectedNative=existsSync('src/world/hoeAssets/cangkul.fbx')&&existsSync('src/world/hoeAssets/shaded.png');
   if(expectedNative){
     const {audit,impact,native,samples}=hoeReview;
-    assert.ok(native&&native.texture==='original-upload'&&native.visible===false,'original native action must restore locomotion');
     const newSet=existsSync('src/world/characterSet/Idle.fbx');
+    assert.ok(native&&native.texture==='original-upload'&&native.visible===newSet,'character visibility must remain correct');
+    if(newSet){
+      assert.ok(hoeReview.rigBefore.all.length>0);
+      assert.deepEqual(hoeReview.rigBefore.visible,hoeReview.rigBefore.all);
+      assert.deepEqual(hoeReview.rigAfter,hoeReview.rigBefore,'same mesh after Hoeing');
+      for(const sample of samples){assert.deepEqual(sample.rigIdentity,hoeReview.rigBefore,'same visible mesh throughout Hoeing');assert.equal(sample.handover,1,'no visual fade');}
+    }
     assert.ok(Math.abs(native.height-1.68)<.0001&&(newSet?Math.abs(native.duration-1.5)<.05:native.duration>2.7));
-    assert.ok(audit?.mode==='native-mesh-native-rig'&&audit.finished&&audit.samples>=(newSet?80:150),'native simulation must cover entire authored clip');
+    assert.ok(audit?.mode===(newSet?'shared-rig-direct':'native-mesh-native-rig')&&audit.finished&&audit.samples>=(newSet?80:150),'native simulation must cover entire authored clip');
     for(const phase of ['windup','strike','contact','recover'])assert.ok(audit.phases.includes(phase),'simulation must reach '+phase);
     assert.ok(audit.maxPalmError<.002&&audit.maxGripDrift<.001,'both native palms stay on shaft with locked primary grip');
-    assert.ok(samples.some(s=>s.source==='native-mesh-native-rig'&&s.transition),'native model actually rendered');
+    assert.ok(samples.some(s=>newSet?s.source==='shared-rig-direct':s.source==='native-mesh-native-rig'&&s.transition),'authored Hoeing actually rendered');
     assert.ok(samples.every(s=>s.skin?.count>0&&s.skin.finite),'native skinned mesh edge samples must remain finite');
     assert.ok(impact&&impact.errors.every(e=>Number.isFinite(e)&&e<.002)&&impact.gripDrift<.001,'persisted substep impact must be measurable');
     assert.ok(impact.time>0&&impact.time<native.duration);

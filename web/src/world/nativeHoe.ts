@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
-import {fitActionCharacter} from './nativeHoeHeight.ts';
+import {fitActionCharacter,characterBindBounds} from './nativeHoeHeight.ts';
 import {isolateActorScene} from './actorSceneIsolation.ts';
 import {newHoeURL,newCharacterPaintURL,hasNewCharacterSet} from './newCharacterAssets.ts';
 import {calibrateNativeHoe,fitNativeHoeGrip,makeNativeHoeTransition,type HoePalmSample} from './nativeHoeGrip.ts';
@@ -17,27 +17,41 @@ export const NATIVE_HOE_IMPACT=1.36;
 /** Own mesh, own skin, own bones, own unedited FBX animation. No retarget,
  * optimize, track stripping, IK or root-motion correction. The visual
  * handover does not alter the authored poses. */
-export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,anisotropy:number){
+export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,anisotropy:number,shared?:{mixer:THREE.AnimationMixer,resume:()=>void}){
+ const sharedRig=hasNewCharacterSet;
+ if(sharedRig&&!shared)throw Error('Uploaded Hoeing requires the existing character mixer');
  const url=newHoeURL()??assets['./hoeAssets/cangkul.fbx'];
  const textureURL=newCharacterPaintURL()??actionTexture;if(!url||!textureURL)return undefined;
  const manager=new THREE.LoadingManager();
  manager.setURLModifier(path=>/shaded\.png(?:[?#].*)?$/i.test(path)?textureURL:path);
- const [model,paint]=await Promise.all([new FBXLoader(manager).loadAsync(url),new THREE.TextureLoader().loadAsync(textureURL)]);
- const isolated=isolateActorScene(model);
- const clip=model.animations[0];
+ const [source,paint]=await Promise.all([new FBXLoader(manager).loadAsync(url),sharedRig?Promise.resolve(undefined):new THREE.TextureLoader().loadAsync(textureURL)]);
+ const isolated=isolateActorScene(source);
+ const clip=source.animations[0];
+ // The verified new FBXs share one rig. Extract the authored clip only;
+ // never attach the Hoeing FBX's duplicate mesh to the active actor.
+ const model=sharedRig?locomotion:source;
  if(!clip||clip.duration<=0||!clip.tracks.length)throw Error('Original cangkul FBX has no animation');
  const skins:THREE.SkinnedMesh[]=[];
  model.traverse(o=>{if(o instanceof THREE.SkinnedMesh)skins.push(o)});
  if(!skins.length)throw Error('Original cangkul FBX has no skinned mesh');
  // Match standing height with a uniform parent transform. In particular,
  // do not squeeze a T-pose into the old model's arms-down width.
- const fit=fitActionCharacter(actor,locomotion,model);
- model.name='Original cangkul FBX skinned model';
- model.userData={nativeHoeAsset:true,animationSource:hasNewCharacterSet?'Hoeing.fbx':'cangkul.fbx',isolatedLights:isolated.lights,isolatedCameras:isolated.cameras,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:fit.height,fittedHeight:fit.fittedHeight,referenceFloor:fit.floor,fittedFloor:fit.fittedFloor,heightScale:fit.scale,referenceDimensions:fit.targetSize,authoredDimensions:fit.sourceSize,fittedDimensions:fit.fittedSize,proportionScale:fit.axisScale,proportionMode:'uniform-preserve-authored'};
- paint.flipY=true;applyHandPaintedMaterials(model,anisotropy,paint);
- model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
- model.visible=false;actor.updateMatrixWorld(true);
- const mixer=new THREE.AnimationMixer(model),action=mixer.clipAction(clip);
+ if(sharedRig){
+  const box=characterBindBounds(model,actor),height=box.max.y-box.min.y;
+  Object.assign(model.userData,{nativeHoeAsset:true,animationSource:'Hoeing.fbx',animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:height,fittedHeight:height,referenceFloor:box.min.y,fittedFloor:box.min.y,proportionMode:'shared-rig-no-handover'});
+  actor.userData.hoeRigMode='shared';
+  // Source geometry is never rendered. The animation clip is independent.
+  source.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}});
+ }else{
+  const fit=fitActionCharacter(actor,locomotion,model);
+  model.name='Original cangkul FBX skinned model';
+  model.userData={nativeHoeAsset:true,animationSource:'cangkul.fbx',isolatedLights:isolated.lights,isolatedCameras:isolated.cameras,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:fit.height,fittedHeight:fit.fittedHeight,referenceFloor:fit.floor,fittedFloor:fit.fittedFloor,heightScale:fit.scale,referenceDimensions:fit.targetSize,authoredDimensions:fit.sourceSize,fittedDimensions:fit.fittedSize,proportionScale:fit.axisScale,proportionMode:'uniform-preserve-authored'};
+  paint!.flipY=true;applyHandPaintedMaterials(model,anisotropy,paint);
+  model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
+  model.visible=false;
+ }
+ actor.updateMatrixWorld(true);
+ const mixer=sharedRig?shared!.mixer:new THREE.AnimationMixer(model),action=mixer.clipAction(clip);
  action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
  const get=(side:string)=>model.getObjectByName('mixamorig'+side+'Hand')??model.getObjectByName('mixamorig:'+side+'Hand');
  const right=get('Right'),left=get('Left');
@@ -50,9 +64,10 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  let time=0,contactTime=NATIVE_HOE_IMPACT,direction:1|-1=1,lockedGrip=.42,reservedSpan=0,transitionWeight=0;
  const target=new THREE.Vector3(0,.018,.82),edge=new THREE.Vector3(0,1.14,.21);
  let previous:THREE.Quaternion|undefined;
- const transition=makeNativeHoeTransition(locomotion,model);
+ const transition=sharedRig?undefined:makeNativeHoeTransition(locomotion,model);
  const palms=()=>({p:actor.worldToLocal(right.localToWorld(rp.clone())),q:actor.worldToLocal(left.localToWorld(lp.clone()))});
- const play=()=>action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+ const play=()=>{if(sharedRig)mixer.stopAllAction();return action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()};
+ const resume=()=>{action.stop();if(sharedRig){shared!.resume();mixer.update(0);}else transition!.finish();actor.updateMatrixWorld(true);};
  // Cache the authored full-cycle palm trajectory once (no pose changes).
  // Calibrating a new soil target subsequently requires no mixer re-sampling.
  const samples:HoePalmSample[]=[];
@@ -65,8 +80,8 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
   action.time=sampleTime;mixer.update(0);actor.updateMatrixWorld(true);
   samples.push({time:sampleTime,...palms()});
  }
- action.stop();actor.updateMatrixWorld(true);
- return {model,clip,skins,
+ resume();
+ return {model,clip,skins,sharedRig,
   get contactTime(){return contactTime;},
   get transitionWeight(){return transitionWeight;},
   start(ground:number,distance:number,cuttingEdge:THREE.Vector3){
@@ -74,13 +89,13 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
    const calibrated=calibrateNativeHoe(samples,target,edge,nominal);
    direction=calibrated.direction;contactTime=calibrated.contactTime;
    lockedGrip=calibrated.grip;reservedSpan=calibrated.reservedSpan;
-   time=0;transitionWeight=0;previous=undefined;play();mixer.update(0);
-   transition.set(0);actor.updateMatrixWorld(true);
+   time=0;transitionWeight=sharedRig?1:0;previous=undefined;play();mixer.update(0);
+   transition?.set(0);actor.updateMatrixWorld(true);
   },
   update(dt:number){
    const step=Math.min(Math.max(0,dt),clip.duration-time);time+=step;mixer.update(step);
-   const weight=THREE.MathUtils.smoothstep(time,0,.12)*(1-THREE.MathUtils.smoothstep(time,Math.max(0,clip.duration-.14),clip.duration));
-   transitionWeight=weight;transition.set(weight);actor.updateMatrixWorld(true);return time;
+   const weight=sharedRig?1:THREE.MathUtils.smoothstep(time,0,.12)*(1-THREE.MathUtils.smoothstep(time,Math.max(0,clip.duration-.14),clip.duration));
+   transitionWeight=weight;transition?.set(weight);actor.updateMatrixWorld(true);return time;
   },
   placeTool(tool:THREE.Group){
    const {p,q}=palms();
@@ -96,7 +111,7 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
    tool.userData.hoeBlade=fit.blade.toArray();
    return fit.blade;
   },
-  finish(){action.stop();transition.finish();}
+  finish(){resume();}
  };
 }
 

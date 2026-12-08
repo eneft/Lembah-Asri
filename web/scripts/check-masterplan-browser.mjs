@@ -153,10 +153,18 @@ try{
   return {active,imported,isolated:model?.userData.isolatedLights};
  });
  const beforeHoeLight=await lightingState();
+ const newSet=existsSync('src/world/characterSet/Idle.fbx');
+ const rigState=()=>page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const all=[],visible=[];actor?.traverse(o=>{if(o.isSkinnedMesh)all.push(o.uuid)});actor?.traverseVisible(o=>{if(o.isSkinnedMesh)visible.push(o.uuid)});return {all:all.sort(),visible:visible.sort()}});
+ const rigBefore=await rigState();
  assert.ok(beforeHoeLight.active.length===3,'Only masterplan lighting rig may be active');
  await page.getByRole('button',{name:'Action',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('[data-swinging="true"]'),null,{timeout:20000});
+ if(newSet){
+  await page.waitForFunction(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const tool=actor?.getObjectByName('Cangkul');return actor?.userData.hoeRigMode==='shared'&&!actor.getObjectByName('Original cangkul FBX skinned model')&&tool?.visible&&tool.userData.hoeAnimationSource==='Hoeing.fbx'&&tool.userData.hoeAnimationMode==='shared-rig-direct'&&tool.userData.hoeTransitionWeight===1&&tool.userData.hoeAnimationTracks>=20&&Math.abs(tool.userData.hoeAnimationDuration-1.5)<.05},null,{timeout:20000});
+  assert.ok(rigBefore.all.length>0);assert.deepEqual(rigBefore.all,rigBefore.visible);assert.deepEqual(await rigState(),rigBefore,'same visible rig during Hoeing');
+ }else{
  await page.waitForFunction(native=>{const scenes=window.masterplanQAScenes??[];const actor=scenes.map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const tool=actor?.getObjectByName('Cangkul');const original=actor?.getObjectByName('Original cangkul FBX skinned model');return tool?.visible&&tool.userData.hoeAnimationSource===(actor.userData.characterSource==='uploaded-animation-set'?'Hoeing.fbx':'cangkul.fbx')&&tool.userData.hoeAnimationTracks>=20&&(actor.userData.characterSource==='uploaded-animation-set'?Math.abs(tool.userData.hoeAnimationDuration-1.5)<.05:tool.userData.hoeAnimationDuration>2.7)&&(!native||(actor.userData.nativeHoeAsset&&original?.visible&&original.userData.textureSource==='original-upload'&&Math.abs(original.userData.fittedHeight-original.userData.referenceHeight)<.00001&&Math.abs(original.userData.fittedFloor-original.userData.referenceFloor)<.00001&&original.userData.proportionMode==='uniform-preserve-authored'&&original.parent.scale.x===original.parent.scale.y&&original.parent.scale.y===original.parent.scale.z&&original.userData.authoredDimensions.every((v,i)=>Math.abs(v*original.parent.scale.y-original.userData.fittedDimensions[i])<.00001)&&tool.userData.hoeAnimationMode==='native-mesh-native-rig'&&original.animations[0].duration===tool.userData.hoeAnimationDuration&&original.animations[0].tracks.length===tool.userData.hoeAnimationTracks&&actor.children[0].visible===false))},existsSync('src/world/hoeAssets/cangkul.fbx')&&existsSync('src/world/hoeAssets/shaded.png'),{timeout:20000});
+ }
  assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('lembah-asri:home-garden:v1:')).length),0,'free swing never modifies farm');
  const proportions=await page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const model=actor?.getObjectByName('Original cangkul FBX skinned model');return model?{reference:model.userData.referenceDimensions,authored:model.userData.authoredDimensions,fitted:model.userData.fittedDimensions,scale:model.parent.scale.toArray()}:null;});
  console.log('Native hoe character proportions (metres, X/Y/Z)',JSON.stringify(proportions));
@@ -166,6 +174,7 @@ try{
  console.log('Native hoe lighting isolation',JSON.stringify(duringHoeLight));
  await page.screenshot({path:'artifacts/masterplan/hoe-action.jpg'});
  await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:60000});
+ if(newSet)assert.deepEqual(await rigState(),rigBefore,'same visible rig after Hoeing');
  await page.screenshot({path:'artifacts/masterplan/character.jpg'});
  // Navigate across the actual yard with keyboard; no teleport or save injection.
  async function hold(keys,axis,target){for(const k of keys)await page.keyboard.down(k);try{await page.waitForFunction(({axis,target})=>Number(document.querySelector('[data-walk-position]').dataset.walkPosition.split(',')[axis])*(axis===0?1:-1)>target*(axis===0?1:-1),{axis,target},{timeout:120000})}finally{for(const k of keys)await page.keyboard.up(k)}}
