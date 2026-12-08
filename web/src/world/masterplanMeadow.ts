@@ -5,6 +5,7 @@ import {PLAN} from './masterplanLayout.ts';
 import {bankSurfaceSampler,meadowRootSurface} from './masterplanBankSurface.ts';
 import {MEADOW,scatterMasterplanMeadow,meadowLOD,triangleHeight,type MeadowRoot} from './masterplanMeadowLayout.ts';
 import {createBananaGeometry} from './bananaGeometry.ts';
+import type {ImportedBanana} from './bananaImportedAsset.ts';
 import {makeBroadLeafGeometry,makePaintedLeafAlbedo} from './homeArtPass.ts';
 import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
 import {BLADE_LENGTHS,MEADOW_STRUCTURE} from './masterplanMeadowStructure.ts';
@@ -78,7 +79,7 @@ function accentGeometry(flower:boolean,variant=0){
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
-export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.CanvasTexture,bank?:THREE.BufferGeometry){
+export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.CanvasTexture,bank?:THREE.BufferGeometry,importedBanana?:ImportedBanana){
  const sample=groundSampler(terrain),bankAt=bank?bankSurfaceSampler(bank):undefined;
  let lifted=0,rejected=0;
  const roots=scatterMasterplanMeadow().flatMap(p=>{const root=meadowRootSurface(p.x,p.z,sample(p.x,p.z),bankAt?.(p.x,p.z));if(root.kind==='reject'){rejected++;return []}if(root.kind==='crest')lifted++;return [{...p,rootY:root.height}]});
@@ -137,9 +138,11 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
    mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
   });
  }
- const bananas=new THREE.InstancedMesh(createBananaGeometry(makeBroadLeafGeometry),new THREE.MeshBasicMaterial({map:makePaintedLeafAlbedo(),color:'#c2dba3',vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),MASTERPLAN_BANANAS.length);
+ const bananas=new THREE.InstancedMesh(importedBanana?.geometry??createBananaGeometry(makeBroadLeafGeometry),importedBanana?.material??new THREE.MeshBasicMaterial({map:makePaintedLeafAlbedo(),color:'#c2dba3',vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),MASTERPLAN_BANANAS.length);
  bananas.name='Existing painted banana clumps';
- MASTERPLAN_BANANAS.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-.01,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();bananas.setMatrixAt(i,dummy.matrix)});
+ bananas.userData.bananaSource=importedBanana?'source-glb':'procedural';
+ if(importedBanana)bananas.castShadow=true;
+ MASTERPLAN_BANANAS.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-(importedBanana ? .08 : .01),p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();bananas.setMatrixAt(i,dummy.matrix)});
  bananas.instanceMatrix.needsUpdate=true;bananas.computeBoundingSphere();group.add(bananas);
  group.userData={revision:MEADOW.revision,meadowStyle:MEADOW_STYLE.revision,structure:MEADOW_STRUCTURE,pigment:MEADOW_PIGMENT,roots:roots.length,bankRootLifted:lifted,bankRootRejected:rejected,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
  return {group,roots:roots.length,update(camera:THREE.Camera,time:number){

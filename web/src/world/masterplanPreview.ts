@@ -22,6 +22,7 @@ import {FARM_OFFSET,legacyFarmPosition,masterplanPlots,masterplanFarmHeight} fro
 import {resolveSkyMood,skyMoodURL} from './masterplanSky.ts';
 import {createMasterplanDaylight,MASTERPLAN_LIGHT} from './masterplanDaylight.ts';
 import {createMasterplanMeadow,groundSampler} from './masterplanMeadow.ts';
+import {loadImportedBanana} from './bananaImportedAsset.ts';
 import {createBridgeApproachMaterial} from './masterplanBridgeFinish.ts';
 import {loadPaintedTreeSource} from './treeAsset.ts';
 import {thickenFrontTreeCanopy,FRONT_TREE_SINK} from './frontTreeCanopy.ts';
@@ -151,8 +152,10 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed,rockPaint:await loadPlainRockPaint()});
  const bankVegetation=chunkBankVegetation(bankPlants as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>);
  scene.add(bank,...bankVegetation.meshes,bankStones);bankPlants.geometry.dispose();
- const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture,bank.geometry);scene.add(meadow.group);
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+ const importedBanana=await loadImportedBanana(loader).catch(error=>{console.warn('Imported banana unavailable; retaining existing model',error);return undefined});
+ const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture,bank.geometry,importedBanana);scene.add(meadow.group);
+ host.dataset.bananaSource=importedBanana?'source-glb':'procedural';
  async function model(file:string,house=false){const {scene:s}=await loader.loadAsync(MODELS+file);
   if(house)s.traverse(o=>{if(o instanceof THREE.Mesh){const convert=(m:THREE.Material)=>m instanceof THREE.MeshStandardMaterial||m instanceof THREE.MeshBasicMaterial?createHousePainterlyMaterial(m):m;o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material)}});
   else applyHandPaintedMaterials(s,4);return s;
@@ -232,6 +235,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  host.dataset.skyMood=mood;
  if(night){water.material.uniforms.visualNight={value:1};water.material.fragmentShader='uniform float visualNight;\n'+water.material.fragmentShader.replace('gl_FragColor=vec4(c,mix(.80,.58,edge));','gl_FragColor=vec4(c*mix(vec3(1.),vec3(.18,.28,.46),visualNight),mix(.80,.58,edge));');water.material.needsUpdate=true;}
  for(const o of scene.children){if(/^(Rumah utama existing|Sumur existing|Gudang existing|Existing tropical tree|Imported tree 03|Existing bamboo fence|River boulders|Meadow stones|Existing bridge)/.test(o.name))daylight.markCaster(o)}
+ const bananaBatch=meadow.group.getObjectByName('Existing painted banana clumps');if(importedBanana&&bananaBatch)daylight.markCaster(bananaBatch);
  const cloudReady=await daylight.loadClouds();host.dataset.clouds=cloudReady?'ready':'fallback';host.dataset.lighting=MASTERPLAN_LIGHT;
  host.dataset.masterplan=missing.length?'partial':'ready';host.dataset.grassRoots=String(meadow.roots);host.dataset.meadowRevision=meadow.group.userData.revision;
  let walking=false,touchRun=false,cameraY=0,exporting=false,developerMode=new URLSearchParams(location.search).get('dev')==='1',showFPS=false,perfSeconds=0,perfFrames=0;let walk:Awaited<ReturnType<typeof createMasterplanWalk>>|undefined;

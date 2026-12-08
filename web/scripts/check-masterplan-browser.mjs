@@ -108,6 +108,9 @@ try{
  assert.ok(farMeadow.heightBands.every(n=>n>500)&&farMeadow.minHeight<.08&&farMeadow.maxHeight>.4&&farMeadow.mixedBlades,JSON.stringify(farMeadow.heightBands));
  console.log('Meadow structure actual instance height bands',JSON.stringify({bands:farMeadow.heightBands,min:farMeadow.minHeight,max:farMeadow.maxHeight}));
  assert.deepEqual(farMeadow.treeKinds.sort(),['courtyard','orchard','shade']);assert.equal(farMeadow.trees,18);assert.equal(farMeadow.bananas,4);
+ const {existsSync:bananaAssetExists}=await import('node:fs');
+ const hasBananaAsset=bananaAssetExists(new URL('../src/world/assets/pohon_pisang.glb',import.meta.url));
+ assert.equal(await host.getAttribute('data-banana-source'),hasBananaAsset?'source-glb':'procedural','Uploaded banana asset must replace procedural instances when present');
  assert.equal(await host.getAttribute('data-front-tree'),'source-glb','Uploaded courtyard GLB must load');
  assert.ok(Number(await host.getAttribute('data-front-tree-leaf-triangles'))>0,'Front tree must contain supplemental leaf geometry');
  assert.equal(await host.getAttribute('data-front-tree-sink'),'0.25');
