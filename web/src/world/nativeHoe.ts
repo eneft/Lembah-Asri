@@ -118,13 +118,14 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
    const {p,q}=palms();
    if(sharedRig&&baked){
     const shaft=new THREE.Vector3(0,1,0).applyQuaternion(tool.quaternion);
-    const min=.055,max=Math.max(min+.1,edge.y-.085);
-    const leftGrip=THREE.MathUtils.clamp(lockedGrip-direction*p.distanceTo(q),min,max);
-    const primary=tool.position.clone().addScaledVector(shaft,lockedGrip);
+    const leftGrip=lockedGrip,rightGrip=leftGrip+p.distanceTo(q);
+    const primary=tool.position.clone().addScaledVector(shaft,rightGrip);
     const secondary=tool.position.clone().addScaledVector(shaft,leftGrip);
     const blade=edge.clone().applyQuaternion(tool.quaternion).add(tool.position);
-    tool.userData.hoeGrip=[leftGrip,lockedGrip];tool.userData.hoeLockedGrip=lockedGrip;
-    tool.userData.hoeGripDrift=0;tool.userData.hoePalmErrors=[secondary.distanceTo(q),primary.distanceTo(p)];
+    tool.userData.hoeGrip=[leftGrip,rightGrip];tool.userData.hoeLockedGrip=leftGrip;
+    tool.userData.hoeGripDrift=Math.abs(q.clone().sub(tool.position).dot(shaft)-leftGrip);
+    tool.userData.hoePalmErrors=[secondary.distanceTo(q),primary.distanceTo(p)];
+    tool.userData.hoeButtHand='Left';tool.userData.hoeBladeDirection=new THREE.Vector3(0,0,1).applyQuaternion(tool.quaternion).toArray();
     tool.userData.hoeTargetError=blade.distanceTo(target);tool.userData.hoeBlade=blade.toArray();
     return blade;
    }

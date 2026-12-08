@@ -698,6 +698,13 @@ test('shared hoe prop is baked into deterministic actor-local keyframes and rema
  assert.equal(a.tracks[0].times.length,361);assert.deepEqual(a.tracks[0].values,b.tracks[0].values);assert.deepEqual(a.tracks[1].values,b.tracks[1].values);
  for(let i=0;i<samples.length;i++){
   const pos=new THREE.Vector3().fromArray(a.tracks[0].values,i*3),q=new THREE.Quaternion().fromArray(a.tracks[1].values,i*4);
-  assert.ok(pos.add(new THREE.Vector3(0,a.grip,0).applyQuaternion(q)).distanceTo(samples[i].p)<1e-6);
+  const axis=new THREE.Vector3(0,1,0).applyQuaternion(q);
+  assert.equal(a.grip,.10);
+  assert.ok(pos.clone().addScaledVector(axis,a.grip).distanceTo(samples[i].q)<1e-6,'rear hand stays 10 cm from butt');
+  assert.ok(pos.clone().addScaledVector(axis,a.grip+samples[i].p.distanceTo(samples[i].q)).distanceTo(samples[i].p)<1e-6,'forward hand stays on shaft');
+  if(Math.abs(samples[i].time-a.anchorTime)<1e-6){
+   assert.ok(axis.z>0,'shaft head points forward');
+   assert.ok(new THREE.Vector3(0,0,1).applyQuaternion(q).y<0,'blade points down at strike');
+  }
  }
 });

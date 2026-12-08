@@ -96,19 +96,49 @@ export function makeNativeHoeTransition(locomotion:THREE.Group,action:THREE.Grou
  };
 }
 
-/** Bake the rigid tool once from the uploaded clip, not from a live plot.
- * Every use has identical actor-local keyframes. The fixed reference is a
- * typical reachable bed; runtime terrain only measures the blade contact. */
+/** Shared Hoeing: the authored left palm is behind the right palm at
+ * the strike. Keep the left hand near the butt (+Y points toward the head)
+ * and let the other hand follow the authored separation, not the soil.
+ * Roll is anchored to a downward-facing blade at the strike, then transported
+ * through the clip in both directions to avoid target-driven twists. */
+export const SHARED_HOE_BUTT_GRIP=.10;
 export function bakeSharedHoeTool(samples:readonly HoePalmSample[],edge:THREE.Vector3,nominal:number){
- const reference=new THREE.Vector3(-.035,.14,.88);
- const calibrated=calibrateNativeHoe(samples,reference,edge,nominal);
+ if(!samples.length)throw Error('No Hoeing palm samples');
+ const reference=new THREE.Vector3(-.035,.14,.88),grip=SHARED_HOE_BUTT_GRIP,direction=1 as const;
+ const anchor=samples.reduce((best,s,i)=>Math.abs(s.time-nominal)<Math.abs(samples[best].time-nominal)?i:best,0);
+ const axes=samples.map(({p,q})=>p.clone().sub(q).normalize());
+ const axis=axes[anchor];
+ if(axis.lengthSq()<.5)throw Error('Cannot determine authored hoe shaft at strike');
+ for(let i=0;i<axes.length;i++)if(axes[i].lengthSq()<.5)axes[i].copy(i?axes[i-1]:axis);
+ const project=(v:THREE.Vector3,y:THREE.Vector3)=>v.addScaledVector(y,-v.dot(y));
+ const zs:THREE.Vector3[]=Array(samples.length);
+ let down=project(new THREE.Vector3(0,-1,0),axis);
+ if(down.lengthSq()<1e-6)down=project(new THREE.Vector3(0,0,1),axis);
+ zs[anchor]=down.normalize();
+ for(const step of [-1,1]){
+  for(let i=anchor+step;i>=0&&i<samples.length;i+=step){
+   const previous=i-step,y=axes[i];
+   const carried=zs[previous].clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(axes[previous],y));
+   zs[i]=project(carried,y).normalize();
+  }
+ }
  const times:number[]=[],positions:number[]=[],rotations:number[]=[];
- let previous:THREE.Quaternion|undefined;
- for(const sample of samples){
-  const fit=fitNativeHoeGrip(sample.p,sample.q,reference,edge,calibrated.direction,1,previous,calibrated.grip,calibrated.reservedSpan);
-  previous=fit.quaternion.clone();
-  times.push(sample.time);positions.push(...fit.position.toArray());rotations.push(...fit.quaternion.toArray());
+ let previous:THREE.Quaternion|undefined,contactTime=samples[anchor].time,best=Infinity;
+ const reservedSpan=samples.reduce((max,s)=>Math.max(max,s.p.distanceTo(s.q)),0)+.005;
+ for(let i=0;i<samples.length;i++){
+  const s=samples[i],y=axes[i],z=zs[i],x=y.clone().cross(z).normalize();
+  const rotation=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z)).normalize();
+  if(previous&&previous.dot(rotation)<0)rotation.set(-rotation.x,-rotation.y,-rotation.z,-rotation.w);
+  previous=rotation;
+  // Exactly 10 cm from the physical butt for the rear (left) hand.
+  const position=s.q.clone().addScaledVector(y,-grip);
+  const blade=edge.clone().applyQuaternion(rotation).add(position);
+  if(Math.abs(s.time-nominal)<=.26){
+   const score=blade.distanceTo(reference)+Math.abs(s.time-nominal)*.12+Math.max(0,-y.z)*2+Math.max(0,z.y)*2;
+   if(score<best){best=score;contactTime=s.time;}
+  }
+  times.push(s.time);positions.push(...position.toArray());rotations.push(...rotation.toArray());
  }
  const tracks=[new THREE.VectorKeyframeTrack('Cangkul.position',times,positions),new THREE.QuaternionKeyframeTrack('Cangkul.quaternion',times,rotations)];
- return {...calibrated,tracks,reference};
+ return {direction,contactTime,grip,reservedSpan,tracks,reference,anchorTime:samples[anchor].time};
 }
