@@ -432,8 +432,9 @@ try {
   if(expectedNative){
     const {audit,impact,native,samples}=hoeReview;
     assert.ok(native&&native.texture==='original-upload'&&native.visible===false,'original native action must restore locomotion');
-    assert.ok(Math.abs(native.height-1.68)<.0001&&native.duration>2.7);
-    assert.ok(audit?.mode==='native-mesh-native-rig'&&audit.finished&&audit.samples>=150,'native simulation must cover entire authored clip');
+    const newSet=existsSync('src/world/characterSet/Idle.fbx');
+    assert.ok(Math.abs(native.height-1.68)<.0001&&(newSet?Math.abs(native.duration-1.5)<.05:native.duration>2.7));
+    assert.ok(audit?.mode==='native-mesh-native-rig'&&audit.finished&&audit.samples>=(newSet?80:150),'native simulation must cover entire authored clip');
     for(const phase of ['windup','strike','contact','recover'])assert.ok(audit.phases.includes(phase),'simulation must reach '+phase);
     assert.ok(audit.maxPalmError<.002&&audit.maxGripDrift<.001,'both native palms stay on shaft with locked primary grip');
     assert.ok(samples.some(s=>s.source==='native-mesh-native-rig'&&s.transition),'native model actually rendered');
