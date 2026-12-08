@@ -1,5 +1,6 @@
 import type {NativeHoe} from './nativeHoe.ts';
 import {nativeHoeImpactMode,nativeHoeSubsteps} from './nativeHoeGrip.ts';
+import {HoeImpactVfx,soilContact,type SoilSample} from './hoeImpactVfx.ts';
 import {PAINTED_HOE_EDGE,type HoeProp} from './paintedHoe.ts';
 import {createUploadedHoeMotion,UPLOADED_HOE_DURATION,UPLOADED_HOE_IMPACT,UPLOADED_HOE_SOURCE} from './uploadedHoeMotion.ts';
 import * as THREE from 'three';
@@ -243,8 +244,9 @@ export class HoeSwing {
   private elapsed = 0;
   private ground = 0;
   private distance = .82;
-  private readonly dust: THREE.InstancedMesh;
-  private readonly dustTransform = new THREE.Object3D();
+  private readonly impactVfx:HoeImpactVfx;
+  private soilPrevious?:SoilSample;
+  private soilEmitted=false;
   get active() { return this.tool.visible; }
   get ownsMixer(){return this.active&&!!this.nativeHoe?.sharedRig;}
 
@@ -261,7 +263,7 @@ export class HoeSwing {
   private readonly nativeHoe?:NativeHoe;
   private nativeImpactTime?:number;
   private nativePreviousGap?:number;
-  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe,paintedHoe?:HoeProp,locomotionModel?:THREE.Object3D) {
+  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe,paintedHoe?:HoeProp,locomotionModel?:THREE.Object3D,private readonly soilHeight?:(x:number,z:number)=>number|undefined) {
     this.nativeHoe=nativeHoe;
     this.cuttingEdge=(paintedHoe?PAINTED_HOE_EDGE:HOE_EDGE).clone();
     // Legs and both arms share the normal jump clock.
@@ -341,13 +343,7 @@ export class HoeSwing {
     this.carry.visible=false;
     this.carryingHand=bone('RightHand')??bone('LeftHand');
     root.add(this.carry);
-    // Small stylized earth crumbs mark the actual contact, not the windup.
-    this.dust = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.024,0),
-      new THREE.MeshBasicMaterial({color:0x9a7045}),9);
-    this.dust.name='HoeSoilCrumbs';
-    this.dust.frustumCulled=false;
-    this.dust.visible=false;
-    root.add(this.dust);
+    this.impactVfx=new HoeImpactVfx(root);
   }
 
   start(groundOffset: number,distance=.82,contactSoil=true,onImpact?:()=>void) {
@@ -365,13 +361,14 @@ export class HoeSwing {
     this.ground = groundOffset;
     this.distance = THREE.MathUtils.clamp(distance,.62,.95);
     this.nativeImpactTime=undefined;this.nativePreviousGap=undefined;
+    this.soilPrevious=undefined;this.soilEmitted=false;
+    this.tool.userData.hoeVfxContact=null;this.tool.userData.hoeVfxMinGap=null;
     this.tool.userData.hoeImpactMode=undefined;
     this.tool.userData.hoeImpactRecord=null;
     this.tool.userData.hoeAudit={mode:this.nativeHoe?(this.nativeHoe.sharedRig?'shared-rig-direct':'native-mesh-native-rig'):this.uploadedMotion?'uploaded-retarget':'procedural',samples:0,phases:[],maxPalmError:0,maxGripDrift:0,finished:false};
     this.tool.userData.hoeGround=this.ground;
     this.nativeHoe?.start(this.ground,this.distance,this.cuttingEdge);
     this.tool.visible = true;
-    this.dust.visible=false;
     this.update(0);
   }
 
@@ -622,24 +619,23 @@ export class HoeSwing {
     };
   }
 
-  private soilCrumbs() {
-    const age=this.elapsed-HOE_TIMING.impact;
-    const blade=this.tool.userData.hoeBlade as number[]|undefined;
-    this.dust.visible=this.contactSoil&&age>=0&&age<.30&&!!blade&&Math.abs(blade[1]-this.ground)<.18;
-    if(!this.dust.visible)return;
-    for(let i=0;i<this.dust.count;i++){
-      const theta=i*2.399963;
-      const speed=.18+(i%3)*.075;
-      const radius=.045+speed*age;
-      const height=Math.max(0,(.75+(i%4)*.13)*age-2.35*age*age);
-      this.dustTransform.position.set((blade?.[0]??-.035)+Math.cos(theta)*radius,
-        this.ground+.025+height,(blade?.[2]??this.distance)+Math.sin(theta)*radius);
-      this.dustTransform.rotation.set(theta+age*4,i+age*5,age*3);
-      this.dustTransform.scale.setScalar(Math.max(.001,1-age/.30)*(1+(i%3)*.22));
-      this.dustTransform.updateMatrix();
-      this.dust.setMatrixAt(i,this.dustTransform.matrix);
-    }
-    this.dust.instanceMatrix.needsUpdate=true;
+  private soilCrumbs(blade?:THREE.Vector3) {
+    if(this.soilEmitted)return;
+    const values=this.tool.userData.hoeBlade as number[]|undefined;
+    if(!blade&&!values)return;
+    const world=this.root.localToWorld(blade?.clone()??new THREE.Vector3().fromArray(values!));
+    // Use the actual terrain under the edge, not the selected farm target.
+    // Legacy unit tests without a sampler retain the local soil plane.
+    const ground=this.soilHeight?this.soilHeight(world.x,world.z):this.root.position.y+this.ground;
+    if(ground===undefined||!Number.isFinite(ground)){this.soilPrevious=undefined;return;}
+    const current={point:world,ground,gap:world.y-ground};
+    const prior=this.tool.userData.hoeVfxMinGap;
+    this.tool.userData.hoeVfxMinGap=prior===null||prior===undefined?current.gap:Math.min(prior,current.gap);
+    const hit=soilContact(this.soilPrevious,current);
+    this.soilPrevious=current;
+    if(!hit)return;
+    this.soilEmitted=true;this.impactVfx.emit(hit);
+    this.tool.userData.hoeVfxContact={point:hit.toArray(),gap:current.gap,source:'descending-blade'};
   }
 
   /** Authored motion controls every mapped joint. Only the existing prop is
@@ -650,7 +646,7 @@ export class HoeSwing {
     this.strikeClock=Math.min(UPLOADED_HOE_DURATION,this.strikeClock+Math.max(0,dt));
     const time=this.strikeClock;
     if(time>=UPLOADED_HOE_DURATION){
-      this.tool.visible=false;this.dust.visible=false;return;
+      this.tool.visible=false;return;
     }
     const weight=motion.apply(time,b=>this.remember(b),b=>{if(!this.positions.has(b))this.positions.set(b,b.position.clone())});
     const primary=this.arms.find(a=>a.hand.name==='mixamorigRightHand');
@@ -691,6 +687,7 @@ export class HoeSwing {
     for(let i=0;i<count;i++){
       time=motion.update(step);
       const blade=motion.placeTool(this.tool);
+      this.soilCrumbs(blade);
       const gap=blade.y-target.y;
       const audit=this.tool.userData.hoeAudit;
       audit.samples++;
@@ -732,11 +729,11 @@ export class HoeSwing {
     this.tool.userData.hoeGroundGap=this.nativePreviousGap;
     this.tool.userData.hoePhase=time<motion.contactTime-.25?'windup':this.nativeImpactTime===undefined?'strike':time<(this.nativeImpactTime+.3)?'contact':'recover';
     this.elapsed=HOE_TIMING.impact+(this.nativeImpactTime===undefined?Math.min(-.001,time-motion.contactTime):time-this.nativeImpactTime);
-    if(this.tool.userData.hoeImpactMode==='contact')this.soilCrumbs();else this.dust.visible=false;
-    if(time>=motion.clip.duration){motion.finish();this.tool.userData.hoeAudit.finished=true;this.tool.visible=false;this.dust.visible=false;}
+    if(time>=motion.clip.duration){motion.finish();this.tool.userData.hoeAudit.finished=true;this.tool.visible=false;}
   }
 
   update(dt: number) {
+    this.impactVfx.update(dt);
     if (!this.active) return;
     // Also safe when called without an animation mixer (tests, first frame).
     this.restore();
@@ -779,7 +776,7 @@ export class HoeSwing {
       this.onImpact=undefined;
       strike();
     }
-    if (this.elapsed >= HOE_TIMING.end) { this.tool.userData.hoeAudit.finished=true;this.tool.visible = false; this.dust.visible=false; return; }
+    if (this.elapsed >= HOE_TIMING.end) { this.tool.userData.hoeAudit.finished=true;this.tool.visible = false;  return; }
     const pose=sampleHoePose(this.elapsed,this.ground,this.distance,this.cuttingEdge);
     const root=this.root;
     const beat=sampleHoeBody(this.elapsed);
@@ -883,8 +880,6 @@ export class HoeSwing {
     }
     this.tool.removeFromParent();
     this.carry.removeFromParent();
-    this.dust.geometry.dispose();
-    (this.dust.material as THREE.Material).dispose();
-    this.dust.removeFromParent();
+    this.impactVfx.dispose();
   }
 }

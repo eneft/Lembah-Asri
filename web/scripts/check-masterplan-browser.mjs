@@ -188,10 +188,11 @@ try{
  assert.equal(await host.getAttribute('data-farm-plot'),id,'hoe facing must not change the worked target');
  assert.equal(await page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);return actor?.userData.characterSource}),existsSync('src/world/characterSet/Idle.fbx')?'uploaded-animation-set':'legacy');
  if(existsSync('src/world/hoeAssets/cangkul.fbx')&&existsSync('src/world/hoeAssets/shaded.png')){
-   const report=await page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const tool=actor?.getObjectByName('Cangkul');return {audit:tool?.userData.hoeAudit,impact:tool?.userData.hoeImpactRecord};});
+   const report=await page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const tool=actor?.getObjectByName('Cangkul');return {audit:tool?.userData.hoeAudit,impact:tool?.userData.hoeImpactRecord,vfxContact:tool?.userData.hoeVfxContact,minSoilGap:tool?.userData.hoeVfxMinGap};});
    assert.ok(report.audit?.finished&&report.audit.samples>=(existsSync('src/world/characterSet/Idle.fbx')?80:150)&&report.audit.maxGripDrift<.001&&report.audit.maxPalmError<(newSet ? .005 : .002),'native hoe must finish with stable grips');
    assert.ok(report.impact&&['contact','timed-fallback'].includes(report.impact.mode),'retain impact event even across slow render frames');
    if(report.impact.mode==='contact')assert.ok(report.impact.horizontal<=.32+1e-6&&(Math.abs(report.impact.gap)<=.065+1e-6||(report.impact.previousGap>0&&report.impact.gap<=0)));
+   if(report.vfxContact)assert.equal(report.vfxContact.source,'descending-blade');
    console.log('Masterplan native hoe impact audit',JSON.stringify(report));
  }
  assert.match(await host.getAttribute('data-farm-actions'),/water/);

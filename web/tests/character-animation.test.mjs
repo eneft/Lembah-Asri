@@ -708,3 +708,25 @@ test('shared hoe prop is baked into deterministic actor-local keyframes and rema
   }
  }
 });
+
+test('hoe soil VFX only emits on descending ground contact and stays at the strike point',async()=>{
+ const THREE=await import('three');
+ const {soilContact,HoeImpactVfx,HOE_IMPACT_LIFE}=await import('../src/world/hoeImpactVfx.ts');
+ const sample=(x,y,z,ground=0)=>({point:new THREE.Vector3(x,y,z),ground,gap:y-ground});
+ assert.equal(soilContact(undefined,sample(0,0,0)),undefined);
+ assert.equal(soilContact(sample(0,.8,0),sample(0,.3,0)),undefined,'air swing cannot emit');
+ assert.equal(soilContact(sample(0,.02,0),sample(0,.09,0)),undefined,'upward motion cannot emit');
+ assert.equal(soilContact(sample(0,.01,0),sample(0,.01,0)),undefined,'resting blade cannot emit');
+ const contact=soilContact(sample(0,.2,0),sample(.2,-.1,.1));
+ assert.ok(contact&&contact.y===.015&&contact.x>0&&contact.x<.2);
+ const actor=new THREE.Group(),effect=new HoeImpactVfx(actor);
+ assert.equal(effect.group.visible,false);
+ effect.emit(contact);assert.equal(effect.group.visible,true);assert.equal(effect.crumbs.count,18);
+ const matrix=new THREE.Matrix4(),point=new THREE.Vector3();
+ effect.crumbs.getMatrixAt(0,matrix);const before=actor.localToWorld(point.setFromMatrixPosition(matrix)).clone();
+ actor.position.set(3,0,4);actor.rotation.y=1;effect.update(0);
+ effect.crumbs.getMatrixAt(0,matrix);assert.ok(actor.localToWorld(point.setFromMatrixPosition(matrix)).distanceTo(before)<1e-6,'effect does not follow player');
+ effect.update(.20);assert.equal(effect.group.visible,true);
+ effect.update(HOE_IMPACT_LIFE);assert.equal(effect.group.visible,false);
+ effect.dispose();assert.equal(effect.group.parent,null);
+});

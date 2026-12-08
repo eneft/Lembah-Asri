@@ -16,7 +16,8 @@ import {loadNativeHoe} from './nativeHoe.ts';
 import {makeHouseCollisionMesh} from './houseCollision.ts';
 import {importedTreeRadius,type ImportedTreePlacement} from './importedTreeLayout.ts';
 import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
-import {PLAN,PLAN_WALK,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk} from './masterplanLayout.ts';
+import {PLAN,PLAN_WALK,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk,riverAt} from './masterplanLayout.ts';
+import {masterplanFarmHeight} from './masterplanFarm.ts';
 export function masterplanRampGeometry(){
  const b=PLAN.bridge,w=PLAN_WALK;
  const vertices:number[]=[],indices:number[]=[];
@@ -76,7 +77,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const nativeHoe=await loadNativeHoe(actor,model,anisotropy,{mixer,resume:()=>{active=activateCharacterMotion(actions,undefined,'idle',0)}});
  if(nativeHoe)for(const skin of nativeHoe.skins)skeletons.add(skin.skeleton);
  actor.userData.nativeHoeAsset=!!nativeHoe;
- const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe,await loadPaintedHoe(),model),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
+ const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe,await loadPaintedHoe(),model,(x,z)=>{const river=riverAt(x,z);return bridgeHeight(x,z)!==undefined||river.distance<river.half?undefined:masterplanFarmHeight(x,z)}),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
  let grounded=false,jumping=false,leftGround=false,requested=false,vy=0,vx=0,vz=0,airTime=0,landing=-1,takeoffY=0,jumpPeak=0,jumpCount=0;
  function equip(value:boolean){equipped=value;hoe.updateCarry(value)}
  function swing(groundOffset:number,distance:number,contact:boolean,onImpact?:()=>void){if(hoe.active||jumping||!grounded)return false;hoe.start(THREE.MathUtils.clamp(groundOffset,-.18,.30),distance,contact,onImpact);return true}

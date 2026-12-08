@@ -419,6 +419,7 @@ try {
         window.hoeReview.finished=started&&!tool?.visible;
         window.hoeReview.audit=tool?.userData.hoeAudit;
         window.hoeReview.impact=tool?.userData.hoeImpactRecord;
+        window.hoeReview.vfxContact=tool?.userData.hoeVfxContact;window.hoeReview.minSoilGap=tool?.userData.hoeVfxMinGap;
         const native=actor?.getObjectByName('Original cangkul FBX skinned model');
         const shared=actor?.getObjectByName('LembahAsri_Player');
         window.hoeReview.rigAfter=rigState(actor);
@@ -458,7 +459,7 @@ try {
       assert.equal(impact.mode,'timed-fallback');
       assert.ok(impact.horizontal>.32||Math.abs(impact.gap)>.065,'fallback is not physical contact');
     }
-    console.log('Legacy/unified native hoe impact audit',JSON.stringify({audit,impact,native,skin:samples.map(s=>({phase:s.phase,skin:s.skin}))}));
+    console.log('Legacy/unified native hoe impact audit',JSON.stringify({audit,impact,native,vfxContact:hoeReview.vfxContact,minSoilGap:hoeReview.minSoilGap,skin:samples.map(s=>({phase:s.phase,skin:s.skin}))}));
   }else{
     assert.ok(hoeReview.samples.some(s=>s.phase==='windup'),'real hoe windup is visible');
     assert.ok(hoeReview.samples.some(s=>s.phase==='strike'||s.phase==='contact'),'real hoe strikes soil');

@@ -605,7 +605,7 @@ export class Game {
     const nativeHoe=await loadNativeHoe(actorRoot,model,anisotropy,{mixer:this.mixer,resume:()=>{this.activeMotion=activateCharacterMotion(this.actions,undefined,'idle',0)}});
     actorRoot.userData.nativeHoeAsset=!!nativeHoe;
     actorRoot.traverse(o=>{if(o instanceof THREE.SkinnedMesh)this.playerSkeletons.add(o.skeleton)});
-    this.hoe = new HoeSwing(actorRoot,undefined,false,nativeHoe,await loadPaintedHoe(),model);
+    this.hoe = new HoeSwing(actorRoot,undefined,false,nativeHoe,await loadPaintedHoe(),model,(x,z)=>gardenHeightAt(x,z));
     return actorRoot;
   }
 
