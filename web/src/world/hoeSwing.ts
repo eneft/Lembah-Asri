@@ -720,7 +720,7 @@ export class HoeSwing {
       this.tool.position.lerpVectors(this.carry.position,this.tool.position,motion.transitionWeight);
       this.tool.quaternion.slerpQuaternions(this.carry.quaternion,this.tool.quaternion,motion.transitionWeight);
     }
-    this.tool.userData.hoeAnimationSource='cangkul.fbx';
+    this.tool.userData.hoeAnimationSource=motion.model.userData.animationSource??'cangkul.fbx';
     this.tool.userData.hoeAnimationMode='native-mesh-native-rig';
     this.tool.userData.hoeAnimationTime=time;
     this.tool.userData.hoeAnimationDuration=motion.clip.duration;

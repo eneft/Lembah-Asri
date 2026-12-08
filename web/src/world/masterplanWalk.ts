@@ -1,7 +1,8 @@
 import {BANK_NAME} from './masterplanBanks.ts';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
+import {loadCharacterModel,characterClipURL,hasNewCharacterSet} from './newCharacterAssets.ts';
+import {characterBindBounds} from './nativeHoeHeight.ts';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
 import {JUMP_LANDING_SECONDS,removeBakedHipTravel,resolveLocomotion,jumpPoseTime,jumpMayFinish,steerAirVelocity,type CharacterMotion} from './characterAnimation.ts';
 
@@ -57,9 +58,9 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const shape=world.createCollider(RAPIER.ColliderDesc.capsule(PLAN_WALK.halfHeight,PLAN_WALK.radius),body);
  const controller=world.createCharacterController(.012);controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);controller.setMaxSlopeClimbAngle(Math.PI/3);world.step();
  const clipLoader=new THREE.FileLoader();
- const [model,atlas,raw,runRaw,jumpRaw]=await Promise.all([new FBXLoader().loadAsync('./models/character/Idle.fbx'),new THREE.TextureLoader().loadAsync('./models/character/shaded.png'),clipLoader.loadAsync('./models/character/clips/Walking.json'),clipLoader.loadAsync('./models/character/clips/Running.json'),clipLoader.loadAsync('./models/character/clips/Jump.json')]);
- const box=new THREE.Box3().setFromObject(model),scale=1.68/Math.max(.001,box.max.y-box.min.y);
- const actor=new THREE.Group();actor.name='Masterplan existing player 1.68m';model.scale.setScalar(scale);model.position.y=-box.min.y*scale;actor.add(model);
+ const [{model,atlas},raw,runRaw,jumpRaw]=await Promise.all([loadCharacterModel(),clipLoader.loadAsync(characterClipURL('Walking.json')),clipLoader.loadAsync(characterClipURL('Running.json')),clipLoader.loadAsync(characterClipURL('Jump.json'))]);
+ const box=hasNewCharacterSet?characterBindBounds(model):new THREE.Box3().setFromObject(model),scale=1.68/Math.max(.001,box.max.y-box.min.y);
+ const actor=new THREE.Group();actor.name='Masterplan existing player 1.68m';actor.userData.characterSource=hasNewCharacterSet?'uploaded-animation-set':'legacy';model.scale.setScalar(scale);model.position.y=-box.min.y*scale;actor.add(model);
  atlas.flipY=true;applyHandPaintedMaterials(model,anisotropy,atlas);model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
  // Three r171 updates skeletons during scene traversal, then increments its
  // frame counter before the intermittent shadow pass. That pass can tag the

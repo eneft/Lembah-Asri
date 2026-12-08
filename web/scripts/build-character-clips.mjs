@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { materializeCharacterSet } from './materialize-character-set.mjs';
 import { AnimationClip, Texture, TextureLoader } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 
@@ -21,3 +22,5 @@ for (const name of ['Walking', 'Running', 'Jump']) {
   await writeFile(new URL('clips/' + name + '.json', root), data);
   console.log(name + ': ' + bytes.length + ' FBX bytes -> ' + Buffer.byteLength(data) + ' clip bytes');
 }
+
+await materializeCharacterSet();

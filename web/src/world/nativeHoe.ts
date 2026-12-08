@@ -4,6 +4,7 @@ import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
 import {fitActionCharacter} from './nativeHoeHeight.ts';
 import {isolateActorScene} from './actorSceneIsolation.ts';
+import {newHoeURL,newCharacterPaintURL,hasNewCharacterSet} from './newCharacterAssets.ts';
 import {calibrateNativeHoe,fitNativeHoeGrip,makeNativeHoeTransition,type HoePalmSample} from './nativeHoeGrip.ts';
 
 // Assets are optional at build time so a missing upload cannot break the
@@ -17,9 +18,8 @@ export const NATIVE_HOE_IMPACT=1.36;
  * optimize, track stripping, IK or root-motion correction. The visual
  * handover does not alter the authored poses. */
 export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,anisotropy:number){
- const url=assets['./hoeAssets/cangkul.fbx'];if(!url||!actionTexture)return undefined;
- // Only the matching uploaded texture may be used with this mesh.
- const textureURL=actionTexture;
+ const url=newHoeURL()??assets['./hoeAssets/cangkul.fbx'];
+ const textureURL=newCharacterPaintURL()??actionTexture;if(!url||!textureURL)return undefined;
  const manager=new THREE.LoadingManager();
  manager.setURLModifier(path=>/shaded\.png(?:[?#].*)?$/i.test(path)?textureURL:path);
  const [model,paint]=await Promise.all([new FBXLoader(manager).loadAsync(url),new THREE.TextureLoader().loadAsync(textureURL)]);
@@ -33,7 +33,7 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  // do not squeeze a T-pose into the old model's arms-down width.
  const fit=fitActionCharacter(actor,locomotion,model);
  model.name='Original cangkul FBX skinned model';
- model.userData={nativeHoeAsset:true,isolatedLights:isolated.lights,isolatedCameras:isolated.cameras,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:fit.height,fittedHeight:fit.fittedHeight,referenceFloor:fit.floor,fittedFloor:fit.fittedFloor,heightScale:fit.scale,referenceDimensions:fit.targetSize,authoredDimensions:fit.sourceSize,fittedDimensions:fit.fittedSize,proportionScale:fit.axisScale,proportionMode:'uniform-preserve-authored'};
+ model.userData={nativeHoeAsset:true,animationSource:hasNewCharacterSet?'Hoeing.fbx':'cangkul.fbx',isolatedLights:isolated.lights,isolatedCameras:isolated.cameras,animationDuration:clip.duration,trackCount:clip.tracks.length,textureSource:'original-upload',referenceHeight:fit.height,fittedHeight:fit.fittedHeight,referenceFloor:fit.floor,fittedFloor:fit.fittedFloor,heightScale:fit.scale,referenceDimensions:fit.targetSize,authoredDimensions:fit.sourceSize,fittedDimensions:fit.fittedSize,proportionScale:fit.axisScale,proportionMode:'uniform-preserve-authored'};
  paint.flipY=true;applyHandPaintedMaterials(model,anisotropy,paint);
  model.traverse(o=>{if(o instanceof THREE.Mesh)o.frustumCulled=false});
  model.visible=false;actor.updateMatrixWorld(true);
@@ -56,7 +56,7 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  // Cache the authored full-cycle palm trajectory once (no pose changes).
  // Calibrating a new soil target subsequently requires no mixer re-sampling.
  const samples:HoePalmSample[]=[];
- const nominal=Math.min(NATIVE_HOE_IMPACT,clip.duration*.65);
+ const nominal=hasNewCharacterSet?clip.duration*.55:Math.min(NATIVE_HOE_IMPACT,clip.duration*.65);
  play();
  const sampleTimes=new Set<number>();
  for(let i=0;i<=Math.ceil(clip.duration*60);i++)sampleTimes.add(Math.min(i/60,clip.duration));

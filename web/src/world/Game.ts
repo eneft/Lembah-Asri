@@ -5,7 +5,8 @@ import { applyPaintedPigment } from './paintedPigment.ts';
 import * as THREE from 'three';
 import { serializeWorldScene } from './worldExport';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import {loadCharacterModel,characterClipURL,hasNewCharacterSet} from './newCharacterAssets.ts';
+import {characterBindBounds} from './nativeHoeHeight.ts';
 import { createPaintedStoryTree } from './paintedTrees';
 import { loadPaintedTreeSource, instantiatePaintedTree } from './treeAsset';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
@@ -553,23 +554,16 @@ export class Game {
   }
 
   private async loadPlayer(): Promise<THREE.Group> {
-    const loader = new FBXLoader();
-    const base = './models/character/';
-    // Use the existing Idle FBX as both the visible character mesh and rig.
-    // Keep its original UV layout and use the matching diffuse texture shipped
-    // with this character package. No remote or replacement mesh is required.
-    const [model, shaded] = await Promise.all([
-      loader.loadAsync(base + 'Idle.fbx'),
-      new THREE.TextureLoader().loadAsync(base + 'shaded.png')
-    ]);
+    const {model,atlas:shaded}=await loadCharacterModel();
     model.name = 'LembahAsri_Player';
-    const bounds = new THREE.Box3().setFromObject(model);
+    const bounds = hasNewCharacterSet?characterBindBounds(model):new THREE.Box3().setFromObject(model);
     const height = Math.max(bounds.max.y - bounds.min.y, 0.001);
     const scale = 1.68 / height;
     model.scale.setScalar(scale);
 
     const actorRoot = new THREE.Group();
     actorRoot.name = 'LembahAsri_PlayerRoot';
+    actorRoot.userData.characterSource=hasNewCharacterSet?'uploaded-animation-set':'legacy';
     const visualOffset = new THREE.Group();
     visualOffset.name = 'LembahAsri_PlayerVisualOffset';
     visualOffset.position.y = -bounds.min.y * scale;
@@ -591,7 +585,7 @@ export class Game {
       if (object instanceof THREE.Mesh) object.frustumCulled = false;
       // The authored idle cycle lasts 8.33 s and has minimal movement.
       // Add a gentle spine breathing layer only when the player is idle.
-      if (object instanceof THREE.Bone && /spine$/i.test(object.name) && !this.idleSpine) {
+      if (!hasNewCharacterSet && object instanceof THREE.Bone && /spine$/i.test(object.name) && !this.idleSpine) {
         this.idleSpine = object;
       }
     });
@@ -625,7 +619,7 @@ export class Game {
     // Parallel background loading avoids serially blocking the first render.
     const results = await Promise.allSettled(
       clips.map(async ([motion, file]) => {
-        const data = await loader.loadAsync('./models/character/clips/' + file);
+        const data = await loader.loadAsync(characterClipURL(file));
         if (typeof data !== 'string') throw new Error('Invalid animation response: ' + file);
         const clip = THREE.AnimationClip.parse(JSON.parse(data));
         removeBakedHipTravel(clip, motion);

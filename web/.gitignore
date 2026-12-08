@@ -5,3 +5,6 @@ release/
 .DS_Store
 public/models/character/clips/
 public/models/environment/pohon_besar_depan_rumah.glb
+
+# Reconstructed original FBXs and clip JSON from the verified character archive.
+src/world/characterSet/
