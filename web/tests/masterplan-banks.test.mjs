@@ -5,7 +5,7 @@ import {bankSurfaceSampler,meadowRootSurface} from '../src/world/masterplanBankS
 import {PLAN,bridgeHeight,riverAt,planHeight} from '../src/world/masterplanLayout.ts';
 import {scatterMasterplanMeadow} from '../src/world/masterplanMeadowLayout.ts';
 test('bank geometry stays finite, gravel and plants remain, crossing retains deck clearance',()=>{
- const [bank,plants,stones]=createBanks();assert.ok(stones.count>1000);
+ const [bank,plants,stones]=createBanks();assert.equal(stones.count,1245);assert.equal(stones.userData.originalStoneCount,3905);assert.equal(stones.userData.retainedLargeCount,45);
  for(const m of [bank,plants]){
   const p=m.geometry.attributes.position;assert.ok(p.count>1000&&p.array.every(Number.isFinite));
   assert.ok(m.geometry.index.array.every(i=>i<p.count));

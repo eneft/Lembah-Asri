@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rockSites} from '../src/world/masterplanRocks.ts';
-import {PLAN,planHeight,riverAt,futureFarm} from '../src/world/masterplanLayout.ts';
+import {rockSites,originalRockSites,isChannelStone} from '../src/world/masterplanRocks.ts';
+import {PLAN,planHeight,riverAt,futureFarm,grassZone} from '../src/world/masterplanLayout.ts';
 
 test('stable original rock groups emerge above water and leave the crossing and farm clear',()=>{
  const sites=rockSites();
@@ -15,6 +15,20 @@ test('stable original rock groups emerge above water and leave the crossing and 
   assert.ok(Math.abs(p.x-PLAN.bridge.x)>1.2+p.size/2||Math.abs(p.z-PLAN.bridge.z)>5);
   assert.equal(futureFarm(p.x,p.z),false);
  }
+});
+
+test('sparser rock layout retains original transforms and zone budgets',()=>{
+ const original=originalRockSites(),sites=rockSites();
+ assert.equal(original.length,455);assert.equal(sites.length,185);
+ const known=new Set(original.map(p=>JSON.stringify(p)));
+ assert.ok(sites.every(p=>known.has(JSON.stringify(p))));
+ const channel=sites.filter(isChannelStone),bank=sites.filter(p=>p.wet&&!isChannelStone(p));
+ const dry=sites.filter(p=>!p.wet&&!isChannelStone(p));
+ assert.equal(channel.length,65);
+ assert.equal(channel.filter(p=>p.base+p.height<riverAt(p.x,p.z).water).length,35);
+ assert.equal(bank.length,20);
+ assert.equal(dry.filter(p=>grassZone(p.x,p.z)==='yard').length,15);
+ assert.equal(dry.filter(p=>grassZone(p.x,p.z)==='meadow').length,85);
 });
 
 import * as THREE from 'three';

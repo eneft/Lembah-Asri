@@ -4,8 +4,11 @@ import {PLAN,RIVER,planHeight,riverAt,earthWeight,grassZone} from './masterplanL
 import {buildContactFoam} from './rockContactFoam.ts';
 import {loadPlainRockPaint,ROCK_PAINT_GLSL,projectRockExportUV} from './masterplanRockPaint.ts';
 
-export function rockSites(){
- const sites:{x:number,z:number,size:number,yaw:number,wet:boolean,base:number,height:number}[]=[];
+export type RockSite={x:number,z:number,size:number,yaw:number,wet:boolean,base:number,height:number};
+
+/** Preserve the original seeded candidates; thinning must never move a retained rock. */
+export function originalRockSites(){
+ const sites:RockSite[]=[];
  let seed=8127;
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  function cluster(cx:number,cz:number,width:number,river:boolean){
@@ -41,9 +44,43 @@ export function rockSites(){
 }
 
 /** Channel stones keep their exact meshes and placements but never use moss. */
-export function isChannelStone(p:ReturnType<typeof rockSites>[number]):boolean{
+export function isChannelStone(p:RockSite):boolean{
  const r=riverAt(p.x,p.z);
  return r.distance<r.half || (p.wet&&p.base+p.height<=r.water);
+}
+
+/** Spatially spread a deterministic subset, with a mild preference for larger accents.
+ * Retain original object identity, transform, size, height and wet/dry classification. */
+function spreadRocks(rows:RockSite[],limit:number,required:RockSite[]=[]):RockSite[]{
+ const kept=required.slice(),remaining=rows.filter(p=>!kept.includes(p));
+ while(kept.length<limit&&remaining.length){
+  let best=-Infinity,at=0;
+  for(let i=0;i<remaining.length;i++){
+   const p=remaining[i];
+   const distance=kept.length?Math.min(...kept.map(q=>Math.hypot(p.x-q.x,p.z-q.z))):1;
+   const score=Math.min(distance,20)*(.75+.25*Math.min(1,p.size));
+   if(score>best){best=score;at=i}
+  }
+  kept.push(remaining.splice(at,1)[0]);
+ }
+ return kept;
+}
+
+export function rockSites():RockSite[]{
+ const original=originalRockSites();
+ const channel=original.filter(isChannelStone);
+ const submerged=channel.filter(p=>p.base+p.height<riverAt(p.x,p.z).water);
+ const exposed=channel.filter(p=>!submerged.includes(p));
+ const bank=original.filter(p=>p.wet&&!isChannelStone(p));
+ const yard=original.filter(p=>!p.wet&&!isChannelStone(p)&&grassZone(p.x,p.z)==='yard');
+ const meadow=original.filter(p=>!p.wet&&!isChannelStone(p)&&grassZone(p.x,p.z)!=='yard');
+ const nearWell=yard.filter(p=>Math.hypot(p.x-PLAN.well.x,p.z-PLAN.well.z)<4).sort((a,b)=>b.size-a.size)[0];
+ const landmark=exposed.filter(p=>p.size>1).sort((a,b)=>b.size-a.size)[0];
+ const selected=new Set([
+  ...spreadRocks(submerged,35),...spreadRocks(exposed,30,landmark?[landmark]:[]),
+  ...spreadRocks(bank,20),...spreadRocks(yard,15,nearWell?[nearWell]:[]),...spreadRocks(meadow,85)
+ ]);
+ return original.filter(p=>selected.has(p));
 }
 
 // The base is now actual land variant 02 paint. Channel stones never add moss.

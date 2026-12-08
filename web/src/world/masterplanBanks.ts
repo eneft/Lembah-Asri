@@ -191,11 +191,21 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
    diffuseColor.rgb=mix(earth,turf,grassMask);
   `);
  };
+ // Thin only finished stone instances, not the seeded bank/vegetation generator.
+ // Stratify along the original station order; retain existing transforms and colours.
+ const small:number[]=[],large:number[]=[];
+ gravel.forEach((m,i)=>(Math.hypot(m.elements[0],m.elements[1],m.elements[2])>=.20?large:small).push(i));
+ function sampleIndices(rows:number[],limit:number){
+  if(rows.length<=limit)return rows;
+  return Array.from({length:limit},(_,i)=>rows[Math.floor((i+.5+.30*Math.sin(i*2.399963))*rows.length/limit)]);
+ }
+ const retained=[...sampleIndices(small,1200),...sampleIndices(large,45)].sort((a,b)=>a-b);
+ const selectedGravel=retained.map(i=>gravel[i]),selectedColors=retained.map(i=>colors[i]);
  const pebble=new T.IcosahedronGeometry(1,0);
  const normals=pebble.getAttribute("normal"),shades:number[]=[];
  for(let i=0;i<normals.count;i++){const light=.74+.29*normals.getY(i)-.12*normals.getX(i);shades.push(light,light,light)}
  pebble.setAttribute("color",new T.Float32BufferAttribute(shades,3));
- const stones=new T.InstancedMesh(pebble,new T.MeshBasicMaterial({toneMapped:false,vertexColors:true}),gravel.length);
+ const stones=new T.InstancedMesh(pebble,new T.MeshBasicMaterial({toneMapped:false,vertexColors:true}),selectedGravel.length);
  // Every small shore/bed stone gets mineral grain rather than a flat vertex tint.
  // Local-space detail scales with each existing instance; no moss tint here.
  stones.material.customProgramCacheKey=()=>'shore-gravel-mineral-v1';
@@ -221,7 +231,7 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
   `);
  };
  if(paint?.rockPaint){
-  // Preserve all original instances and cheap small gravel. Larger outcrops
+  // Preserve the selected original instances and cheap small gravel. Larger outcrops
   // use the same authored land-rock paint as the river boulders.
   const previous=stones.material.onBeforeCompile;
   stones.material.customProgramCacheKey=()=>'shore-gravel-original-land-02-v2';
@@ -238,10 +248,12 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
    shader.fragmentShader='varying float largeGravel; varying vec3 gravelNormal; uniform sampler2D landStonePaint;\n'+ROCK_PAINT_GLSL+shader.fragmentShader.replace('diffuseColor.rgb=mineral*(.78+.28*brush+.13*fleck+.09*vein);',`if(largeGravel>.5){diffuseColor.rgb=originalStonePaint(landStonePaint,gravelLocal,gravelNormal)*(.84+.16*max(gravelNormal.y,0.));}else{diffuseColor.rgb=mineral*(.78+.28*brush+.13*fleck+.09*vein);}`);
   };
   stones.userData.largePaintSource='original-variant-02';
-  stones.userData.largePaintCount=gravel.filter(m=>Math.hypot(m.elements[0],m.elements[1],m.elements[2])>=.20).length;
+  stones.userData.largePaintCount=selectedGravel.filter(m=>Math.hypot(m.elements[0],m.elements[1],m.elements[2])>=.20).length;
  }
  stones.name='Shore gravel';
- gravel.forEach((m,i)=>{stones.setMatrixAt(i,m);stones.setColorAt(i,colors[i])});
+ stones.userData.originalStoneCount=gravel.length;
+ stones.userData.retainedLargeCount=retained.filter(i=>Math.hypot(gravel[i].elements[0],gravel[i].elements[1],gravel[i].elements[2])>=.20).length;
+ selectedGravel.forEach((m,i)=>{stones.setMatrixAt(i,m);stones.setColorAt(i,selectedColors[i])});
  return [bank,leaves,stones];
 }
 
