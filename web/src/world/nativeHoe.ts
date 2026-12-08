@@ -5,7 +5,7 @@ import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
 import {fitActionCharacter,characterBindBounds} from './nativeHoeHeight.ts';
 import {isolateActorScene} from './actorSceneIsolation.ts';
 import {newHoeURL,newCharacterPaintURL,hasNewCharacterSet} from './newCharacterAssets.ts';
-import {calibrateNativeHoe,fitNativeHoeGrip,makeNativeHoeTransition,type HoePalmSample} from './nativeHoeGrip.ts';
+import {bakeSharedHoeTool,calibrateNativeHoe,fitNativeHoeGrip,makeNativeHoeTransition,type HoePalmSample} from './nativeHoeGrip.ts';
 
 // Assets are optional at build time so a missing upload cannot break the
 // existing game. Vite copies an uploaded FBX without conversion.
@@ -51,13 +51,15 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
   model.visible=false;
  }
  actor.updateMatrixWorld(true);
- const mixer=sharedRig?shared!.mixer:new THREE.AnimationMixer(model),action=mixer.clipAction(clip);
+ const mixer=sharedRig?shared!.mixer:new THREE.AnimationMixer(model);
+ let action=mixer.clipAction(clip);
+ let baked:ReturnType<typeof bakeSharedHoeTool>|undefined;
  action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
  const get=(side:string)=>model.getObjectByName('mixamorig'+side+'Hand')??model.getObjectByName('mixamorig:'+side+'Hand');
  const right=get('Right'),left=get('Left');
  if(!right||!left)throw Error('Original cangkul FBX hands missing');
  const palm=(hand:THREE.Object3D,side:string)=>{
-  const finger=model.getObjectByName('mixamorig'+side+'HandMiddle1')??model.getObjectByName('mixamorig:'+side+'HandMiddle1');
+  const finger=model.getObjectByName('mixamorig'+side+'HandMiddle1')??model.getObjectByName('mixamorig:'+side+'HandMiddle1')??(sharedRig?(model.getObjectByName('mixamorig'+side+'HandIndex1')??model.getObjectByName('mixamorig:'+side+'HandIndex1')):undefined);
   return finger?hand.worldToLocal(finger.getWorldPosition(new THREE.Vector3())).multiplyScalar(.65):new THREE.Vector3();
  };
  const rp=palm(right,'Right'),lp=palm(left,'Left');
@@ -74,19 +76,34 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  const nominal=hasNewCharacterSet?clip.duration*.55:Math.min(NATIVE_HOE_IMPACT,clip.duration*.65);
  play();
  const sampleTimes=new Set<number>();
- for(let i=0;i<=Math.ceil(clip.duration*60);i++)sampleTimes.add(Math.min(i/60,clip.duration));
- for(let t=Math.max(0,nominal-.26);t<=Math.min(clip.duration,nominal+.26)+1e-6;t+=1/30)sampleTimes.add(t);
+ const hz=sharedRig?240:60;
+ for(let i=0;i<=Math.ceil(clip.duration*hz);i++)sampleTimes.add(Math.min(i/hz,clip.duration));
+ if(!sharedRig)for(let t=Math.max(0,nominal-.26);t<=Math.min(clip.duration,nominal+.26)+1e-6;t+=1/30)sampleTimes.add(t);
  for(const sampleTime of [...sampleTimes].sort((a,b)=>a-b)){
   action.time=sampleTime;mixer.update(0);actor.updateMatrixWorld(true);
   samples.push({time:sampleTime,...palms()});
  }
  resume();
  return {model,clip,skins,sharedRig,
+  bindTool(tool:THREE.Group,cuttingEdge:THREE.Vector3){
+   if(!sharedRig)return;
+   if(tool.parent!==actor||tool.name!=='Cangkul')throw Error('Hoe animation requires the actor-local tool node');
+   baked=bakeSharedHoeTool(samples,cuttingEdge,nominal);
+   // The same action drives original FBX bones plus the rigid prop tracks.
+   // The mixer binds to the common actor root so tool coordinates are metres.
+   const combined=new THREE.AnimationClip('Hoeing + Cangkul',clip.duration,[...clip.tracks,...baked.tracks]);
+   mixer.uncacheAction(clip);
+   action=mixer.clipAction(combined,actor);action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
+   tool.userData.hoePropMotion='baked-in-hoeing-clip';
+   tool.userData.hoePropKeyCount=baked.tracks[0].times.length;
+   tool.userData.hoeCombinedTrackCount=combined.tracks.length;
+  },
   get contactTime(){return contactTime;},
   get transitionWeight(){return transitionWeight;},
   start(ground:number,distance:number,cuttingEdge:THREE.Vector3){
    target.set(-.035,ground+.018,distance);edge.copy(cuttingEdge);
-   const calibrated=calibrateNativeHoe(samples,target,edge,nominal);
+   if(sharedRig&&!baked)throw Error('Hoe prop animation not bound');
+   const calibrated=baked??calibrateNativeHoe(samples,target,edge,nominal);
    direction=calibrated.direction;contactTime=calibrated.contactTime;
    lockedGrip=calibrated.grip;reservedSpan=calibrated.reservedSpan;
    time=0;transitionWeight=sharedRig?1:0;previous=undefined;play();mixer.update(0);
@@ -99,6 +116,18 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
   },
   placeTool(tool:THREE.Group){
    const {p,q}=palms();
+   if(sharedRig&&baked){
+    const shaft=new THREE.Vector3(0,1,0).applyQuaternion(tool.quaternion);
+    const min=.055,max=Math.max(min+.1,edge.y-.085);
+    const leftGrip=THREE.MathUtils.clamp(lockedGrip-direction*p.distanceTo(q),min,max);
+    const primary=tool.position.clone().addScaledVector(shaft,lockedGrip);
+    const secondary=tool.position.clone().addScaledVector(shaft,leftGrip);
+    const blade=edge.clone().applyQuaternion(tool.quaternion).add(tool.position);
+    tool.userData.hoeGrip=[leftGrip,lockedGrip];tool.userData.hoeLockedGrip=lockedGrip;
+    tool.userData.hoeGripDrift=0;tool.userData.hoePalmErrors=[secondary.distanceTo(q),primary.distanceTo(p)];
+    tool.userData.hoeTargetError=blade.distanceTo(target);tool.userData.hoeBlade=blade.toArray();
+    return blade;
+   }
    const planting=THREE.MathUtils.smoothstep(time,Math.max(0,contactTime-.40),contactTime)*
     (1-THREE.MathUtils.smoothstep(time,contactTime+.10,contactTime+.44));
    const fit=fitNativeHoeGrip(p,q,target,edge,direction,Math.max(.10,planting),previous,lockedGrip,reservedSpan);

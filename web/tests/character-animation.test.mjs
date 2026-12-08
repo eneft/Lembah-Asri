@@ -685,3 +685,19 @@ test('procedural fallback retains exact impact evidence when render skips contac
  assert.equal(tool.userData.hoeImpactRecord,null,'new action cannot reuse stale impact');
  hoe.dispose();
 });
+
+test('shared hoe prop is baked into deterministic actor-local keyframes and remains on the palms',async()=>{
+ const THREE=await import('three');
+ const {bakeSharedHoeTool}=await import('../src/world/nativeHoeGrip.ts');
+ const samples=Array.from({length:361},(_,i)=>{
+  const time=i/240,p=new THREE.Vector3(.1,.8+.2*Math.sin(time*4),.4),shaft=new THREE.Vector3(0,Math.cos(time),Math.sin(time));
+  return {time,p,q:p.clone().addScaledVector(shaft,-.22)};
+ });
+ const edge=new THREE.Vector3(0,.929,.303),a=bakeSharedHoeTool(samples,edge,.825),b=bakeSharedHoeTool(samples,edge,.825);
+ assert.equal(a.tracks.length,2);assert.equal(a.tracks[0].name,'Cangkul.position');assert.equal(a.tracks[1].name,'Cangkul.quaternion');
+ assert.equal(a.tracks[0].times.length,361);assert.deepEqual(a.tracks[0].values,b.tracks[0].values);assert.deepEqual(a.tracks[1].values,b.tracks[1].values);
+ for(let i=0;i<samples.length;i++){
+  const pos=new THREE.Vector3().fromArray(a.tracks[0].values,i*3),q=new THREE.Quaternion().fromArray(a.tracks[1].values,i*4);
+  assert.ok(pos.add(new THREE.Vector3(0,a.grip,0).applyQuaternion(q)).distanceTo(samples[i].p)<1e-6);
+ }
+});

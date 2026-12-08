@@ -333,6 +333,7 @@ export class HoeSwing {
       this.tool.add(handle,blade);
     }
     root.add(this.tool);
+    this.nativeHoe?.bindTool(this.tool,this.cuttingEdge);
     // Separate carried representation shares the swing geometry/materials.
     // The active flag remains tied only to the actual swing for locomotion.
     this.carry=this.tool.clone();
@@ -375,7 +376,7 @@ export class HoeSwing {
   }
 
   updateCarry(equipped:boolean) {
-    this.carry.visible=equipped&&!this.active&&!!this.carryingHand;
+    this.carry.visible=!this.nativeHoe?.sharedRig&&equipped&&!this.active&&!!this.carryingHand;
     if(!this.carry.visible||!this.carryingHand)return;
     // Sample the visible locomotion rig's actual palm on every frame.
     const palm=this.root.worldToLocal(this.palm(this.carryingHand));

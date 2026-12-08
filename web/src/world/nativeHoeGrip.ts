@@ -95,3 +95,20 @@ export function makeNativeHoeTransition(locomotion:THREE.Group,action:THREE.Grou
   finish(){apply(idle,1,true);apply(active,0,true);}
  };
 }
+
+/** Bake the rigid tool once from the uploaded clip, not from a live plot.
+ * Every use has identical actor-local keyframes. The fixed reference is a
+ * typical reachable bed; runtime terrain only measures the blade contact. */
+export function bakeSharedHoeTool(samples:readonly HoePalmSample[],edge:THREE.Vector3,nominal:number){
+ const reference=new THREE.Vector3(-.035,.14,.88);
+ const calibrated=calibrateNativeHoe(samples,reference,edge,nominal);
+ const times:number[]=[],positions:number[]=[],rotations:number[]=[];
+ let previous:THREE.Quaternion|undefined;
+ for(const sample of samples){
+  const fit=fitNativeHoeGrip(sample.p,sample.q,reference,edge,calibrated.direction,1,previous,calibrated.grip,calibrated.reservedSpan);
+  previous=fit.quaternion.clone();
+  times.push(sample.time);positions.push(...fit.position.toArray());rotations.push(...fit.quaternion.toArray());
+ }
+ const tracks=[new THREE.VectorKeyframeTrack('Cangkul.position',times,positions),new THREE.QuaternionKeyframeTrack('Cangkul.quaternion',times,rotations)];
+ return {...calibrated,tracks,reference};
+}
