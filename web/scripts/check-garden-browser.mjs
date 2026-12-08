@@ -621,9 +621,24 @@ try {
     assert.ok(Number.isInteger(primitive.attributes.TEXCOORD_0));
     assert.ok(Number.isInteger(document.materials[primitive.material].pbrMetallicRoughness.baseColorTexture.index));
   }
+  // New character assets are emitted by Vite with content-hashed filenames.
+  // Check successful browser requests AND compare the deployed bytes against
+  // the reconstructed originals; do not merely accept old public URLs.
+  const uploadedSet=existsSync('src/world/characterSet/Idle.fbx');
+  if(uploadedSet){
+    for(const file of ['Idle.fbx','Hoeing.fbx','albedo.jpg','IdleCycle.json','Walking.json','Running.json','Jump.json']){
+      const ext=path.extname(file),stem=path.basename(file,ext);
+      const loaded=[...art].filter(p=>p.startsWith(prefix+'assets/'+stem+'-')&&p.endsWith(ext));
+      assert.ok(loaded.length>0,'missing uploaded character asset '+file);
+      const original=await readFile(path.join('src/world/characterSet',file));
+      const emitted=await Promise.all(loaded.map(p=>readFile(path.join(root,p.slice(prefix.length)))));
+      assert.ok(emitted.some(b=>b.equals(original)),'loaded asset differs from uploaded set '+file);
+    }
+    assert.ok(![...art].some(p=>p.startsWith(prefix+'models/character/')),'must not fetch legacy character assets with new set');
+  }
   for (const clip of ['Walking','Running','Jump']) {
-    assert.ok(art.has(prefix + 'models/character/clips/' + clip + '.json'), 'missing clip ' + clip);
-    assert.ok(!art.has(prefix + 'models/character/' + clip + '.fbx'), 'downloaded duplicate mesh ' + clip);
+    if(!uploadedSet)assert.ok(art.has(prefix + 'models/character/clips/' + clip + '.json'), 'missing clip ' + clip);
+    assert.ok(![...art].some(p=>p===prefix+'models/character/'+clip+'.fbx'||(p.startsWith(prefix+'assets/'+clip+'-')&&p.endsWith('.fbx'))), 'downloaded duplicate mesh ' + clip);
   }
   if(unifiedPreview){
     // The farming test uses page.clock.setFixedTime to harvest crops. Use a
