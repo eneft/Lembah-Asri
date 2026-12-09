@@ -273,7 +273,7 @@ try {
     const before=await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('lembah-asri:home-garden:v1:')));
     await page.keyboard.press('f');
     await page.waitForFunction(()=>window.testScenes?.some(s=>s.getObjectByName('Cangkul')?.visible),{timeout:30_000});
-    await page.waitForFunction(actionOnly=>window.testScenes?.some(s=>{const actor=s.getObjectByName('LembahAsri_PlayerRoot');return actor&&!actor.getObjectByName('Cangkul')?.visible&&!!actor.getObjectByName('EquippedCangkul')?.visible===!actionOnly}),actionOnly,{timeout:70_000});
+    await page.waitForFunction(actionOnly=>window.testScenes?.some(s=>{const actor=s.getObjectByName('LembahAsri_PlayerRoot');return actor&&!actor.userData.hoeRecovering&&!actor.getObjectByName('Cangkul')?.visible&&!!actor.getObjectByName('EquippedCangkul')?.visible===!actionOnly}),actionOnly,{timeout:70_000});
     assert.deepEqual(await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('lembah-asri:home-garden:v1:'))),before,'practice swing away from a bed must not write a plot');
   }
   // Walk diagonally across the open courtyard from the normal spawn until a
@@ -416,8 +416,9 @@ try {
         });
         window.hoeReview.samples.push({propMotion:tool.userData.hoePropMotion,propKeys:tool.userData.hoePropKeyCount,combinedTracks:tool.userData.hoeCombinedTrackCount,bodyTracks:tool.userData.hoeAnimationTracks,carryVisible:!!actor.getObjectByName('EquippedCangkul')?.visible,rigIdentity:rigState(actor),handover:tool.userData.hoeTransitionWeight,source:tool.userData.hoeAnimationMode,prop:tool.userData.hoePropSource,transition:actionModel?!!actionModel.visible:null,drift:tool.userData.hoeGripDrift,phase:tool.userData.hoePhase,angle:tool.rotation.x,errors:tool.userData.hoePalmErrors??errors,primarySocket:tool.userData.hoePrimarySocketError,secondaryContact:tool.userData.hoeSecondaryContact,blade:tool.userData.hoeBlade,ground:tool.userData.hoeGround,clearance:tool.userData.hoeClearance,skin:sampleEdges(actor),weight:tool.userData.hoeWeight,bend:tool.userData.hoeBend,elapsed:tool.userData.hoeElapsed,body:tool.userData.hoeBody,rig:tool.userData.hoeRigDeltas,arms:tool.userData.hoeArmAudit,dust:actor.getObjectByName('HoeSoilCrumbs')?.visible});
       }
-      if((started&&!tool?.visible)||performance.now()-begin>60_000){
-        window.hoeReview.finished=started&&!tool?.visible;
+      if((started&&!tool?.visible&&!actor?.userData.hoeRecovering)||performance.now()-begin>60_000){
+        window.hoeReview.finished=started&&!tool?.visible&&!actor?.userData.hoeRecovering;
+        window.hoeReview.recovery=tool?.userData.hoeRecovery;
         window.hoeReview.audit=tool?.userData.hoeAudit;
         window.hoeReview.impact=tool?.userData.hoeImpactRecord;
         window.hoeReview.vfxContact=tool?.userData.hoeVfxContact;window.hoeReview.minSoilGap=tool?.userData.hoeVfxMinGap;
@@ -444,6 +445,7 @@ try {
       assert.ok(hoeReview.rigBefore.all.length>0);
       assert.deepEqual(hoeReview.rigBefore.visible,hoeReview.rigBefore.all);
       assert.deepEqual(hoeReview.rigAfter,hoeReview.rigBefore,'same mesh after Hoeing');
+      assert.ok(hoeReview.recovery?.finished&&Math.abs(hoeReview.recovery.elapsed-.42)<.001&&hoeReview.recovery.samples>0,'finish skeletal recovery before idle');
       for(const sample of samples){assert.deepEqual(sample.rigIdentity,hoeReview.rigBefore,'same visible mesh throughout Hoeing');assert.equal(sample.handover,1,'no visual fade');assert.equal(sample.propMotion,'baked-in-hoeing-clip');assert.ok(sample.propKeys>=360);assert.equal(sample.combinedTracks,sample.bodyTracks+2);assert.equal(sample.carryVisible,false);}
     }
     assert.ok(Math.abs(native.height-1.68)<.0001&&(newSet?Math.abs(native.duration-1.5)<.05:native.duration>2.7));

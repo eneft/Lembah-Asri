@@ -5,6 +5,7 @@ import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
 import {fitActionCharacter,characterBindBounds} from './nativeHoeHeight.ts';
 import {isolateActorScene} from './actorSceneIsolation.ts';
 import {newHoeURL,newCharacterPaintURL,hasNewCharacterSet} from './newCharacterAssets.ts';
+import {captureCharacterPose,createHoeRecoveryClip,HOE_RECOVERY_SECONDS} from './hoeRecovery.ts';
 import {bakeSharedHoeTool,calibrateNativeHoe,fitNativeHoeGrip,makeNativeHoeTransition,type HoePalmSample} from './nativeHoeGrip.ts';
 
 // Assets are optional at build time so a missing upload cannot break the
@@ -69,7 +70,8 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  const transition=sharedRig?undefined:makeNativeHoeTransition(locomotion,model);
  const palms=()=>({p:actor.worldToLocal(right.localToWorld(rp.clone())),q:actor.worldToLocal(left.localToWorld(lp.clone()))});
  const play=()=>{if(sharedRig)mixer.stopAllAction();return action.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()};
- const resume=()=>{action.stop();if(sharedRig){shared!.resume();mixer.update(0);}else transition!.finish();actor.updateMatrixWorld(true);};
+ let recoveryAction:THREE.AnimationAction|undefined,recoveryTime=0,recovering=false;
+ const resume=()=>{recoveryAction?.stop();recovering=false;action.stop();if(sharedRig){shared!.resume();mixer.update(0);}else transition!.finish();actor.updateMatrixWorld(true);};
  // Cache the authored full-cycle palm trajectory once (no pose changes).
  // Calibrating a new soil target subsequently requires no mixer re-sampling.
  const samples:HoePalmSample[]=[];
@@ -83,8 +85,25 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
   action.time=sampleTime;mixer.update(0);actor.updateMatrixWorld(true);
   samples.push({time:sampleTime,...palms()});
  }
+ const endingPose=sharedRig?captureCharacterPose(model):undefined;
  resume();
+ if(endingPose){const recoveryClip=createHoeRecoveryClip(endingPose,captureCharacterPose(model));recoveryAction=mixer.clipAction(recoveryClip,actor);recoveryAction.setLoop(THREE.LoopOnce,1);recoveryAction.clampWhenFinished=true;}
  return {model,clip,skins,sharedRig,
+  get recovering(){return recovering;},
+  get recoveryTime(){return recoveryTime;},
+  recoveryDuration:sharedRig?HOE_RECOVERY_SECONDS:0,
+  beginRecovery(){
+   if(!recoveryAction)return false;
+   action.stop();recoveryTime=0;recovering=true;
+   recoveryAction.reset().setEffectiveWeight(1).setEffectiveTimeScale(1).play();mixer.update(0);actor.updateMatrixWorld(true);
+   return true;
+  },
+  updateRecovery(dt:number){
+   if(!recovering)return true;
+   const step=Math.min(Math.max(0,dt),HOE_RECOVERY_SECONDS-recoveryTime);recoveryTime+=step;mixer.update(step);actor.updateMatrixWorld(true);
+   if(recoveryTime>=HOE_RECOVERY_SECONDS-1e-8){resume();return true;}
+   return false;
+  },
   bindTool(tool:THREE.Group,cuttingEdge:THREE.Vector3){
    if(!sharedRig)return;
    if(tool.parent!==actor||tool.name!=='Cangkul')throw Error('Hoe animation requires the actor-local tool node');

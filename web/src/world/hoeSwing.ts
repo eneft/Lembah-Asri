@@ -248,7 +248,7 @@ export class HoeSwing {
   private readonly impactVfx:HoeImpactVfx;
   private soilPrevious?:SoilSample;
   private soilEmitted=false;
-  get active() { return this.tool.visible; }
+  get active() { return this.tool.visible||!!this.nativeHoe?.recovering; }
   get ownsMixer(){return this.active&&!!this.nativeHoe?.sharedRig;}
 
   private strikeClock=0;
@@ -363,6 +363,7 @@ export class HoeSwing {
     this.ground = groundOffset;
     this.distance = THREE.MathUtils.clamp(distance,.62,.95);
     this.nativeImpactTime=undefined;this.nativePreviousGap=undefined;
+    this.root.userData.hoeRecovering=false;this.tool.userData.hoeRecovery=null;
     this.soilPrevious=undefined;this.soilEmitted=false;
     this.tool.userData.hoeVfxContact=null;this.tool.userData.hoeVfxMinGap=null;
     this.tool.userData.hoeImpactMode=undefined;
@@ -731,11 +732,23 @@ export class HoeSwing {
     this.tool.userData.hoeGroundGap=this.nativePreviousGap;
     this.tool.userData.hoePhase=time<motion.contactTime-.25?'windup':this.nativeImpactTime===undefined?'strike':time<(this.nativeImpactTime+.3)?'contact':'recover';
     this.elapsed=HOE_TIMING.impact+(this.nativeImpactTime===undefined?Math.min(-.001,time-motion.contactTime):time-this.nativeImpactTime);
-    if(time>=motion.clip.duration){motion.finish();this.tool.userData.hoeAudit.finished=true;this.tool.visible=false;}
+    if(time>=motion.clip.duration){
+      this.tool.userData.hoeAudit.finished=true;this.tool.visible=false;
+      if(motion.beginRecovery()){
+        this.root.userData.hoeRecovering=true;
+        this.tool.userData.hoeRecovery={duration:motion.recoveryDuration,elapsed:0,samples:0,finished:false};
+      }else motion.finish();
+    }
   }
 
   update(dt: number) {
     this.impactVfx.update(dt);
+    if(this.nativeHoe?.recovering){
+      const done=this.nativeHoe.updateRecovery(dt),audit=this.tool.userData.hoeRecovery;
+      audit.elapsed=this.nativeHoe.recoveryTime;audit.samples++;audit.finished=done;
+      this.root.userData.hoeRecovering=!done;
+      return;
+    }
     if (!this.active) return;
     // Also safe when called without an animation mixer (tests, first frame).
     this.restore();

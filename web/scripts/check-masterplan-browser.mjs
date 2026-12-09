@@ -176,7 +176,7 @@ try{
  console.log('Native hoe lighting isolation',JSON.stringify(duringHoeLight));
  await page.screenshot({path:'artifacts/masterplan/hoe-action.jpg'});
  await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:60000});
- if(newSet){assert.deepEqual(await rigState(),rigBefore,'same visible rig after Hoeing');assert.ok(await page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);return actor&&!actor.getObjectByName('Cangkul')?.visible&&!actor.getObjectByName('EquippedCangkul')?.visible}),'hoe hidden again after Action');}
+ if(newSet){assert.deepEqual(await rigState(),rigBefore,'same visible rig after Hoeing');assert.ok(await page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const tool=actor?.getObjectByName('Cangkul'),recovery=tool?.userData.hoeRecovery;return actor&&!actor.userData.hoeRecovering&&!tool?.visible&&!actor.getObjectByName('EquippedCangkul')?.visible&&recovery?.finished&&Math.abs(recovery.elapsed-.42)<.001&&recovery.samples>0}),'hoe hidden and skeletal recovery completed after Action');}
  await page.screenshot({path:'artifacts/masterplan/character.jpg'});
  // Navigate across the actual yard with keyboard; no teleport or save injection.
  async function hold(keys,axis,target){for(const k of keys)await page.keyboard.down(k);try{await page.waitForFunction(({axis,target})=>Number(document.querySelector('[data-walk-position]').dataset.walkPosition.split(',')[axis])*(axis===0?1:-1)>target*(axis===0?1:-1),{axis,target},{timeout:120000})}finally{for(const k of keys)await page.keyboard.up(k)}}

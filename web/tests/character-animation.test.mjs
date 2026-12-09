@@ -730,3 +730,23 @@ test('hoe soil VFX only emits on descending ground contact and stays at the stri
  effect.update(HOE_IMPACT_LIFE);assert.equal(effect.group.visible,false);
  effect.dispose();assert.equal(effect.group.parent,null);
 });
+
+test('Hoeing recovery starts from the exact last pose and moves to the exact idle pose on one skeleton',async()=>{
+ const THREE=await import('three');
+ const {captureCharacterPose,createHoeRecoveryClip,HOE_RECOVERY_SECONDS}=await import('../src/world/hoeRecovery.ts');
+ const actor=new THREE.Group(),bone=new THREE.Bone();bone.name='mixamorigSpine';actor.add(bone);
+ bone.position.set(0,.75,.12);bone.rotation.x=.7;
+ const from=captureCharacterPose(actor);
+ bone.position.set(0,.9,0);bone.rotation.x=0;
+ const idle=captureCharacterPose(actor);
+ const clip=createHoeRecoveryClip(from,idle),mixer=new THREE.AnimationMixer(actor);
+ const action=mixer.clipAction(clip).setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();mixer.update(0);
+ const a=from.get(bone.uuid),b=idle.get(bone.uuid);
+ assert.ok(bone.position.distanceTo(a.position)<1e-6);assert.ok(bone.quaternion.angleTo(a.quaternion)<.001);
+ mixer.update(HOE_RECOVERY_SECONDS/2);
+ assert.ok(bone.position.distanceTo(a.position)>.02&&bone.position.distanceTo(b.position)>.02);
+ assert.ok(bone.quaternion.angleTo(a.quaternion)>.1&&bone.quaternion.angleTo(b.quaternion)>.1);
+ mixer.update(HOE_RECOVERY_SECONDS/2+.0001);
+ assert.ok(bone.position.distanceTo(b.position)<1e-6);assert.ok(bone.quaternion.angleTo(b.quaternion)<.001);
+ assert.equal(clip.tracks.length,3);
+});
