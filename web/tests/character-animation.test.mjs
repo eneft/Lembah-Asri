@@ -783,3 +783,29 @@ test('relaxed Idle bakes shoulder elbow and wrist movement without changing auth
   assert.ok(movement>.003,'each shoulder arm and wrist participates');
  }
 });
+
+test('normal Idle corrects an already forward-reaching upper arm rather than increasing forward reach',async()=>{
+ const THREE=await import('three');
+ const {relaxIdleArms}=await import('../scripts/relax-idle-arms.mjs');
+ const model=new THREE.Group(),hips=new THREE.Bone();hips.name='mixamorigHips';model.add(hips);
+ const tracks=[];
+ for(const [side,sign] of [['Left',1],['Right',-1]]){
+  let parent=hips;
+  for(const [i,joint] of ['Shoulder','Arm','ForeArm','Hand','HandMiddle1'].entries()){
+   const bone=new THREE.Bone();bone.name='mixamorig'+side+joint;
+   bone.position.set(i===0?sign*.16:i===1?sign*.08:0,i===0?.8:i===1?-.01:-.24,0);
+   parent.add(bone);parent=bone;
+   const pose=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),i===1?-.32:0);
+   tracks.push(new THREE.QuaternionKeyframeTrack(bone.name+'.quaternion',[0,2],[...pose.toArray(),...pose.toArray()]));
+  }
+ }
+ const clip=new THREE.AnimationClip('Idle',2,tracks),corrected=relaxIdleArms(model,clip);
+ const mixer=new THREE.AnimationMixer(model);mixer.clipAction(corrected).play();mixer.update(0);model.updateMatrixWorld(true);
+ for(const side of ['Left','Right']){
+  const p=j=>model.getObjectByName('mixamorig'+side+j).getWorldPosition(new THREE.Vector3());
+  const upper=p('ForeArm').sub(p('Arm')).normalize(),lower=p('Hand').sub(p('ForeArm')).normalize();
+  assert.ok(upper.z<.03,'upper arm no longer reaches forward');
+  assert.ok(upper.y<-.94&&lower.y<-.94,'arms hang beside torso');
+  assert.ok(upper.angleTo(lower)>.09&&upper.angleTo(lower)<.48,'relaxed elbow bend');
+ }
+});
