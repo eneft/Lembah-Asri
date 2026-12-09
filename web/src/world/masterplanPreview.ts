@@ -1,5 +1,6 @@
 import {createBanks,chunkBankVegetation} from './masterplanBanks.ts';
 import {loadPlainRockPaint} from './masterplanRockPaint.ts';
+import {studioInstance,type StudioSlot} from './masterplanStudioSlots.ts';
 import {addMasterplanRocks} from './masterplanRocks.ts';
 import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
 import {previousWorldURL} from './worldRoute.ts';
@@ -28,8 +29,8 @@ import {loadPaintedTreeSource} from './treeAsset.ts';
 import {thickenFrontTreeCanopy,FRONT_TREE_SINK} from './frontTreeCanopy.ts';
 import {loadImportedTree03,placeImportedTree03,TREE_03_TEXTURE_STATUS} from './importedTree03.ts';
 import {transferCourtyardBark} from './masterplanBarkTransfer.ts';
-import {IMPORTED_TREE_03,validImportedTree,type ImportedTreePlacement} from './importedTreeLayout.ts';
-import {masterplanTreeKind} from './masterplanMeadowLayout.ts';
+import {IMPORTED_TREE_03,validImportedTree,importedTreeRadius,type ImportedTreePlacement} from './importedTreeLayout.ts';
+import {masterplanTreeKind,MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
 import { createHousePainterlyMaterial } from './housePainterlyMaterial.ts';
 import {createMasterplanWalk,masterplanRampGeometry} from './masterplanWalk.ts';
@@ -39,6 +40,7 @@ const TEX='./textures/terrain/';
 const basic=(color:string)=>new THREE.MeshBasicMaterial({color,toneMapped:false});
 export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const studioMode=new URLSearchParams(location.search).get('studio')==='1';
+ const editorSlots:StudioSlot[]=[];
  const mood=resolveSkyMood(location.search),night=mood==='night';
  root.replaceChildren();
  const host=document.createElement('div');host.className='game-shell masterplan-shell';host.style.cssText='position:fixed;inset:0;background:#b5d8df;overflow:hidden';
@@ -50,6 +52,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);
  renderer.outputColorSpace=THREE.SRGBColorSpace;const canvasHost=document.createElement('div');canvasHost.className='game-canvas';canvasHost.append(renderer.domElement);host.append(canvasHost);
  const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,240);
+ if(studioMode){camera.name='Studio editing camera';camera.userData.masterplanRuntimeOnly=true;scene.add(camera);}
  const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.47;controls.minDistance=12;controls.maxDistance=170;
  const views={shore:[-42,2.8,23,-30,1,24.5],beds:[-11,8,10,-17,0,2],river:[-42,7,31,-34,0,24],overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10],sky:[-29,3,9,-49,3,-15]} as const;
  function setView(key:keyof typeof views){const v=views[key];camera.position.set(v[0],v[1],v[2]);controls.target.set(v[3],v[4],v[5]);controls.update()}
@@ -153,9 +156,24 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed,rockPaint:await loadPlainRockPaint()});
  const bankVegetation=chunkBankVegetation(bankPlants as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>);
  scene.add(bank,...bankVegetation.meshes,bankStones);bankPlants.geometry.dispose();
+ if(studioMode&&bankStones instanceof THREE.InstancedMesh){
+  const matrix=new THREE.Matrix4();
+  for(let i=0;i<bankStones.count;i++){
+   bankStones.getMatrixAt(i,matrix);
+   if(Math.hypot(...matrix.elements.slice(0,3))<.20)continue;
+   editorSlots.push(studioInstance(bankStones,i,{id:'shore:'+matrix.elements[12].toFixed(5)+':'+matrix.elements[14].toFixed(5),label:'Batu tebing '+(i+1),group:'Batu',height:Math.hypot(...matrix.elements.slice(4,7))*2}));
+  }
+ }
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
  const importedBanana=await loadImportedBanana(loader).catch(error=>{console.warn('Imported banana unavailable; retaining existing model',error);return undefined});
  const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture,bank.geometry,importedBanana);scene.add(meadow.group);
+ if(studioMode){
+  const bananas=meadow.group.getObjectByName('Existing painted banana clumps');
+  if(bananas instanceof THREE.InstancedMesh)MASTERPLAN_BANANAS.forEach((p,i)=>{
+   editorSlots.push(studioInstance(bananas,i,{id:'banana:'+i,label:'Rumpun pisang '+(i+1),group:'Pohon & tanaman',height:2.5*p.scale,
+    footprint:{halfX:.36*p.scale,halfY:.7*p.scale,halfZ:.34*p.scale},trunk:true}));
+  });
+ }
  host.dataset.bananaSource=importedBanana?'source-glb':'procedural';
  async function model(file:string,house=false){const {scene:s}=await loader.loadAsync(MODELS+file);
   if(house)s.traverse(o=>{if(o instanceof THREE.Mesh){const convert=(m:THREE.Material)=>m instanceof THREE.MeshStandardMaterial||m instanceof THREE.MeshBasicMaterial?createHousePainterlyMaterial(m):m;o.material=Array.isArray(o.material)?o.material.map(convert):convert(o.material)}});
@@ -188,14 +206,13 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   const frontTree=frontTreeResult.status==='fulfilled'?frontTreeResult.value:undefined;
   host.dataset.frontTree=frontTree?'source-glb':'fallback';
   if(!frontTree){missing.push('pohon depan rumah');console.warn('Front courtyard tree unavailable; retaining original',frontTreeResult.status==='rejected'?frontTreeResult.reason:'');}
- let frontStudioAnchor:THREE.Group|undefined;
  TREES.forEach(([x,z,h],i)=>{
   const kind=masterplanTreeKind(i),isFront=i===1&&!!frontTree,source=isFront?frontTree:treeSources[kind];
   if(!source)return;
   const anchor=place(source,'Existing tropical tree '+kind+' '+i,x,z,h*1.1,h*1.1,h,i*2.399);
   anchor.position.y=treeRoot(x,z,isFront?1.1:h*.075)-(isFront?FRONT_TREE_SINK:0);
   anchor.userData.masterplanTreeKind=kind;
-  if(i===1)frontStudioAnchor=anchor;
+  if(studioMode){const r=i===1?1.1:h*.075;editorSlots.push({id:i===1?'front-tree':'tree:'+i,label:i===1?'Pohon depan rumah':'Pohon '+(i+1),group:'Pohon & tanaman',anchor,height:i===1?6.5:h,footprint:{halfX:r,halfY:1,halfZ:r},trunk:true});}
   if(isFront){
    anchor.userData.frontCourtyardTree=true;
    anchor.userData.frontTreeSink=FRONT_TREE_SINK;
@@ -208,12 +225,20 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const importedPlacements:ImportedTreePlacement[]=[];
  const imported=loaded[8];
  if(imported.status==='fulfilled'){
-  for(const [i,p] of IMPORTED_TREE_03.entries())if(validImportedTree(p)){const anchor=placeImportedTree03(imported.value,p,i);anchor.position.y=treeRoot(p.x,p.z,p.height*.065);scene.add(anchor);importedPlacements.push(p)}
+  for(const [i,p] of IMPORTED_TREE_03.entries())if(validImportedTree(p)){const anchor=placeImportedTree03(imported.value,p,i);anchor.position.y=treeRoot(p.x,p.z,p.height*.065);scene.add(anchor);importedPlacements.push(p);if(studioMode){const r=importedTreeRadius(p.height);editorSlots.push({id:'imported-tree:'+i,label:'Pohon impor '+(i+1),group:'Pohon & tanaman',anchor,height:p.height,footprint:{halfX:r,halfY:1,halfZ:r},trunk:true});}}
  }else console.warn('Optional tree 03 could not load',imported.reason);
  host.dataset.importedTrees=String(importedPlacements.length);
  host.dataset.importedTreeMaterial=importedPlacements.length?TREE_03_TEXTURE_STATUS:'unavailable';
  const fence=asset(4);if(fence){const fb=new THREE.Box3().setFromObject(fence),fs=fb.getSize(new THREE.Vector3()),s=1.45/fs.y,module=fs.x*s*.86;
-  for(const run of FENCE_RUNS)for(let i=1;i<run.length;i++){const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(len/module));for(let j=0;j<count;j++){const t=(j+.5)/count;place(fence,'Existing bamboo fence',a[0]+t*dx,a[1]+t*dz,fs.x*s,fs.z*s,1.45,-Math.atan2(dz,dx))}}
+  FENCE_RUNS.forEach((run,k)=>{
+   for(let i=1;i<run.length;i++){
+    const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),count=Math.max(1,Math.ceil(len/module));
+    for(let j=0;j<count;j++){
+     const t=(j+.5)/count,anchor=place(fence,'Existing bamboo fence',a[0]+t*dx,a[1]+t*dz,fs.x*s,fs.z*s,1.45,-Math.atan2(dz,dx));
+     if(studioMode)editorSlots.push({id:'fence:'+k+':'+i+':'+j,label:'Segmen pagar '+(k+1)+'.'+i+'.'+(j+1),group:'Pagar bambu',anchor,height:1.45,footprint:{halfX:len/count/2,halfY:.725,halfZ:.19}});
+    }
+   }
+  });
  }
  const bridge=asset(5);if(bridge){bridge.traverse(o=>{if(o instanceof THREE.Mesh){const paint=(m:THREE.Material)=>m instanceof THREE.MeshStandardMaterial&&m.emissiveMap?new THREE.MeshBasicMaterial({map:m.emissiveMap,toneMapped:false,side:m.side}):m;o.material=Array.isArray(o.material)?o.material.map(paint):paint(o.material)}});
   const bounds=new THREE.Box3().setFromObject(bridge),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
@@ -233,7 +258,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const approach=ramp.clone();const ix=approach.index!.array;approach.setIndex([...Array.from(ix.slice(0,6)),...Array.from(ix.slice(12,18))]);
  const woodMaterial=bridge?createBridgeApproachMaterial(renderer,bridge,approach,ground.material.map as THREE.CanvasTexture):basic('#956d48');
  const wood=new THREE.Mesh(approach,woodMaterial);wood.name='Bridge approach ramps';scene.add(wood);
- const rockSolids=await addMasterplanRocks(scene);
+ const rockSolids=await addMasterplanRocks(scene,studioMode?editorSlots:undefined);
  const daylight=createMasterplanDaylight(scene,renderer,[ground,gm,wood],matchMedia('(pointer: coarse)').matches,mood);
  host.dataset.skyMood=mood;
  if(night){water.material.uniforms.visualNight={value:1};water.material.fragmentShader='uniform float visualNight;\n'+water.material.fragmentShader.replace('gl_FragColor=vec4(c,mix(.80,.58,edge));','gl_FragColor=vec4(c*mix(vec3(1.),vec3(.18,.28,.46),visualNight),mix(.80,.58,edge));');water.material.needsUpdate=true;}
@@ -386,8 +411,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   if(walking){cameraY=walk.actor.position.y;cameraDistance=cameraDistances[cameraPreset];controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7).normalize().multiplyScalar(cameraDistance));controls.update();constrainGameplayCamera(0)}else setView(new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
  const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface:planHeight,bounds:PLAN.bounds,
-  slots:[...(wellAnchor?[{id:'well',label:'Sumur',anchor:wellAnchor,height:3}]:[]),...(shedAnchor?[{id:'shed',label:'Gudang',anchor:shedAnchor,height:2.65}]:[]),...(frontStudioAnchor?[{id:'front-tree',label:'Pohon depan rumah',anchor:frontStudioAnchor,height:6.5}]:[])],
-  focus(p){controls.target.copy(p).add(new THREE.Vector3(0,1,0));camera.position.copy(controls.target).add(new THREE.Vector3(9,7,11));controls.update()},markCaster(o){daylight.markCaster(o)},onCollidersChanged(spec){walk?.setStudioColliders(spec)}
+  slots:[...(wellAnchor?[{id:'well',label:'Sumur',anchor:wellAnchor,height:3}]:[]),...(shedAnchor?[{id:'shed',label:'Gudang',anchor:shedAnchor,height:2.65}]:[]),...editorSlots],
+  focus(p){controls.target.copy(p).add(new THREE.Vector3(0,1,0));camera.position.copy(controls.target).add(new THREE.Vector3(9,7,11));controls.update();camera.updateMatrixWorld()},markCaster(o){daylight.markCaster(o)},onCollidersChanged(spec){walk?.setStudioColliders(spec)}
  }):undefined;
  if(!missing.length&&houseAnchor){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements,rockSolids,studio?.colliders()).then(result=>{walk=result;if(studio)walk.setStudioColliders(studio.colliders());daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent=studioMode?'Uji jalan':'Jelajah dengan karakter';if(autoPlay&&!studioMode)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});

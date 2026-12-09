@@ -37,3 +37,15 @@ test('tree keeps trunk collision; animation stage is not solid',()=>{
  assert.equal(s.halfX,2.2);assert.equal(s.halfZ,2.2);assert.equal(s.halfY,2);
  assert.equal(studioSolid('actor',at(0,0)),undefined);
 });
+
+test('editable rock retains its cylinder and no phantom physics after delete',()=>{
+ const world=new RAPIER.World({x:0,y:0,z:0}),layer=createStudioColliderLayer(world,RAPIER.ColliderDesc);
+ try{
+  const hit=(x,z)=>world.castRay(new RAPIER.Ray({x,y:8,z},{x:0,y:-1,z:0}),12,true);
+  const rock=(x,z)=>studioSolid('rock:1:2',at(x,z),undefined,{halfX:.8,halfY:.55,halfZ:.8,cylinder:true});
+  layer.replace([rock(1,2)]);assert.ok(hit(1,2));assert.equal(hit(1.7,2.7),null,'round corners stay clear');
+  layer.replace([rock(6,7)]);assert.equal(hit(1,2),null);assert.ok(hit(6,7));
+  layer.replace([]);assert.equal(hit(6,7),null);
+  layer.replace([rock(6,7)]);assert.ok(hit(6,7),'undo restores the edited rock');
+ }finally{world.free()}
+});

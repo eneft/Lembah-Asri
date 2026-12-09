@@ -1,13 +1,13 @@
 import {studioSolid,type StudioSolid} from './masterplanStudioCollision.ts';
+import type {StudioSlot} from './masterplanStudioSlots.ts';
 import * as THREE from 'three';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-type Slot={id:string;label:string;anchor:THREE.Group;height:number};
 type Layout={x:number;z:number;yaw:number;scale:number};
-type Draft=Record<string,Layout & {asset?:File;clip?:string}>;
+type Draft=Record<string,Layout & {asset?:File;clip?:string;deleted?:boolean}>;
 type Kit={root:THREE.Object3D;clips:THREE.AnimationClip[]; footprint:{halfX:number;halfY:number;halfZ:number}};
 const ID='lembah-asri-studio-v1';
 function storage(write?:Draft):Promise<Draft>{
@@ -27,23 +27,32 @@ export function mountMasterplanStudio(o:{
  host:HTMLElement;canvas:HTMLCanvasElement;camera:THREE.Camera;ground:THREE.Mesh;
  scene:THREE.Scene;surface:(x:number,z:number)=>number;
  bounds:{minX:number;maxX:number;minZ:number;maxZ:number};
- slots:Slot[];focus:(p:THREE.Vector3)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;
+ slots:StudioSlot[];focus:(p:THREE.Vector3)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;
 }){
  const panel=document.createElement('section');
  panel.setAttribute('aria-label','Studio Lembah Asri');
  panel.style.cssText='position:absolute;z-index:10;right:10px;bottom:10px;box-sizing:border-box;width:min(320px,calc(100vw - 20px));max-height:65%;overflow:auto;padding:12px;border:1px solid #bd9b68;border-radius:12px;background:#fff8e8;color:#332416;font:14px system-ui;box-shadow:0 3px 15px #0003';
- panel.innerHTML='<strong>Studio Lembah Asri</strong><p>Pratinjau lokal. Pakai Uji jalan untuk mengecek tabrakan tanpa mengubah game publik.</p><label>Objek <select data-slot></select></label><div data-layout style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"></div><button type="button" data-focus>Lihat objek</button> <button type="button" data-place>Pilih titik di map</button><hr><label>Ganti model (GLB/FBX)<input data-file style="width:100%" type="file" accept=".glb,.fbx"></label><label>Animasi model <select data-clip></select></label><hr><label><input type="checkbox" data-boxes> Lihat area tabrak</label><hr><button type="button" data-reset>Kembalikan objek</button> <button type="button" data-save>Simpan draf lokal</button><p role="status" data-note></p>';
+ panel.innerHTML='<strong>Studio Lembah Asri</strong><p>Klik atau seret objek di map. Seret tanah kosong untuk memutar kamera.</p><label>Objek <select data-slot></select></label><div><label><input type="checkbox" data-drag checked> Seret objek di map</label></div><div data-layout style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"></div><button type="button" data-focus>Lihat objek</button> <button type="button" data-place>Pilih titik di map</button> <button type="button" data-delete>Hapus objek</button><hr><label>Ganti model (GLB/FBX)<input data-file style="width:100%" type="file" accept=".glb,.fbx"></label><label>Animasi model <select data-clip></select></label><hr><label><input type="checkbox" data-boxes> Lihat area tabrak</label><hr><button type="button" data-reset>Reset ke bawaan</button> <button type="button" data-save>Simpan draf lokal</button><p role="status" data-note></p>';
  o.host.append(panel);
  const q=<T extends HTMLElement>(sel:string)=>panel.querySelector<T>(sel)!;
  const slot=q<HTMLSelectElement>('[data-slot]'),clip=q<HTMLSelectElement>('[data-clip]'),file=q<HTMLInputElement>('[data-file]'),note=q('[data-note]'),place=q<HTMLButtonElement>('[data-place]');
- const save=q<HTMLButtonElement>('[data-save]');
+ const save=q<HTMLButtonElement>('[data-save]'),remove=q<HTMLButtonElement>('[data-delete]'),dragEnabled=q<HTMLInputElement>('[data-drag]');
  const dummy=new THREE.Group();dummy.position.set(-25,o.surface(-25,4),4);o.scene.add(dummy);
- const slots=[...o.slots,{id:'actor',label:'Panggung animasi',anchor:dummy,height:1.68}];
+ const slots:StudioSlot[]=[...o.slots,{id:'actor',label:'Panggung animasi',anchor:dummy,height:1.68}];
  const slotsById=new Map(slots.map(s=>[s.id,s]));
  const initial=new Map(slots.map(s=>[s.id,{x:s.anchor.position.x,z:s.anchor.position.z,yaw:THREE.MathUtils.radToDeg(s.anchor.rotation.y),scale:1,offset:s.anchor.position.y-o.surface(s.anchor.position.x,s.anchor.position.z),original:[...s.anchor.children]}]));
  const clamp=(x:number,min:number,max:number)=>Math.min(max,Math.max(min,x));
  const select=(s:HTMLSelectElement,options:[string,string][])=>s.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
- select(slot,slots.map(s=>[s.id,s.label]));
+ const options=new Map<string,HTMLOptionElement>(),groups=new Map<string,HTMLOptGroupElement>();
+ const anchors=new Map<THREE.Object3D,StudioSlot>(),batches=new Map<THREE.Object3D,Map<number,StudioSlot>>();
+ for(const s of slots){
+  const group=s.group??'Objek utama';let target=groups.get(group);
+  if(!target){target=document.createElement('optgroup');target.label=group;groups.set(group,target);slot.append(target);}
+  const opt=new Option(s.label,s.id);options.set(s.id,opt);target.append(opt);
+  anchors.set(s.anchor,s);
+  if(s.instance){const {mesh,index}=s.instance;let byIndex=batches.get(mesh);if(!byIndex){byIndex=new Map();batches.set(mesh,byIndex);}byIndex.set(index,s);}
+ }
+
  const controls=new Map<keyof Layout,HTMLInputElement>();
  for(const [k,label,step] of [['x','X','0.1'],['z','Z','0.1'],['yaw','Putar °','5'],['scale','Skala','0.1']] as const){
   const l=document.createElement('label'),input=document.createElement('input');
@@ -58,14 +67,15 @@ export function mountMasterplanStudio(o:{
  boxes.onchange=()=>{boxGroup.visible=boxes.checked};
  function colliders(){
   return slots.flatMap(s=>{const a=s.anchor;
-   const spec=studioSolid(s.id,{x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y,scale:a.scale.x},kits.get(s.id)?.footprint);
+   if(draft[s.id]?.deleted)return [];
+   const spec=studioSolid(s.id,{x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y,scale:a.scale.x},kits.get(s.id)?.footprint,s.footprint,s.trunk);
    return spec?[spec]:[];
   });
  }
  function syncColliders(){
   const specs=colliders();boxGroup.clear();
   for(const s of specs){
-   const outline=new THREE.LineSegments(boxGeo,boxMat);outline.position.set(s.x,s.y,s.z);outline.rotation.y=s.yaw;
+   const outline=new THREE.LineSegments(boxGeo,boxMat);outline.name=s.id;outline.position.set(s.x,s.y,s.z);outline.rotation.y=s.yaw;
    outline.scale.set(s.halfX*2,s.halfY*2,s.halfZ*2);outline.renderOrder=30;boxGroup.add(outline);
   }
   o.onCollidersChanged(specs);
@@ -80,23 +90,33 @@ export function mountMasterplanStudio(o:{
   const {minX,maxX,minZ,maxZ}=o.bounds;
   const x=clamp(values.x,minX,maxX),z=clamp(values.z,minZ,maxZ),yaw=((values.yaw+180)%360+360)%360-180,scale=clamp(values.scale,.1,5);
   s.anchor.position.set(x,o.surface(x,z)+base.offset,z);s.anchor.rotation.y=THREE.MathUtils.degToRad(yaw);s.anchor.scale.setScalar(scale);
-  o.markCaster(s.anchor);syncColliders();
+  preview(id);
   return {x,z,yaw,scale};
  }
+ function preview(id:string){
+  const s=slotsById.get(id)!;
+  s.anchor.visible=!draft[id]?.deleted;
+  s.preview?.(s.anchor.visible&&!kits.has(id));
+  if(!s.instance||kits.has(id))o.markCaster(s.anchor);
+ }
+ function commit(id:string){slotsById.get(id)!.settle?.();syncColliders();}
  function show(){
   const id=slot.value,value=draft[id]??initial.get(id)!;
-  for(const [key,input] of controls){input.value=String(Math.round(value[key]*100)/100)}
+  const deleted=Boolean(draft[id]?.deleted);remove.disabled=id==='actor';remove.textContent=deleted?'Urungkan hapus':'Hapus objek';
+  options.get(id)!.textContent=slotsById.get(id)!.label+(deleted?' (dihapus)':'');
+  for(const [key,input] of controls){input.value=String(Math.round(value[key]*100)/100);input.disabled=deleted}
+  place.disabled=file.disabled=deleted;
   const clips=kits.get(id)?.clips??[];
-  select(clip,[['','Diam'],...clips.map((c,i)=>[String(i),c.name||'Klip '+(i+1)] as [string,string])]);clip.value=activeClips.get(id)??'';clip.disabled=!clips.length;
+  select(clip,[['','Diam'],...clips.map((c,i)=>[String(i),c.name||'Klip '+(i+1)] as [string,string])]);clip.value=activeClips.get(id)??'';clip.disabled=deleted||!clips.length;
  }
  function change(patch:Partial<Layout>,refresh=true){
-  if(busy)return;
+  if(busy||draft[slot.value]?.deleted)return;
   const id=slot.value,current=draft[id]??initial.get(id)!;
-  draft[id]={...transform(id,{...current,...patch}),asset:draft[id]?.asset,clip:draft[id]?.clip};if(refresh)show();note.textContent='Belum disimpan.';
+  draft[id]={...draft[id],...transform(id,{...current,...patch})};if(refresh){commit(id);show();}note.textContent='Belum disimpan.';
  }
  for(const [key,input] of controls){
   input.oninput=()=>{if(Number.isFinite(input.valueAsNumber))change({[key]:input.valueAsNumber},false)};
-  input.onchange=show;
+  input.onchange=()=>{if(!busy){commit(slot.value);show();}};
  }
  slot.onchange=()=>{placing=false;place.textContent='Pilih titik di map';show()};
  function stop(id:string){const mixer=mixers.get(id),kit=kits.get(id);if(mixer&&kit){mixer.stopAllAction();mixer.uncacheRoot(kit.root)}mixers.delete(id);}
@@ -120,6 +140,7 @@ export function mountMasterplanStudio(o:{
   }else throw new Error('Pilih file GLB atau FBX mandiri.');
   const size=new THREE.Box3().setFromObject(kit.root),h=size.max.y-size.min.y;
   if(!Number.isFinite(h)||h<1e-4)throw new Error('Model tidak memiliki ukuran yang valid.');
+  if(!s.anchor.parent)o.scene.add(s.anchor);
   const pivot=new THREE.Group(),center=size.getCenter(new THREE.Vector3()),scale=s.height/h;
   pivot.scale.setScalar(scale);pivot.position.set(-center.x*scale,-size.min.y*scale,-center.z*scale);pivot.add(kit.root);
   stop(id);activeClips.delete(id);s.anchor.clear();s.anchor.add(pivot);o.markCaster(s.anchor);
@@ -129,23 +150,77 @@ export function mountMasterplanStudio(o:{
  file.onchange=async()=>{
   const asset=file.files?.[0];file.value='';if(!asset||busy)return;
   const id=slot.value;busy=true;save.disabled=true;note.textContent='Memuat model…';
-  try{await replace(id,asset);const current=draft[id]??initial.get(id)!;draft[id]={...transform(id,current),asset};show();note.textContent='Model siap di pratinjau. Belum disimpan.';}
+  try{await replace(id,asset);const current=draft[id]??initial.get(id)!;draft[id]={...transform(id,current),asset};commit(id);show();note.textContent='Model siap di pratinjau. Belum disimpan.';}
   catch(e){note.textContent='Model gagal dimuat: '+(e instanceof Error?e.message:String(e));}
   finally{busy=false;save.disabled=false}
  };
  q('[data-reset]').onclick=()=>{
   if(busy)return;
   const id=slot.value,s=slotsById.get(id)!,base=initial.get(id)!;
-  stop(id);activeClips.delete(id);kits.delete(id);s.anchor.clear();s.anchor.add(...base.original);transform(id,base);delete draft[id];show();note.textContent='Objek dikembalikan. Simpan untuk menyimpan perubahan.';
+  stop(id);activeClips.delete(id);kits.delete(id);s.anchor.clear();s.anchor.add(...base.original);delete draft[id];transform(id,base);commit(id);show();note.textContent='Objek dikembalikan. Simpan untuk menyimpan perubahan.';
+ };
+ remove.onclick=()=>{
+  const id=slot.value;if(busy||id==='actor')return;
+  const entry=draft[id]??initial.get(id)!;
+  draft[id]={x:entry.x,z:entry.z,yaw:entry.yaw,scale:entry.scale,asset:draft[id]?.asset,clip:draft[id]?.clip,deleted:!draft[id]?.deleted};
+  placing=false;place.textContent='Pilih titik di map';preview(id);commit(id);show();
+  note.textContent=draft[id].deleted?'Objek dihapus dari draf. Tekan Urungkan hapus untuk memulihkannya.':'Objek dipulihkan. Belum disimpan.';
  };
  q('[data-focus]').onclick=()=>o.focus(slotsById.get(slot.value)!.anchor.position);
  place.onclick=()=>{if(busy)return;placing=!placing;place.textContent=placing?'Batalkan penempatan':'Pilih titik di map';note.textContent=placing?'Ketuk permukaan tanah untuk memindahkan objek.':''};
- const ray=new THREE.Raycaster();
+ const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
+ function aim(event:MouseEvent){
+  const b=o.canvas.getBoundingClientRect();
+  ray.setFromCamera(pointer.set((event.clientX-b.left)/b.width*2-1,-(event.clientY-b.top)/b.height*2+1),o.camera);
+ }
+ const groundHit=()=>ray.intersectObject(o.ground,false)[0];
+ function pick(event:PointerEvent){
+  o.camera.updateMatrixWorld();aim(event);
+  const ground=groundHit();
+  const pickables=[...slots.filter(s=>s.anchor.visible&&s.anchor.children.length).map(s=>s.anchor),...batches.keys()];
+  for(const hit of ray.intersectObjects(pickables,true)){
+   if(ground&&ground.distance+.08<hit.distance)break;
+   let target=hit.instanceId===undefined?undefined:batches.get(hit.object)?.get(hit.instanceId);
+   for(let node:THREE.Object3D|null=hit.object;node&&!target;node=node.parent)target=anchors.get(node);
+   if(target&&!draft[target.id]?.deleted&&target.anchor.visible
+     &&!(target.instance?.mesh===hit.object&&kits.has(target.id)))return target;
+  }
+ }
+ let drag:{id:string;pointer:number;x:number;y:number;dx:number;dz:number;shifted:boolean;before?:Draft[string]}|undefined;
+ function release(cancel=false){
+  if(!drag)return;
+  const {pointer,id,before,shifted}=drag;drag=undefined;
+  if(o.canvas.hasPointerCapture(pointer))o.canvas.releasePointerCapture(pointer);
+  if(shifted&&cancel){if(before)draft[id]=before;else delete draft[id];transform(id,before??initial.get(id)!);show();note.textContent='Seretan dibatalkan.';}
+  if(shifted)commit(id);
+  o.canvas.style.cursor='';
+ }
+ o.canvas.addEventListener('pointerdown',event=>{
+  if(!dragEnabled.checked||placing||busy||playing||event.button!==0||!event.isPrimary)return;
+  const s=pick(event);if(!s)return;
+  slot.value=s.id;show();
+  const ground=groundHit()?.point;if(!ground)return;
+  drag={id:s.id,pointer:event.pointerId,x:event.clientX,y:event.clientY,dx:s.anchor.position.x-ground.x,dz:s.anchor.position.z-ground.z,shifted:false,before:draft[s.id]};
+  o.canvas.setPointerCapture(event.pointerId);
+  // Capture before OrbitControls so left-drag on an object never turns the camera.
+  event.preventDefault();event.stopImmediatePropagation();
+  o.canvas.style.cursor='grabbing';
+ },true);
+ o.canvas.addEventListener('pointermove',event=>{
+  if(event.pointerId!==drag?.pointer)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(!drag.shifted&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<4)return;
+  aim(event);const hit=groundHit();if(!hit)return;
+  drag.shifted=true;change({x:hit.point.x+drag.dx,z:hit.point.z+drag.dz},false);
+  for(const key of ['x','z'] as const)controls.get(key)!.value=String(Math.round(draft[drag.id][key]*100)/100);
+ },true);
+ o.canvas.addEventListener('pointerup',event=>{if(event.pointerId===drag?.pointer){event.stopImmediatePropagation();release();show();}},true);
+ o.canvas.addEventListener('pointercancel',event=>{if(event.pointerId===drag?.pointer)release(true);},true);
+ o.canvas.addEventListener('lostpointercapture',event=>{if(event.pointerId===drag?.pointer)release(true);});
  o.canvas.addEventListener('click',event=>{
   if(!placing||busy||playing)return;
-  const b=o.canvas.getBoundingClientRect();
-  ray.setFromCamera(new THREE.Vector2((event.clientX-b.left)/b.width*2-1,-(event.clientY-b.top)/b.height*2+1),o.camera);
-  const hit=ray.intersectObject(o.ground,false)[0];if(!hit)return;
+  aim(event);
+  const hit=groundHit();if(!hit)return;
   placing=false;place.textContent='Pilih titik di map';change({x:hit.point.x,z:hit.point.z});
  });
  syncColliders();
@@ -161,12 +236,12 @@ export function mountMasterplanStudio(o:{
   let failed=false;
   try{for(const [id,entry] of Object.entries(await storage())){
    if(!slotsById.has(id))continue;
-   try{if(entry.asset)await replace(id,entry.asset);draft[id]={...transform(id,entry),asset:entry.asset,clip:entry.clip};if(entry.clip)play(id,entry.clip);}
+   try{if(entry.asset)await replace(id,entry.asset);draft[id]=entry;draft[id]={...entry,...transform(id,entry)};slotsById.get(id)!.settle?.();if(entry.clip)play(id,entry.clip);}
    catch{failed=true;}
   }}catch{failed=true;}
-  finally{busy=false;save.disabled=false;show();if(failed)note.textContent='Sebagian draf lokal tidak dapat dipulihkan.';}
+  finally{busy=false;save.disabled=false;for(const [id,opt] of options)if(draft[id]?.deleted)opt.textContent=slotsById.get(id)!.label+' (dihapus)';syncColliders();show();if(failed)note.textContent='Sebagian draf lokal tidak dapat dipulihkan.';}
  })();
  return {colliders,isReady:()=>!busy,setPlaying(active:boolean){
-  playing=active;panel.hidden=active;placing=false;place.textContent='Pilih titik di map';
+  release();playing=active;panel.hidden=active;placing=false;place.textContent='Pilih titik di map';
  },warn(message:string){note.textContent=message},update(dt:number){for(const mixer of mixers.values())mixer.update(dt)}};
 }

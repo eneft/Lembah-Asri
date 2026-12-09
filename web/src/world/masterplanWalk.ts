@@ -36,23 +36,23 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   new Float32Array(g.getAttribute('position').array),new Uint32Array(g.index!.array),RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
  mesh(ground);mesh(garden);mesh(ramp);
  const bank=scene.getObjectByName(BANK_NAME);if(bank instanceof THREE.Mesh)mesh(bank.geometry);
- for(const p of rocks)world.createCollider(RAPIER.ColliderDesc.cylinder(p.height/2,p.size*.39).setTranslation(p.x,p.base+p.height/2,p.z),fixed);
+ if(!studioSolids)for(const p of rocks)world.createCollider(RAPIER.ColliderDesc.cylinder(p.height/2,p.size*.39).setTranslation(p.x,p.base+p.height/2,p.z),fixed);
  const houseMesh=makeHouseCollisionMesh(house);
  world.createCollider(RAPIER.ColliderDesc.trimesh(houseMesh.vertices,houseMesh.indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
  function solid(x:number,z:number,halfX:number,halfZ:number,h:number,yaw=0){
   const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
   world.createCollider(RAPIER.ColliderDesc.cuboid(halfX,h/2,halfZ).setTranslation(x,planHeight(x,z)+h/2,z).setRotation(q),fixed);
  }
- for(const run of FENCE_RUNS)for(let i=1;i<run.length;i++){
+ if(!studioSolids)for(const run of FENCE_RUNS)for(let i=1;i<run.length;i++){
   const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1];
   solid((a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(dx,dz)/2,.19,1.45,-Math.atan2(dz,dx));
  }
  const studioLayer=studioSolids?createStudioColliderLayer(world,RAPIER.ColliderDesc):undefined;
  if(!studioLayer){solid(PLAN.well.x,PLAN.well.z,.94,.94,2.6);solid(PLAN.shed.x,PLAN.shed.z,1.65,1.45,2.65);}
- for(const [i,[x,z,h]] of TREES.entries()){if(studioLayer&&i===1)continue;const radius=i===1?1.1:h*.075;solid(x,z,radius,radius,2);}
+ if(!studioLayer)for(const [i,[x,z,h]] of TREES.entries()){const radius=i===1?1.1:h*.075;solid(x,z,radius,radius,2);}
  if(studioLayer&&studioSolids)studioLayer.replace(studioSolids);
- for(const p of importedTrees)solid(p.x,p.z,importedTreeRadius(p.height),importedTreeRadius(p.height),2,p.yaw);
- for(const p of MASTERPLAN_BANANAS)solid(p.x,p.z,.36*p.scale,.34*p.scale,1.4*p.scale,p.yaw);
+ if(!studioLayer)for(const p of importedTrees)solid(p.x,p.z,importedTreeRadius(p.height),importedTreeRadius(p.height),2,p.yaw);
+ if(!studioLayer)for(const p of MASTERPLAN_BANANAS)solid(p.x,p.z,.36*p.scale,.34*p.scale,1.4*p.scale,p.yaw);
  // Collision on the two rail sides, never across the walking surface.
  const b=PLAN.bridge;for(const side of [-1,1]){
   world.createCollider(RAPIER.ColliderDesc.cuboid(.11,.65,b.length/2).setTranslation(b.x+side*b.width/2,PLAN_WALK.deckTop+.65,b.z),fixed);

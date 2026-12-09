@@ -27,7 +27,7 @@ const cross=(ax:number,az:number,bx:number,bz:number)=>ax*bz-az*bx;
 
 /** A single batched draw: broken, narrow contact rims and two fading downstream
  * strokes. No white discs, no foam on stones entirely above/below water. */
-export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number|((x:number,z:number)=>number),flowAt?:(x:number,z:number)=>Point,surfaceOffset=.006):THREE.Mesh{
+export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number|((x:number,z:number)=>number),flowAt?:(x:number,z:number)=>Point,surfaceOffset=.006,include?:(index:number)=>boolean):THREE.Mesh{
   const level=typeof waterY==='number'?()=>waterY:waterY;
   const positions:number[]=[],colors:number[]=[],indices:number[]=[];
   const matrix=new THREE.Matrix4();
@@ -46,6 +46,7 @@ export function buildContactFoam(rocks:THREE.InstancedMesh,waterY:number|((x:num
     }
   }
   for(let i=0;i<rocks.count;i++){
+    if(include&&!include(i))continue;
     rocks.getMatrixAt(i,matrix);
     const x=matrix.elements[12],z=matrix.elements[14];
     const flow=flowAt?.(x,z)??{x:0,z:1},len=Math.hypot(flow.x,flow.z)||1,fx=flow.x/len,fz=flow.z/len;

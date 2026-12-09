@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {findCuratedRockVariant,loadCuratedRockSource} from './homeRocks.ts';
 import {PLAN,RIVER,planHeight,riverAt,earthWeight,grassZone} from './masterplanLayout.ts';
+import {studioInstance,type StudioSlot} from './masterplanStudioSlots.ts';
 import {buildContactFoam} from './rockContactFoam.ts';
 import {loadPlainRockPaint,ROCK_PAINT_GLSL,projectRockExportUV} from './masterplanRockPaint.ts';
 
@@ -89,7 +90,10 @@ export const CLEAN_CHANNEL_ROCK_FRAGMENT=`
     diffuseColor.rgb*= (.84+.16*max(mossUp,0.))*vec3(.93,.95,.96);
 `;
 
-export async function addMasterplanRocks(scene:THREE.Scene){
+export async function addMasterplanRocks(scene:THREE.Scene,studio?:StudioSlot[]){
+ const edits=new Map<RockSite,RockSite|null>();
+ let refreshShadow=()=>{};
+ const solid=(p:RockSite)=>p.size>=.65&&!(p.base+p.height<riverAt(p.x,p.z).water&&riverAt(p.x,p.z).distance<riverAt(p.x,p.z).half);
  const [source,plainPaint]=await Promise.all([loadCuratedRockSource(),loadPlainRockPaint()]),sites=rockSites();
  for(const style of ['channel','bank','field'] as const){
   const clean=style==='channel',wet=style!=='field';
@@ -162,16 +166,37 @@ export async function addMasterplanRocks(scene:THREE.Scene){
    batch.setColorAt(i,new THREE.Color('#efdfc9').multiplyScalar(.81+.19*(i%7)/6));
   });
   batch.computeBoundingSphere();scene.add(batch);
-  if(clean){
-   const foam=buildContactFoam(batch,(x,z)=>riverAt(x,z).water,(x,z)=>{const n=riverAt(x,z),a=RIVER[n.index-1],b=RIVER[n.index];return {x:b[0]-a[0],z:b[1]-a[1]}},.009);
+  let foam:THREE.Mesh|undefined;
+  const refreshFoam=()=>{
+   if(!clean)return;
+   if(foam){scene.remove(foam);foam.geometry.dispose();(foam.material as THREE.Material).dispose();}
+   foam=buildContactFoam(batch,(x,z)=>riverAt(x,z).water,(x,z)=>{const n=riverAt(x,z),a=RIVER[n.index-1],b=RIVER[n.index];return {x:b[0]-a[0],z:b[1]-a[1]}},.009,i=>edits.get(rows[i])!==null);
    if(foam.userData.waterlineContacts>0){foam.name='Masterplan stone waterline ripples';foam.userData.masterplanRuntimeOnly=true;foam.material instanceof THREE.MeshBasicMaterial&&(foam.material.opacity=.43);scene.add(foam)}
-   else{foam.geometry.dispose();(foam.material as THREE.Material).dispose()}
-  }
+   else{foam.geometry.dispose();(foam.material as THREE.Material).dispose();foam=undefined;}
+  };
+  refreshFoam();
+  if(studio)rows.forEach((p,i)=>{
+   const n=sites.indexOf(p)+1,info=studioInstance(batch,i,{
+    id:'rock:'+p.x.toFixed(5)+':'+p.z.toFixed(5),label:'Batu '+(clean?'sungai':wet?'tepi sungai':'padang')+' '+n,group:'Batu',
+    height:p.height,footprint:solid(p)?{halfX:p.size*.39,halfY:p.height/2,halfZ:p.size*.39,cylinder:true}:undefined,
+   });
+   const preview=info.preview!;
+   info.preview=visible=>{
+    preview(visible);
+    const {x,y,z}=info.anchor.position,scale=info.anchor.scale.x;
+    if(wet){const attr=localGeometry.getAttribute('rockWaterY');attr.setX(i,riverAt(x,z).water);attr.needsUpdate=true;}
+    edits.set(p,visible?{...p,x,z,base:y,height:p.height*scale,size:p.size*scale}:null);
+   };
+   info.settle=()=>{refreshFoam();refreshShadow()};
+   studio.push(info);
+  });
   }
  }
  // Soft contact shadows follow both the bank slope and the opaque water surface.
+ const shadowGeometry=()=>{
  const xyz:number[]=[],rgba:number[]=[],indices:number[]=[];
- for(const p of sites){
+ for(const original of sites){
+  const p=edits.get(original)===undefined?original:edits.get(original);if(!p)continue;
   const local=riverAt(p.x,p.z);
   if(p.base+p.height<local.water&&local.distance<local.half)continue;
   const start=xyz.length/3,n=12;
@@ -192,9 +217,12 @@ export async function addMasterplanRocks(scene:THREE.Scene){
  shade.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
  shade.setAttribute('color',new THREE.Float32BufferAttribute(rgba,4));
  shade.setIndex(indices);
- const contact=new THREE.Mesh(shade,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+ return shade;
+ };
+ const contact=new THREE.Mesh(shadowGeometry(),new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
  contact.name='Stone contact shadows';contact.userData.masterplanRuntimeOnly=true;
  scene.add(contact);
- return sites.filter(p=>p.size>=.65&&!(p.base+p.height<riverAt(p.x,p.z).water&&riverAt(p.x,p.z).distance<riverAt(p.x,p.z).half));
+ refreshShadow=()=>{const old=contact.geometry;contact.geometry=shadowGeometry();old.dispose()};
+ return sites.filter(solid);
 }
 
