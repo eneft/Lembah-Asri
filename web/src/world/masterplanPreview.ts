@@ -10,6 +10,7 @@ import {createMasterplanTerrain,TERRAIN_UV_REVISION} from './masterplanTerrain.t
 import {exportMasterplan} from './masterplanExport.ts';
 import {followJumpCameraHeight} from './characterAnimation.ts';
 import * as THREE from 'three';
+import {createStudioContourLayer} from './studioContourLayer.ts';
 import {createStudioTerrainLayer} from './studioTerrainLayer.ts';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -81,6 +82,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const published=release&&release.version!=='base'?release:undefined;
  const terrainPaint=studioMode||published?.data.terrain?createStudioTerrainLayer(PLAN.bounds,published?.data.terrain):undefined;
  const ground=createMasterplanTerrain(renderer,g,grass,earth,terrainPaint);scene.add(ground);
+ const contour=studioMode||published?.data.contour?createStudioContourLayer(g):undefined;
+ const surface=(x:number,z:number)=>planHeight(x,z)+(contour?.deltaAt(x,z)??0);
  const sampleGround=groundSampler(g);
  // Sink only the visual trunk base into the real triangulated slope. Keep X/Z and colliders unchanged.
  const treeRoot=(x:number,z:number,r:number)=>Math.min(sampleGround(x,z),sampleGround(x-r,z),sampleGround(x+r,z),sampleGround(x,z-r),sampleGround(x,z+r))-.025;
@@ -161,7 +164,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const farm=storyMode?new ChapterFarm(farmSurface,'masterplan',!studioMode):new HomeFarm(farmSurface,!studioMode);
  const gm=new THREE.Mesh(gardenG,gardenMaterial);gm.name='Existing front garden rows';scene.add(gm);
  // Stable full-world geometry, with authored root masks and geometry-only LOD.
- const editable=studioMode||!!(published&&Object.keys(published.data.objects).length);
+ const editable=studioMode||!!published?.data.contour||!!(published&&Object.keys(published.data.objects).length);
  if(published)host.dataset.releaseVersion=published.version;
  const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed,rockPaint:await loadPlainRockPaint()});
  const bankVegetation=chunkBankVegetation(bankPlants as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>);
@@ -176,7 +179,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
  const importedBanana=await loadImportedBanana(loader).catch(error=>{console.warn('Imported banana unavailable; retaining existing model',error);return undefined});
- const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture,bank.geometry,importedBanana,terrainPaint);scene.add(meadow.group);
+ const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture,bank.geometry,importedBanana,terrainPaint,contour);scene.add(meadow.group);
  if(editable){
   const bananas=meadow.group.getObjectByName('Existing painted banana clumps');
   if(bananas instanceof THREE.InstancedMesh)MASTERPLAN_BANANAS.forEach((p,i)=>{
@@ -420,14 +423,28 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  let queuedStudioAction:FarmAction|undefined;
  walkButton.onclick=()=>{if(!walk)return;
   if(!studio&&published&&!walking&&!walk.canStartStudioWalk()){status.textContent='Versi rilis menutup area mulai. Kembali ke versi sebelumnya di Studio.';return;}
-  if(studio&&!walking){if(!studio.isReady()){studio.warn('Tunggu draf selesai dimuat.');return}if(!walk.canStartStudioWalk()){studio.warn('Karakter berada di dalam collider. Geser objek dahulu.');return}}
+  if(studio&&!walking){studio.finishTerrainStroke();if(!studio.isReady()){studio.warn('Tunggu draf selesai dimuat.');return}if(!walk.canStartStudioWalk()){studio.warn('Karakter berada di dalam collider. Geser objek dahulu.');return}}
   walking=!walking;if(!walking){queuedStudioAction=undefined;walk.cancelStudioFarm();}studio?.setPlaying(walking);if(studioExit)studioExit.hidden=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':studioMode?'Uji jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
   controls.enablePan=!walking;controls.enableZoom=!walking;controls.minDistance=walking?.05:12;controls.maxDistance=walking?10:170;
   if(walking){cameraY=walk.actor.position.y;cameraDistance=cameraDistances[cameraPreset];controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7).normalize().multiplyScalar(cameraDistance));controls.update();constrainGameplayCamera(0)}else setView(new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
  const releaseSlots:StudioSlot[]=[...(wellAnchor?[{id:'well',label:'Sumur',anchor:wellAnchor,height:3}]:[]),...(shedAnchor?[{id:'shed',label:'Gudang',anchor:shedAnchor,height:2.65}]:[]),...editorSlots];
- const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,planHeight,published.data,scene,daylight.markCaster):undefined;
- const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface:planHeight,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,
+ if(contour&&published?.data.contour){
+  contour.restore(published.data.contour);contour.flush();
+  for(const slot of releaseSlots){
+   const a=slot.anchor,delta=contour.deltaAt(a.position.x,a.position.z);
+   if(delta){a.position.y+=delta;slot.preview?.(true);slot.settle?.();}
+  }
+  renderer.shadowMap.needsUpdate=true;
+ }
+ let colliderContourRevision=contour?.revision??0;
+ function syncContourPhysics(){
+  if(!walk||!contour||colliderContourRevision===contour.revision)return;
+  walk.refreshStudioTerrain();colliderContourRevision=contour.revision;
+ }
+ const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,surface,published.data,scene,daylight.markCaster):undefined;
+ const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,
+  onTerrainChanged(){renderer.shadowMap.needsUpdate=true;syncContourPhysics();},
   testPlayer(slot:PlayerClipSlot){
    walkButton.click();if(!walking)return;
    if(slot==='hoe'||slot==='water'||slot==='sow'||slot==='harvest'){
@@ -439,7 +456,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   focus(p){controls.target.copy(p).add(new THREE.Vector3(0,1,0));camera.position.copy(controls.target).add(new THREE.Vector3(9,7,11));controls.update();camera.updateMatrixWorld()},markCaster(o){daylight.markCaster(o)},onCollidersChanged(spec){walk?.setStudioColliders(spec)}
  }):undefined;
  if(!missing.length&&houseAnchor){
-  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements,rockSolids,(studio?.colliders()??publicSolids)).then(result=>{walk=result;if(studio){walk.setStudioColliders(studio.colliders());void studio.connectPlayer(walk);}else if(published){const clips:PlayerClips={};for(const [name,clip] of Object.entries(published.data.clips)){try{clips[name as keyof PlayerClips]=walk.bindStudioPlayerClip(readReleaseClip(clip));}catch(error){console.warn('Published clip incompatible:',name,error);}}walk.setStudioClips(clips);}daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent=studioMode?'Uji jalan':'Jelajah dengan karakter';if(autoPlay&&!studioMode)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
+  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements,rockSolids,(studio?.colliders()??publicSolids),contour?.deltaAt).then(result=>{walk=result;if(studio){syncContourPhysics();walk.setStudioColliders(studio.colliders());void studio.connectPlayer(walk);}else if(published){const clips:PlayerClips={};for(const [name,clip] of Object.entries(published.data.clips)){try{clips[name as keyof PlayerClips]=walk.bindStudioPlayerClip(readReleaseClip(clip));}catch(error){console.warn('Published clip incompatible:',name,error);}}walk.setStudioClips(clips);}daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent=studioMode?'Uji jalan':'Jelajah dengan karakter';if(autoPlay&&!studioMode)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
  status.textContent='Lembah Asri — Masterplan 3D v2.7 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');

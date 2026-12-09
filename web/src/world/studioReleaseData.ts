@@ -6,8 +6,9 @@ export type ReleaseObject={x:number;y?:number;z:number;yaw:number;scale:number;d
 export type ReleaseTrack={name:string;times:number[];values:number[];type:'quaternion'};
 export type ReleaseClip={name:string;duration:number;tracks:ReleaseTrack[]};
 export const TERRAIN_PAINT_SIZE=256;
+export const TERRAIN_SCULPT_SIZE=128;
 export type ReleaseTerrainPaint={x:number;z:number;w:number;h:number;pixels:string};
-export type GameRelease={schema:1;terrain?:ReleaseTerrainPaint|null;objects:Record<string,ReleaseObject>;clips:Partial<Record<typeof PUBLISH_SLOTS[number],ReleaseClip>>};
+export type GameRelease={schema:1;terrain?:ReleaseTerrainPaint|null;contour?:ReleaseTerrainPaint|null;objects:Record<string,ReleaseObject>;clips:Partial<Record<typeof PUBLISH_SLOTS[number],ReleaseClip>>};
 export const emptyRelease=():GameRelease=>({schema:1,objects:{},clips:{}});
 const isObject=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const finite=(x:unknown,min:number,max:number):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
@@ -16,8 +17,8 @@ export function studioCopySource(id:string):string|undefined{
  const match=/^copy:[0-9a-f]{16}:(.+)$/.exec(id);
  return match&&idPattern.test(match[1])?match[1]:undefined;
 }
-export function validateTerrainPaint(input:unknown):ReleaseTerrainPaint{
- const size=TERRAIN_PAINT_SIZE,cell=(v:unknown,min:number,max:number):v is number=>finite(v,min,max)&&Number.isInteger(v);
+export function validateTerrainPaint(input:unknown,size=TERRAIN_PAINT_SIZE):ReleaseTerrainPaint{
+ const cell=(v:unknown,min:number,max:number):v is number=>finite(v,min,max)&&Number.isInteger(v);
  if(!isObject(input)||!cell(input.x,0,size-1)||!cell(input.z,0,size-1)||!cell(input.w,1,size-input.x)||!cell(input.h,1,size-input.z))throw Error('Area cat terrain tidak valid.');
  const {x,z,w,h,pixels}=input,n=w*h;
  if(typeof pixels!=='string'||pixels.length!==4*Math.ceil(n/3)||!/^[A-Za-z0-9+/]+={0,2}$/.test(pixels)||atob(pixels).length!==n)throw Error('Data cat terrain tidak valid.');
@@ -28,6 +29,7 @@ export function validateGameRelease(input:unknown):GameRelease{
  const {objects,clips}=input;
  const out=emptyRelease();
  if(input.terrain!==undefined)out.terrain=input.terrain===null?null:validateTerrainPaint(input.terrain);
+ if(input.contour!==undefined)out.contour=input.contour===null?null:validateTerrainPaint(input.contour,TERRAIN_SCULPT_SIZE);
  if(Object.keys(objects).length>400)throw Error('Terlalu banyak objek.');
  let copies=0;
  for(const [id,p] of Object.entries(objects)){

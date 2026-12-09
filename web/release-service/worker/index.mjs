@@ -20,7 +20,7 @@ refresh().then(v=>active=v).catch(()=>{status.textContent='Gagal membaca versi a
 addEventListener('message',event=>{
  if(event.origin!==GAME||event.source!==opener||event.data?.type!=='la-draft')return;
  data=event.data.data;base=event.data.version;
- get('summary').textContent=Object.keys(data.objects).length+' perubahan objek · '+Object.keys(data.clips).length+' klip animasi'+(data.terrain===undefined?'':data.terrain===null?' · cat terrain bawaan':' · cat terrain')+'.';
+ get('summary').textContent=Object.keys(data.objects).length+' perubahan objek · '+Object.keys(data.clips).length+' klip animasi'+(data.terrain===undefined?'':data.terrain===null?' · cat terrain bawaan':' · cat terrain')+(data.contour===undefined?'':data.contour===null?' · kontur bawaan':' · kontur tanah')+'.';
  publish.disabled=false;status.textContent='Belum ada perubahan yang dikirim ke game.';
 });
 if(opener)opener.postMessage({type:'la-ready'},GAME);
@@ -69,10 +69,14 @@ export default {async fetch(req,env){
   }catch(e){return json({error:e.message||'Draf tidak valid.'},400);}
   const version=crypto.randomUUID(),now=new Date().toISOString();
   try{
-   if(data&&data.terrain===undefined){
+   if(data&&(data.terrain===undefined||data.contour===undefined)){
     // Older editors leave the field out. Only an explicit null clears public paint.
     const current=await env.DB.prepare('SELECT current_json FROM studio_release WHERE id=1 AND version=?').bind(body.base).first();
-    if(current){const {terrain}=JSON.parse(current.current_json);if(terrain!==undefined){data.terrain=terrain;try{data=validateGameRelease(data);}catch(e){return json({error:e.message},400);}}}
+    if(current){
+     const previous=JSON.parse(current.current_json);
+     for(const key of ['terrain','contour'])if(data[key]===undefined&&previous[key]!==undefined)data[key]=previous[key];
+     try{data=validateGameRelease(data);}catch(e){return json({error:e.message},400);}
+    }
    }
    const result=path==='/api/publish'
     ?await env.DB.prepare('UPDATE studio_release SET previous_json=current_json,current_json=?,version=?,changed_at=? WHERE id=1 AND version=?').bind(JSON.stringify(data),version,now,body.base).run()

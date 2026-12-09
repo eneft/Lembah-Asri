@@ -1,3 +1,4 @@
+import {createMasterplanGroundCollider} from './masterplanGroundCollider.ts';
 import {createStudioColliderLayer,type StudioSolid} from './masterplanStudioCollision.ts';
 import {BANK_NAME} from './masterplanBanks.ts';
 import * as THREE from 'three';
@@ -32,13 +33,13 @@ export function masterplanRampGeometry(){
  for(let i=0;i<3;i++){const a=i*2,c=a+2;indices.push(a,c,a+1,a+1,c,c+1)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();return g;
 }
-export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number,importedTrees:readonly ImportedTreePlacement[]=[],rocks:readonly {x:number,z:number,size:number,base:number,height:number}[]=[],studioSolids?:readonly StudioSolid[]){
+export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number,importedTrees:readonly ImportedTreePlacement[]=[],rocks:readonly {x:number,z:number,size:number,base:number,height:number}[]=[],studioSolids?:readonly StudioSolid[],surfaceOffset:(x:number,z:number)=>number=()=>0){
  await RAPIER.init();
  const world=new RAPIER.World({x:0,y:-9.81,z:0});
  const fixed=world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
  const mesh=(g:THREE.BufferGeometry)=>world.createCollider(RAPIER.ColliderDesc.trimesh(
   new Float32Array(g.getAttribute('position').array),new Uint32Array(g.index!.array),RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
- mesh(ground);mesh(garden);mesh(ramp);
+ const terrain=createMasterplanGroundCollider(RAPIER,world,fixed,ground);mesh(garden);mesh(ramp);
  const bank=scene.getObjectByName(BANK_NAME);if(bank instanceof THREE.Mesh)mesh(bank.geometry);
  if(!studioSolids)for(const p of rocks)world.createCollider(RAPIER.ColliderDesc.cylinder(p.height/2,p.size*.39).setTranslation(p.x,p.base+p.height/2,p.z),fixed);
  const houseMesh=makeHouseCollisionMesh(house);
@@ -89,7 +90,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const nativeHoe=await loadNativeHoe(actor,model,anisotropy,{mixer,resume:()=>{active=activateCharacterMotion(actions,undefined,'idle',0)}});
  if(nativeHoe)for(const skin of nativeHoe.skins)skeletons.add(skin.skeleton);
  actor.userData.nativeHoeAsset=!!nativeHoe;
- const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe,await loadPaintedHoe(),model,(x,z)=>{const river=riverAt(x,z);return bridgeHeight(x,z)!==undefined||river.distance<river.half?undefined:masterplanFarmHeight(x,z)}),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
+ const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe,await loadPaintedHoe(),model,(x,z)=>{const river=riverAt(x,z);return bridgeHeight(x,z)!==undefined||river.distance<river.half?undefined:masterplanFarmHeight(x,z)+surfaceOffset(x,z)}),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
  let grounded=false,jumping=false,leftGround=false,requested=false,vy=0,vx=0,vz=0,airTime=0,landing=-1,takeoffY=0,jumpPeak=0,jumpCount=0;
  const farmMotion=createStudioFarmPlayback(mixer);
  const watering=await loadWateringClip();if(watering)removeBakedHipTravel(watering,'idle');
@@ -203,6 +204,16 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   bindStudioPlayerClip(clip:THREE.AnimationClip){return bindStudioPlayerClip(clip,model);},
   setStudioClips(clips:PlayerClips){pendingStudioClips=clips;},
   setStudioColliders(specs:readonly StudioSolid[]){studioLayer?.replace(specs)},
+  refreshStudioTerrain(){
+   // An editor may change the ground beneath the last player position. Re-seat
+   // at the protected spawn before the next walk test instead of trapping them.
+   const spawn={x:p.x,y:planHeight(p.x,p.z)+height+.02,z:p.z};
+   body.setTranslation(spawn,true);body.setNextKinematicTranslation(spawn);
+   current.set(spawn.x,spawn.y,spawn.z);previous.copy(current);
+   actor.position.set(spawn.x,spawn.y-height,spawn.z);
+   accumulator=0;grounded=jumping=leftGround=requested=false;vy=vx=vz=airTime=0;landing=-1;
+   controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);terrain.refresh();
+  },
   canPublishStudioSpawn(){return !studioLayer||!world.intersectionWithShape({x:p.x,y:planHeight(p.x,p.z)+height+.02,z:p.z},body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c));},
   canStartStudioWalk(){return !studioLayer||!world.intersectionWithShape(body.translation(),body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c))},get canWater(){return !!(studioClips.water??watering)},get swinging(){return actionBusy()},get grounded(){return grounded},get jumping(){return jumping},get motion(){return farmMotion.slot??active??'idle'},get studioActiveClip(){return (farmMotion.slot&&(studioClips[farmMotion.slot]??(farmMotion.slot==='water'?watering:undefined)))||(active&&studioClips[active])||undefined},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
 }

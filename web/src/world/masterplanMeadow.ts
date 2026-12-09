@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {attachMeadowContour,type StudioContourLayer} from './studioContourLayer.ts';
 import {maskMeadowMaterial,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {MEADOW_STYLE} from './masterplanMeadowStyle.ts';
 import {BLADE_PIGMENT,MEADOW_PIGMENT,makeMeadowPigmentSampler} from './masterplanMeadowPigment.ts';
@@ -80,7 +81,7 @@ function accentGeometry(flower:boolean,variant=0){
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
-export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.CanvasTexture,bank?:THREE.BufferGeometry,importedBanana?:ImportedBanana,studioPaint?:StudioTerrainLayer){
+export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.CanvasTexture,bank?:THREE.BufferGeometry,importedBanana?:ImportedBanana,studioPaint?:StudioTerrainLayer,contour?:StudioContourLayer){
  const sample=groundSampler(terrain),bankAt=bank?bankSurfaceSampler(bank):undefined;
  let lifted=0,rejected=0;
  const roots=scatterMasterplanMeadow().flatMap(p=>{const root=meadowRootSurface(p.x,p.z,sample(p.x,p.z),bankAt?.(p.x,p.z));if(root.kind==='reject'){rejected++;return []}if(root.kind==='crest')lifted++;return [{...p,rootY:root.height}]});
@@ -124,6 +125,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
   group.add(mesh);chunks.push({mesh,variant:b.variant,x,z,level:2});
  }
  const accentMat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
+ if(contour){attachMeadowContour(material,contour);attachMeadowContour(accentMat,contour);for(const {mesh} of chunks)if(mesh.boundingSphere)mesh.boundingSphere.radius+=3;}
  if(studioPaint){maskMeadowMaterial(material,studioPaint);maskMeadowMaterial(accentMat,studioPaint);}
  for(const [kind,label] of [['flower','Wildflower colonies'],['leaf','Tropical leafy understory']] as const){
   const variants=kind==='flower'?6:1;
@@ -137,7 +139,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
    const mesh=new THREE.InstancedMesh(accentGeometry(kind==='flower',id),accentMat,plants.length);
    mesh.name=id===0?label:label+' '+id;
    plants.forEach((p,i)=>{dummy.position.set(p.x,p.rootY,p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(kind==='flower' ? .82+p.tint*.45 : .78+p.tint*.58);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});
-   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();group.add(mesh);
+   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();if(contour&&mesh.boundingSphere)mesh.boundingSphere.radius+=3;group.add(mesh);
   });
  }
  const bananas=new THREE.InstancedMesh(importedBanana?.geometry??createBananaGeometry(makeBroadLeafGeometry),importedBanana?.material??new THREE.MeshBasicMaterial({map:makePaintedLeafAlbedo(),color:'#c2dba3',vertexColors:true,side:THREE.DoubleSide,toneMapped:false}),MASTERPLAN_BANANAS.length);

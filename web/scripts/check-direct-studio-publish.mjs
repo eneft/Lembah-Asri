@@ -69,22 +69,38 @@ try{
   assert.ok(after[selected]-before[selected]>.5,`drag ${axis} moved from ${before} to ${after}`);
   for(let i=0;i<3;i++)if(i!==selected)assert.ok(Math.abs(after[i]-before[i])<1e-6,`drag ${axis} changed another coordinate`);
  }
+ const probeGround=page=>page.evaluate(()=>{
+  // Back lot camera focuses x=-29,z=-23, outside protected gameplay footprints.
+  const scene=window.releaseTestScenes.find(s=>s.getObjectByName('Masterplan unified terrain'));
+  return scene.getObjectByName('Masterplan unified terrain').geometry.attributes.position.getY(84*241+102);
+ });
+ await page.getByRole('button',{name:'Lahan belakang',exact:true}).click();
+ await page.getByText('Bentuk tanah',{exact:true}).click();
+ await page.getByLabel('Aktifkan kuas kontur').check();
+ const originalHeight=await probeGround(page);
+ await page.mouse.click(420,330);
+ const sculptedHeight=await probeGround(page);
+ assert.ok(sculptedHeight-originalHeight>.2);
+ await page.getByRole('button',{name:'Urungkan kontur'}).click();assert.equal(await probeGround(page),originalHeight);
+ await page.getByRole('button',{name:'Ulangi kontur'}).click();assert.equal(await probeGround(page),sculptedHeight);
+ await page.getByText('Bentuk tanah',{exact:true}).click();
  const y=page.getByRole('spinbutton',{name:'Y (tinggi dari tanah)',exact:true});await y.fill('2.5');await y.press('Tab');
  await page.getByRole('button',{name:'Simpan draf lokal'}).click();
  await page.getByRole('status').getByText('Draf disimpan di browser ini.').waitFor();
  await page.reload({waitUntil:'commit'});
  await page.waitForFunction(()=>document.querySelector('[data-publish]')?.disabled===false,null,{timeout:120000});
- await page.locator('[data-slot]').selectOption(copyId);assert.equal(await y.inputValue(),'2.5');
+ await page.locator('[data-slot]').selectOption(copyId);assert.equal(await y.inputValue(),'2.5');assert.equal(await probeGround(page),sculptedHeight);
  const copyLabel=await page.locator('[data-slot] option:checked').textContent();
  const [portal]=await Promise.all([context.waitForEvent('page'),push.click()]);portal.on('dialog',dialog=>dialog.accept());
  const confirm=portal.getByRole('button',{name:'Terbitkan ke game publik'});
  await confirm.click({timeout:60000});
  await portal.getByRole('status').getByText(/Rilis aktif/).waitFor({timeout:60000});
- let {current_json:stored,version}=db.prepare('SELECT current_json,version FROM studio_release WHERE id=1').get();assert.notEqual(version,'base');assert.equal(JSON.parse(stored).objects.well.x,-25);assert.equal(JSON.parse(stored).objects[copyId].y,2.5);const paint=JSON.parse(stored).terrain;assert.ok(paint?.pixels,'Paint stroke persisted and published');assert.ok(Array.from(atob(paint.pixels),p=>p.charCodeAt(0)).some(v=>v>200));await page.close();
+ let {current_json:stored,version}=db.prepare('SELECT current_json,version FROM studio_release WHERE id=1').get();assert.notEqual(version,'base');assert.equal(JSON.parse(stored).objects.well.x,-25);assert.equal(JSON.parse(stored).objects[copyId].y,2.5);const paint=JSON.parse(stored).terrain;assert.ok(paint?.pixels,'Paint stroke persisted and published');assert.ok(Array.from(atob(paint.pixels),p=>p.charCodeAt(0)).some(v=>v>200));assert.ok(JSON.parse(stored).contour?.pixels);await page.close();
  const publicGame=await context.newPage();await publicGame.goto(game+'?masterplan=1',{waitUntil:'commit',timeout:120000});
  await publicGame.waitForFunction(label=>window.releaseTestScenes?.some(s=>s.getObjectByName('Sumur existing')?.position.x===-25&&s.getObjectByName(label)?.visible),copyLabel,{timeout:120000});
  const liveCopy=await publicGame.evaluate(label=>window.releaseTestScenes.find(s=>s.getObjectByName(label)).getObjectByName(label).position.x,copyLabel);
  assert.equal(liveCopy,JSON.parse(stored).objects[copyId].x);
+ assert.equal(await probeGround(publicGame),sculptedHeight);
  assert.ok(await publicGame.evaluate(()=>window.releaseTestScenes.some(s=>s.getObjectByName('Masterplan unified terrain')?.material?.customProgramCacheKey().endsWith('-paint'))));
 
  assert.equal(await publicGame.getByRole('region',{name:'Studio Lembah Asri'}).count(),0);
@@ -92,6 +108,6 @@ try{
  await portal.getByRole('button',{name:'Balik ke versi sebelumnya'}).click();
  await portal.waitForFunction(()=>document.getElementById('current').textContent!=='');
  await portal.waitForFunction(()=>document.getElementById('status').textContent.includes('Rilis aktif'));
- const rollback=db.prepare('SELECT current_json,version FROM studio_release WHERE id=1').get();assert.notEqual(rollback.version,version);assert.equal(JSON.parse(rollback.current_json).objects.well,undefined);assert.equal(JSON.parse(rollback.current_json).terrain,undefined);
+ const rollback=db.prepare('SELECT current_json,version FROM studio_release WHERE id=1').get();assert.notEqual(rollback.version,version);assert.equal(JSON.parse(rollback.current_json).objects.well,undefined);assert.equal(JSON.parse(rollback.current_json).terrain,undefined);assert.equal(JSON.parse(rollback.current_json).contour,undefined);
  console.log('Studio → owner confirmation → data publication → regular game → rollback passed with synthetic release.');
 }finally{await browser.close();db.close();}
