@@ -5,7 +5,7 @@ import { applyPaintedPigment } from './paintedPigment.ts';
 import * as THREE from 'three';
 import { serializeWorldScene } from './worldExport';
 import RAPIER from '@dimforge/rapier3d-compat';
-import {loadCharacterModel,characterClipURL,hasNewCharacterSet} from './newCharacterAssets.ts';
+import {loadCharacterModel,characterClipURL,hasNewCharacterSet,loadWateringClip} from './newCharacterAssets.ts';
 import {characterBindBounds} from './nativeHoeHeight.ts';
 import { createPaintedStoryTree } from './paintedTrees';
 import { loadPaintedTreeSource, instantiatePaintedTree } from './treeAsset';
@@ -19,6 +19,7 @@ import { chapterMode, type ChapterTask } from './homeChapter';
 import { HomeFarm, type FarmHUD } from './homeFarm';
 import { HoeSwing } from './hoeSwing';
 import {loadPaintedHoe} from './paintedHoe.ts';
+import {createStudioFarmPlayback} from './studioFarmPlayback.ts';
 import {loadNativeHoe} from './nativeHoe.ts';
 import { reachablePlot, farmKeys, type FarmAction } from './farmPlots';
 import { sculptGardenGround, plantingPlaces, gardenHeightAt, type GardenGround } from './gardenLayout';
@@ -88,6 +89,9 @@ export class Game {
   private equippedTool: FarmAction = 'hoe';
   private toolListener?: (tool: FarmAction) => void;
   private mixer?: THREE.AnimationMixer;
+  private wateringClip?: THREE.AnimationClip;
+  private wateringMotion?: ReturnType<typeof createStudioFarmPlayback>;
+  private actionBusy(){return !!this.hoe?.active||!!this.wateringMotion?.slot;}
   private actions: Partial<Record<Motion, THREE.AnimationAction>> = {};
   private jumpInProgress = false;
   private jumpLeftGround = false;
@@ -185,7 +189,7 @@ export class Game {
    * has no authority to create or mutate a plot. Existing farm validators do. */
   triggerToolAction() {
     if(!this.playerMesh || !this.hoe || this.exportingScene || !this.hasTools() ||
-      this.jumpInProgress || this.hoe.active || !this.onWalkingGround())return false;
+      this.jumpInProgress || this.actionBusy() || !this.onWalkingGround())return false;
     if(this.useFarmAction(this.equippedTool))return true;
     if(this.equippedTool!=='hoe')return false;
     // Repeat/practice swings are intentionally possible on already-worked
@@ -203,6 +207,13 @@ export class Game {
     const {x, y, z} = this.playerMesh.position;
     if(this.farmTarget&&Math.hypot(x-this.farmTarget.x,z-this.farmTarget.z)>.24)this.farmTarget=undefined;
     this.farm.update(x, y, z, this.playerMesh.rotation.y,this.farmTarget?.id);
+    if(this.wateringMotion?.slot)return false;
+    if(action==='water'&&this.wateringClip&&this.wateringMotion){
+      if(this.jumpInProgress||this.actionBusy()||!this.onWalkingGround())return false;
+      if(!this.farm.act(action,id))return false;
+      this.wateringMotion.start('water',this.wateringClip,this.activeMotion?this.actions[this.activeMotion]:undefined);
+      this.activeMotion=undefined;this.playerMesh.userData.wateringActive=true;return true;
+    }
     if (action !== 'hoe') return this.farm.act(action, id);
     if (this.jumpInProgress || !this.hoe || this.hoe.active) return false;
     const plot = plantingPlaces[id ?? this.farmTarget?.id ?? reachablePlot(x,z,this.playerMesh.rotation.y)];
@@ -592,6 +603,8 @@ export class Game {
 
     actorRoot.updateMatrixWorld(true);
     this.mixer = new THREE.AnimationMixer(model);
+    this.wateringClip=await loadWateringClip();if(this.wateringClip)removeBakedHipTravel(this.wateringClip,'idle');
+    this.wateringMotion=createStudioFarmPlayback(this.mixer);actorRoot.userData.defaultWateringDuration=this.wateringClip?.duration??0;
     const idleClip = model.animations[0];
     if (!idleClip) throw new Error('Clip idle tidak ditemukan pada Idle.fbx');
     removeBakedHipTravel(idleClip, 'idle');
@@ -642,7 +655,7 @@ export class Game {
   }
 
   private playMotion(motion: Motion, fade = 0.18) {
-    if(this.hoe?.ownsMixer)return;
+    if(this.hoe?.ownsMixer||this.wateringMotion?.slot)return;
     this.activeMotion = activateCharacterMotion(this.actions, this.activeMotion, motion, fade);
   }
 
@@ -989,7 +1002,7 @@ export class Game {
       const side=Math.abs(this.touchMove.x)>.04?this.touchMove.x:keyboardSide;
       // Touch RUN is a toggle so movement + sprint + jump needs only two fingers.
       const sprint=this.keys.has('shift') || this.touchRun;
-      const { moving, speed, motion: desired } = resolveLocomotion(this.hoe?.active ? 0 : forward,this.hoe?.active ? 0 : side,sprint);
+      const { moving, speed, motion: desired } = resolveLocomotion(this.actionBusy() ? 0 : forward,this.actionBusy() ? 0 : side,sprint);
       const dir=moving ? new THREE.Vector3(side,0,-forward) : new THREE.Vector3();
       if(moving) dir.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),this.yaw);
       const vel=this.player.linvel();
@@ -1000,7 +1013,7 @@ export class Game {
         : { x:dir.x * speed, z:dir.z * speed };
       this.player.setLinvel({x:air.x,y:vel.y,z:air.z},true);
       // Jump only from a resting capsule; never restart or cut it midair.
-      if(this.jumpRequested && !this.hoe?.active && !this.jumpInProgress && this.onWalkingGround()){
+      if(this.jumpRequested && !this.actionBusy() && !this.jumpInProgress && this.onWalkingGround()){
         this.player.setGravityScale(JUMP_GRAVITY_SCALE,true);
         this.player.setLinvel({x:dir.x*speed,y:JUMP_UPWARD_SPEED,z:dir.z*speed},true);
         this.jumpInProgress=true;
@@ -1102,13 +1115,17 @@ export class Game {
       } else {
         this.playMotion(desired,0.16);
       }
-      this.runVfx.track(this.playerMesh.position, desired === 'run' && !this.jumpInProgress && !this.hoe?.active && this.onWalkingGround(), dt);
+      this.runVfx.track(this.playerMesh.position, desired === 'run' && !this.jumpInProgress && !this.actionBusy() && this.onWalkingGround(), dt);
       // Idle is an authored 8.33 s clip with subtle keyframes. Preserve
       // that clip and add a low-amplitude procedural breathing layer so that
       // the idle state is visible without changing the asset or skeleton.
       this.hoe?.restore();
       if (this.idleSpine) this.idleSpine.rotation.x -= this.idleSpineOffset;
       if(!this.hoe?.ownsMixer)this.mixer?.update(dt);
+      if(this.wateringMotion?.slot){
+        this.wateringMotion.advance(dt,(previous,duration)=>{this.activeMotion=activateCharacterMotion(this.actions,undefined,'idle',0);if(this.actions.idle)previous.crossFadeTo(this.actions.idle,duration,false);});
+        this.playerMesh.userData.wateringActive=!!this.wateringMotion.slot;
+      }
       this.idleSeconds += dt;
       this.idleBlend = THREE.MathUtils.damp(
         this.idleBlend,
@@ -1174,7 +1191,7 @@ export class Game {
   dispose(){
     window.removeEventListener('blur', this.releaseKeyboard);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
-    this.running=false;this.hoe?.dispose();this.farm?.dispose();cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();window.removeEventListener('keydown',this.onKeyDown);window.removeEventListener('keyup',this.onKeyUp);window.removeEventListener('pointerup',this.onPointerUp);window.removeEventListener('pointercancel',this.onPointerUp);
+    this.running=false;this.wateringMotion?.cancel();this.hoe?.dispose();this.farm?.dispose();cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();window.removeEventListener('keydown',this.onKeyDown);window.removeEventListener('keyup',this.onKeyUp);window.removeEventListener('pointerup',this.onPointerUp);window.removeEventListener('pointercancel',this.onPointerUp);
     for (const layer of this.outskirts) {
       layer.geometry.dispose();
       layer.material.map?.dispose();

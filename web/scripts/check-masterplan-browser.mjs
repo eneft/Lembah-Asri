@@ -198,6 +198,10 @@ try{
  }
  assert.match(await host.getAttribute('data-farm-actions'),/water/);
  await page.getByRole('button',{name:'Siram',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
+ if(existsSync('src/world/characterSet/Watering.json')){
+  await page.waitForFunction(()=>document.querySelector('[data-motion="water"][data-swinging="true"]'),null,{timeout:30000});
+  await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:150000});
+ }
  await page.getByRole('button',{name:'Tanam sawi',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
  const saved=await page.evaluate(id=>JSON.parse(localStorage.getItem('lembah-asri:home-garden:v1:'+id)),id);
  assert.ok(saved.tilled&&saved.wateredAt>0&&saved.plantedAt>0,'actual relocated farm plot worked, watered and planted');

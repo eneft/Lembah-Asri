@@ -2,7 +2,7 @@ import {createStudioColliderLayer,type StudioSolid} from './masterplanStudioColl
 import {BANK_NAME} from './masterplanBanks.ts';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import {loadCharacterModel,characterClipURL,hasNewCharacterSet} from './newCharacterAssets.ts';
+import {loadCharacterModel,characterClipURL,hasNewCharacterSet,loadWateringClip} from './newCharacterAssets.ts';
 import {characterBindBounds} from './nativeHoeHeight.ts';
 import {applyHandPaintedMaterials} from './handPaintedMaterials.ts';
 import {JUMP_LANDING_SECONDS,removeBakedHipTravel,resolveLocomotion,jumpPoseTime,jumpMayFinish,steerAirVelocity,type CharacterMotion} from './characterAnimation.ts';
@@ -91,12 +91,14 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe,await loadPaintedHoe(),model,(x,z)=>{const river=riverAt(x,z);return bridgeHeight(x,z)!==undefined||river.distance<river.half?undefined:masterplanFarmHeight(x,z)}),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
  let grounded=false,jumping=false,leftGround=false,requested=false,vy=0,vx=0,vz=0,airTime=0,landing=-1,takeoffY=0,jumpPeak=0,jumpCount=0;
  const farmMotion=createStudioFarmPlayback(mixer);
+ const watering=await loadWateringClip();if(watering)removeBakedHipTravel(watering,'idle');
+ actor.userData.defaultWateringDuration=watering?.duration??0;
  let studioClips:PlayerClips={},pendingStudioClips:PlayerClips|undefined;
  const jumpClip=()=>studioClips.jump??clips.jump;
  const actionBusy=()=>hoe.active||!!farmMotion.slot;
  function equip(value:boolean){equipped=value;hoe.updateCarry(value,farmMotion.slot==='hoe')}
  function playStudioFarm(slot:FarmAction,effect?:()=>void){
-  const clip=studioClips[slot];
+  const clip=studioClips[slot]??(slot==='water'?watering:undefined);
   if(!clip||actionBusy()||jumping||!grounded)return false;
   if(!farmMotion.start(slot,clip,active?actions[active]:undefined,effect))return false;
   active=undefined;return true;
@@ -197,5 +199,5 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   bindStudioPlayerClip(clip:THREE.AnimationClip){return bindStudioPlayerClip(clip,model);},
   setStudioClips(clips:PlayerClips){if(studioLayer)pendingStudioClips=clips;},
   setStudioColliders(specs:readonly StudioSolid[]){studioLayer?.replace(specs)},
-  canStartStudioWalk(){return !studioLayer||!world.intersectionWithShape(body.translation(),body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c))},get swinging(){return actionBusy()},get grounded(){return grounded},get jumping(){return jumping},get motion(){return farmMotion.slot??active??'idle'},get studioActiveClip(){return (farmMotion.slot&&studioClips[farmMotion.slot])||(active&&studioClips[active])||undefined},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
+  canStartStudioWalk(){return !studioLayer||!world.intersectionWithShape(body.translation(),body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c))},get swinging(){return actionBusy()},get grounded(){return grounded},get jumping(){return jumping},get motion(){return farmMotion.slot??active??'idle'},get studioActiveClip(){return (farmMotion.slot&&(studioClips[farmMotion.slot]??(farmMotion.slot==='water'?watering:undefined)))||(active&&studioClips[active])||undefined},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
 }

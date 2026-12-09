@@ -505,6 +505,10 @@ try {
   }
   await button('Siram').tap();
   await hud.getByText('Tanah gembur dan basah').waitFor();
+  if(existsSync('src/world/characterSet/Watering.json')){
+    await page.waitForFunction(()=>window.testScenes?.some(s=>s.getObjectByName('LembahAsri_PlayerRoot')?.userData.wateringActive===true),null,{timeout:30000});
+    await page.waitForFunction(()=>window.testScenes?.some(s=>s.getObjectByName('LembahAsri_PlayerRoot')?.userData.wateringActive===false),null,{timeout:150000});
+  }
   await button('Tanam sawi').tap();
   await hud.getByText('Benih sawi sudah disiram').waitFor();
   await twoFrames();

@@ -20,3 +20,11 @@ export async function loadCharacterModel(){
 }
 export const newHoeURL=()=>hasNewCharacterSet?url('Hoeing.fbx'):undefined;
 export const newCharacterPaintURL=()=>hasNewCharacterSet?url('albedo.jpg'):undefined;
+
+/** New watering animation, when the verified update archive is installed. */
+export async function loadWateringClip(){
+ const path=hasNewCharacterSet?url('Watering.json'):undefined;if(!path)return undefined;
+ const data=await new THREE.FileLoader().loadAsync(path);const clip=THREE.AnimationClip.parse(JSON.parse(String(data)));
+ if(!clip.validate()||Math.abs(clip.duration-5.6)>.05)throw Error('Invalid bundled Watering clip');
+ return clip;
+}
