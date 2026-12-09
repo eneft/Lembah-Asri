@@ -1,3 +1,4 @@
+import {createStudioColliderLayer,type StudioSolid} from './masterplanStudioCollision.ts';
 import {BANK_NAME} from './masterplanBanks.ts';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -27,7 +28,7 @@ export function masterplanRampGeometry(){
  for(let i=0;i<3;i++){const a=i*2,c=a+2;indices.push(a,c,a+1,a+1,c,c+1)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();return g;
 }
-export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number,importedTrees:readonly ImportedTreePlacement[]=[],rocks:readonly {x:number,z:number,size:number,base:number,height:number}[]=[]){
+export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number,importedTrees:readonly ImportedTreePlacement[]=[],rocks:readonly {x:number,z:number,size:number,base:number,height:number}[]=[],studioSolids?:readonly StudioSolid[]){
  await RAPIER.init();
  const world=new RAPIER.World({x:0,y:-9.81,z:0});
  const fixed=world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
@@ -46,8 +47,10 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
   const a=run[i-1],b=run[i],dx=b[0]-a[0],dz=b[1]-a[1];
   solid((a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(dx,dz)/2,.19,1.45,-Math.atan2(dz,dx));
  }
- solid(PLAN.well.x,PLAN.well.z,.94,.94,2.6);solid(PLAN.shed.x,PLAN.shed.z,1.65,1.45,2.65);
- for(const [i,[x,z,h]] of TREES.entries()){const radius=i===1?1.1:h*.075;solid(x,z,radius,radius,2);}
+ const studioLayer=studioSolids?createStudioColliderLayer(world,RAPIER.ColliderDesc):undefined;
+ if(!studioLayer){solid(PLAN.well.x,PLAN.well.z,.94,.94,2.6);solid(PLAN.shed.x,PLAN.shed.z,1.65,1.45,2.65);}
+ for(const [i,[x,z,h]] of TREES.entries()){if(studioLayer&&i===1)continue;const radius=i===1?1.1:h*.075;solid(x,z,radius,radius,2);}
+ if(studioLayer&&studioSolids)studioLayer.replace(studioSolids);
  for(const p of importedTrees)solid(p.x,p.z,importedTreeRadius(p.height),importedTreeRadius(p.height),2,p.yaw);
  for(const p of MASTERPLAN_BANANAS)solid(p.x,p.z,.36*p.scale,.34*p.scale,1.4*p.scale,p.yaw);
  // Collision on the two rail sides, never across the walking surface.
@@ -144,5 +147,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  }
 
  move(0,0,1/60);
- return {actor,move,body,world,equip,swing,requestJump,get swinging(){return hoe.active},get grounded(){return grounded},get jumping(){return jumping},get motion(){return active??'idle'},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
+ return {actor,move,body,world,equip,swing,requestJump,
+  setStudioColliders(specs:readonly StudioSolid[]){studioLayer?.replace(specs)},
+  canStartStudioWalk(){return !studioLayer||!world.intersectionWithShape(body.translation(),body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c))},get swinging(){return hoe.active},get grounded(){return grounded},get jumping(){return jumping},get motion(){return active??'idle'},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
 }

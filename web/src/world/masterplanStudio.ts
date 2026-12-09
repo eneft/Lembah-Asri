@@ -1,0 +1,172 @@
+import {studioSolid,type StudioSolid} from './masterplanStudioCollision.ts';
+import * as THREE from 'three';
+import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
+type Slot={id:string;label:string;anchor:THREE.Group;height:number};
+type Layout={x:number;z:number;yaw:number;scale:number};
+type Draft=Record<string,Layout & {asset?:File;clip?:string}>;
+type Kit={root:THREE.Object3D;clips:THREE.AnimationClip[]; footprint:{halfX:number;halfY:number;halfZ:number}};
+const ID='lembah-asri-studio-v1';
+function storage(write?:Draft):Promise<Draft>{
+ return new Promise((resolve,reject)=>{
+  const open=indexedDB.open(ID,1);
+  open.onupgradeneeded=()=>open.result.createObjectStore('draft');
+  open.onerror=()=>reject(open.error);
+  open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction('draft',write?'readwrite':'readonly');
+   const entry=write?tx.objectStore('draft').put(write,'masterplan'):tx.objectStore('draft').get('masterplan');
+   tx.oncomplete=()=>{db.close();resolve(write??entry.result??{})};
+   tx.onerror=tx.onabort=()=>{db.close();reject(tx.error)};
+  };
+ });
+}
+export function mountMasterplanStudio(o:{
+ host:HTMLElement;canvas:HTMLCanvasElement;camera:THREE.Camera;ground:THREE.Mesh;
+ scene:THREE.Scene;surface:(x:number,z:number)=>number;
+ bounds:{minX:number;maxX:number;minZ:number;maxZ:number};
+ slots:Slot[];focus:(p:THREE.Vector3)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;
+}){
+ const panel=document.createElement('section');
+ panel.setAttribute('aria-label','Studio Lembah Asri');
+ panel.style.cssText='position:absolute;z-index:10;right:10px;bottom:10px;box-sizing:border-box;width:min(320px,calc(100vw - 20px));max-height:65%;overflow:auto;padding:12px;border:1px solid #bd9b68;border-radius:12px;background:#fff8e8;color:#332416;font:14px system-ui;box-shadow:0 3px 15px #0003';
+ panel.innerHTML='<strong>Studio Lembah Asri</strong><p>Pratinjau lokal. Pakai Uji jalan untuk mengecek tabrakan tanpa mengubah game publik.</p><label>Objek <select data-slot></select></label><div data-layout style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"></div><button type="button" data-focus>Lihat objek</button> <button type="button" data-place>Pilih titik di map</button><hr><label>Ganti model (GLB/FBX)<input data-file style="width:100%" type="file" accept=".glb,.fbx"></label><label>Animasi model <select data-clip></select></label><hr><label><input type="checkbox" data-boxes> Lihat area tabrak</label><hr><button type="button" data-reset>Kembalikan objek</button> <button type="button" data-save>Simpan draf lokal</button><p role="status" data-note></p>';
+ o.host.append(panel);
+ const q=<T extends HTMLElement>(sel:string)=>panel.querySelector<T>(sel)!;
+ const slot=q<HTMLSelectElement>('[data-slot]'),clip=q<HTMLSelectElement>('[data-clip]'),file=q<HTMLInputElement>('[data-file]'),note=q('[data-note]'),place=q<HTMLButtonElement>('[data-place]');
+ const save=q<HTMLButtonElement>('[data-save]');
+ const dummy=new THREE.Group();dummy.position.set(-25,o.surface(-25,4),4);o.scene.add(dummy);
+ const slots=[...o.slots,{id:'actor',label:'Panggung animasi',anchor:dummy,height:1.68}];
+ const slotsById=new Map(slots.map(s=>[s.id,s]));
+ const initial=new Map(slots.map(s=>[s.id,{x:s.anchor.position.x,z:s.anchor.position.z,yaw:THREE.MathUtils.radToDeg(s.anchor.rotation.y),scale:1,offset:s.anchor.position.y-o.surface(s.anchor.position.x,s.anchor.position.z),original:[...s.anchor.children]}]));
+ const clamp=(x:number,min:number,max:number)=>Math.min(max,Math.max(min,x));
+ const select=(s:HTMLSelectElement,options:[string,string][])=>s.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+ select(slot,slots.map(s=>[s.id,s.label]));
+ const controls=new Map<keyof Layout,HTMLInputElement>();
+ for(const [k,label,step] of [['x','X','0.1'],['z','Z','0.1'],['yaw','Putar °','5'],['scale','Skala','0.1']] as const){
+  const l=document.createElement('label'),input=document.createElement('input');
+  l.textContent=label+' ';input.type='number';input.step=step;input.style.width='100%';l.append(input);q('[data-layout]').append(l);controls.set(k,input);
+ }
+ let draft:Draft={},placing=false,busy=true,playing=false;
+ const kits=new Map<string,Kit>();
+ const boxGroup=new THREE.Group(),boxGeo=new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1));
+ const boxMat=new THREE.LineBasicMaterial({color:0x00ddf7,depthTest:false});
+ boxGroup.name='Studio collision guides';boxGroup.userData.masterplanRuntimeOnly=true;boxGroup.visible=false;o.scene.add(boxGroup);
+ const boxes=q<HTMLInputElement>('[data-boxes]');
+ boxes.onchange=()=>{boxGroup.visible=boxes.checked};
+ function colliders(){
+  return slots.flatMap(s=>{const a=s.anchor;
+   const spec=studioSolid(s.id,{x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y,scale:a.scale.x},kits.get(s.id)?.footprint);
+   return spec?[spec]:[];
+  });
+ }
+ function syncColliders(){
+  const specs=colliders();boxGroup.clear();
+  for(const s of specs){
+   const outline=new THREE.LineSegments(boxGeo,boxMat);outline.position.set(s.x,s.y,s.z);outline.rotation.y=s.yaw;
+   outline.scale.set(s.halfX*2,s.halfY*2,s.halfZ*2);outline.renderOrder=30;boxGroup.add(outline);
+  }
+  o.onCollidersChanged(specs);
+ }
+ const activeClips=new Map<string,string>();
+ const manager=new THREE.LoadingManager();
+ manager.setURLModifier(url=>{if(!/^(blob:|data:)/i.test(url))throw new Error('Tekstur harus tertanam di dalam file.');return url;});
+ const gltfLoader=new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+ const mixers=new Map<string,THREE.AnimationMixer>();
+ function transform(id:string,values:Layout){
+  const s=slotsById.get(id)!,base=initial.get(id)!;
+  const {minX,maxX,minZ,maxZ}=o.bounds;
+  const x=clamp(values.x,minX,maxX),z=clamp(values.z,minZ,maxZ),yaw=((values.yaw+180)%360+360)%360-180,scale=clamp(values.scale,.1,5);
+  s.anchor.position.set(x,o.surface(x,z)+base.offset,z);s.anchor.rotation.y=THREE.MathUtils.degToRad(yaw);s.anchor.scale.setScalar(scale);
+  o.markCaster(s.anchor);syncColliders();
+  return {x,z,yaw,scale};
+ }
+ function show(){
+  const id=slot.value,value=draft[id]??initial.get(id)!;
+  for(const [key,input] of controls){input.value=String(Math.round(value[key]*100)/100)}
+  const clips=kits.get(id)?.clips??[];
+  select(clip,[['','Diam'],...clips.map((c,i)=>[String(i),c.name||'Klip '+(i+1)] as [string,string])]);clip.value=activeClips.get(id)??'';clip.disabled=!clips.length;
+ }
+ function change(patch:Partial<Layout>,refresh=true){
+  if(busy)return;
+  const id=slot.value,current=draft[id]??initial.get(id)!;
+  draft[id]={...transform(id,{...current,...patch}),asset:draft[id]?.asset,clip:draft[id]?.clip};if(refresh)show();note.textContent='Belum disimpan.';
+ }
+ for(const [key,input] of controls){
+  input.oninput=()=>{if(Number.isFinite(input.valueAsNumber))change({[key]:input.valueAsNumber},false)};
+  input.onchange=show;
+ }
+ slot.onchange=()=>{placing=false;place.textContent='Pilih titik di map';show()};
+ function stop(id:string){const mixer=mixers.get(id),kit=kits.get(id);if(mixer&&kit){mixer.stopAllAction();mixer.uncacheRoot(kit.root)}mixers.delete(id);}
+ function play(id:string,key:string){
+  const kit=kits.get(id),action=key===''?undefined:kit?.clips[Number(key)];stop(id);activeClips.set(id,action?key:'');
+  if(!kit||!action)return;
+  const mixer=new THREE.AnimationMixer(kit.root);mixers.set(id,mixer);mixer.clipAction(action).play();
+ }
+ clip.onchange=()=>{
+  if(busy)return;const id=slot.value;play(id,clip.value);
+  if(draft[id])draft[id].clip=activeClips.get(id);
+  note.textContent='Belum disimpan.';
+ };
+ async function replace(id:string,asset:File){
+  if(asset.size>32*1024*1024)throw new Error('Batas model 32 MB.');
+  const s=slotsById.get(id)!,buffer=await asset.arrayBuffer();
+  let kit:Omit<Kit,'footprint'>;
+  if(/\.glb$/i.test(asset.name)){const glb=await gltfLoader.parseAsync(buffer,'');kit={root:glb.scene,clips:glb.animations};}
+  else if(/\.fbx$/i.test(asset.name)){
+   const loader=new FBXLoader(manager);const root=loader.parse(buffer,'');kit={root,clips:root.animations};
+  }else throw new Error('Pilih file GLB atau FBX mandiri.');
+  const size=new THREE.Box3().setFromObject(kit.root),h=size.max.y-size.min.y;
+  if(!Number.isFinite(h)||h<1e-4)throw new Error('Model tidak memiliki ukuran yang valid.');
+  const pivot=new THREE.Group(),center=size.getCenter(new THREE.Vector3()),scale=s.height/h;
+  pivot.scale.setScalar(scale);pivot.position.set(-center.x*scale,-size.min.y*scale,-center.z*scale);pivot.add(kit.root);
+  stop(id);activeClips.delete(id);s.anchor.clear();s.anchor.add(pivot);o.markCaster(s.anchor);
+  const dimensions=size.getSize(new THREE.Vector3());
+  kits.set(id,{...kit,footprint:{halfX:Math.max(.03,dimensions.x*scale/2),halfY:s.height/2,halfZ:Math.max(.03,dimensions.z*scale/2)}});
+ }
+ file.onchange=async()=>{
+  const asset=file.files?.[0];file.value='';if(!asset||busy)return;
+  const id=slot.value;busy=true;save.disabled=true;note.textContent='Memuat model…';
+  try{await replace(id,asset);const current=draft[id]??initial.get(id)!;draft[id]={...transform(id,current),asset};show();note.textContent='Model siap di pratinjau. Belum disimpan.';}
+  catch(e){note.textContent='Model gagal dimuat: '+(e instanceof Error?e.message:String(e));}
+  finally{busy=false;save.disabled=false}
+ };
+ q('[data-reset]').onclick=()=>{
+  if(busy)return;
+  const id=slot.value,s=slotsById.get(id)!,base=initial.get(id)!;
+  stop(id);activeClips.delete(id);kits.delete(id);s.anchor.clear();s.anchor.add(...base.original);transform(id,base);delete draft[id];show();note.textContent='Objek dikembalikan. Simpan untuk menyimpan perubahan.';
+ };
+ q('[data-focus]').onclick=()=>o.focus(slotsById.get(slot.value)!.anchor.position);
+ place.onclick=()=>{if(busy)return;placing=!placing;place.textContent=placing?'Batalkan penempatan':'Pilih titik di map';note.textContent=placing?'Ketuk permukaan tanah untuk memindahkan objek.':''};
+ const ray=new THREE.Raycaster();
+ o.canvas.addEventListener('click',event=>{
+  if(!placing||busy||playing)return;
+  const b=o.canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2((event.clientX-b.left)/b.width*2-1,-(event.clientY-b.top)/b.height*2+1),o.camera);
+  const hit=ray.intersectObject(o.ground,false)[0];if(!hit)return;
+  placing=false;place.textContent='Pilih titik di map';change({x:hit.point.x,z:hit.point.z});
+ });
+ syncColliders();
+ save.disabled=true;
+ save.onclick=async()=>{
+  if(busy)return;busy=true;save.disabled=true;
+  try{await storage(draft);note.textContent='Draf disimpan di browser ini.'}
+  catch{note.textContent='Browser gagal menyimpan draf. Periksa ruang penyimpanan.'}
+  finally{busy=false;save.disabled=false}
+ };
+ show();
+ void (async()=>{
+  let failed=false;
+  try{for(const [id,entry] of Object.entries(await storage())){
+   if(!slotsById.has(id))continue;
+   try{if(entry.asset)await replace(id,entry.asset);draft[id]={...transform(id,entry),asset:entry.asset,clip:entry.clip};if(entry.clip)play(id,entry.clip);}
+   catch{failed=true;}
+  }}catch{failed=true;}
+  finally{busy=false;save.disabled=false;show();if(failed)note.textContent='Sebagian draf lokal tidak dapat dipulihkan.';}
+ })();
+ return {colliders,isReady:()=>!busy,setPlaying(active:boolean){
+  playing=active;panel.hidden=active;placing=false;place.textContent='Pilih titik di map';
+ },warn(message:string){note.textContent=message},update(dt:number){for(const mixer of mixers.values())mixer.update(dt)}};
+}
