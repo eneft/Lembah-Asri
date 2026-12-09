@@ -12,6 +12,7 @@ export async function loadCharacterModel(){
  const [model,atlas]=await Promise.all([new FBXLoader().loadAsync(hasNewCharacterSet?url('Idle.fbx'):base+'Idle.fbx'),new THREE.TextureLoader().loadAsync(hasNewCharacterSet?url('albedo.jpg'):base+'shaded.png')]);
  isolateActorScene(model);
  if(hasNewCharacterSet){
+  atlas.userData.characterArmAtlas=true;
   const raw=await new THREE.FileLoader().loadAsync(url('IdleCycle.json'));
   model.animations[0]=THREE.AnimationClip.parse(JSON.parse(String(raw)));
  }

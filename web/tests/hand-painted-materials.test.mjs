@@ -88,3 +88,27 @@ test('supports multi-material meshes and applies only the shared paint preset', 
   assert.ok(mesh.material.every(mat => mat instanceof THREE.MeshBasicMaterial));
   assert.ok(mesh.material.every(mat => mat.map === sharedAtlas));
 });
+
+test('new character arm atlas protection preserves source mesh, rig, UVs and non-arm texture sampling',()=>{
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,1,0,0,0,1,0],3));
+ geometry.setAttribute('uv',new THREE.Float32BufferAttribute([.1,.2,.3,.4,.5,.6],2));
+ geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute([0,0,0,0,1,0,0,0,1,0,0,0],4));
+ geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute([1,0,0,0,1,0,0,0,.5,.5,0,0],4));
+ const spine=new THREE.Bone();spine.name='mixamorigSpine';
+ const arm=new THREE.Bone();arm.name='mixamorig:LeftForeArm';spine.add(arm);
+ const player=new THREE.SkinnedMesh(geometry,new THREE.MeshPhongMaterial());player.add(spine);player.bind(new THREE.Skeleton([spine,arm]));
+ const uv=geometry.getAttribute('uv').array.slice(),pos=geometry.getAttribute('position').array.slice(),weights=geometry.getAttribute('skinWeight').array.slice();
+ const atlas=new THREE.Texture();atlas.userData.characterArmAtlas=true;
+ applyHandPaintedMaterials(player,8,atlas);
+ assert.equal(player.material.map,atlas);
+ assert.deepEqual(geometry.getAttribute('uv').array,uv);assert.deepEqual(geometry.getAttribute('position').array,pos);assert.deepEqual(geometry.getAttribute('skinWeight').array,weights);
+ const mask=geometry.getAttribute('armAtlasProtection');assert.equal(mask.getX(0),0);assert.equal(mask.getX(1),1);assert.ok(mask.getX(2)>0&&mask.getX(2)<1);
+ const shader={vertexShader:THREE.ShaderLib.basic.vertexShader,fragmentShader:THREE.ShaderLib.basic.fragmentShader,uniforms:{}};
+ player.material.onBeforeCompile(shader,{});
+ assert.match(shader.fragmentShader,/textureGrad\(map,vMapUv/);assert.match(shader.fragmentShader,/vArmAtlasProtection/);assert.match(shader.fragmentShader,/vPaintLocal/);
+ assert.match(player.material.customProgramCacheKey(),/character-arm-atlas-v1/);
+ const tree=makeMesh(new THREE.MeshStandardMaterial({map:atlas}));applyHandPaintedMaterials(tree,8);
+ assert.equal(tree.geometry.getAttribute('armAtlasProtection'),undefined);
+ assert.doesNotMatch(tree.material.customProgramCacheKey(),/character-arm-atlas-v1/);
+});
