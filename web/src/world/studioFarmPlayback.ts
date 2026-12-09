@@ -5,6 +5,8 @@ export function createStudioFarmPlayback(mixer:THREE.AnimationMixer){
  let state:{slot:FarmAction;action:THREE.AnimationAction;elapsed:number;duration:number;effect?:()=>void;recovering:boolean}|undefined;
  return {
   get slot(){return state?.slot;},
+  get clip(){return state?.action.getClip();},
+  get elapsed(){return state?.elapsed??0;},
   start(slot:FarmAction,clip:THREE.AnimationClip,from?:THREE.AnimationAction,effect?:()=>void){
    if(state)return false;
    const action=mixer.clipAction(clip);action.reset().setLoop(THREE.LoopOnce,1);

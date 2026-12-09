@@ -383,7 +383,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   action.setAttribute('aria-label',chapter?.task?chapter.label:'Action');actionLabel.textContent=chapter?.task?chapter.label:labels[equipped];farmPanel.hidden=!walking||!(selection&&(selection.id>=0||chapter?.task));
   farmInfo.textContent=selection&&selection.id>=0?'Bedengan '+selection.row+' · Petak '+selection.spot+' — '+selection.description:chapter?.location??'Dekati bedengan untuk berkebun';
   host.dataset.farmPlot=selection&&selection.id>=0?String(selection.id):'';host.dataset.farmActions=selection?.actions.join(',')??'';
-  action.disabled=!!walk&&(walk.swinging||walk.jumping||!walk.grounded)||(!chapter?.task&&(!hasKit||(equipped!=='hoe'&&!selection?.actions.includes(equipped))));
+  action.disabled=!!walk&&(walk.swinging||walk.jumping||!walk.grounded)||(!chapter?.task&&(!hasKit||(equipped!=='hoe'&&!(equipped==='water'&&walk?.canWater)&&!selection?.actions.includes(equipped))));
  }
  farm.setListener(hud=>{selection=hud;refreshFarm()});showPlayerHUD();
  function trigger(){if(exporting||!walking||!walk||walk.swinging||walk.jumping||!walk.grounded)return;const p=walk.actor.position;
@@ -398,6 +398,9 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    walk.swing(masterplanFarmHeight(x,z)-p.y,d,!!plot,()=>{
     if(plot)farm.act('hoe',plot.id);
    });
+  }else if(equipped==='water'&&walk.canWater){
+   if(selection&&selection.actions.includes('water')){const id=selection.id;if(farm.act('water',id))farmTarget={id,x:p.x,z:p.z};}
+   walk.playStudioFarm('water');
   }else if(selection&&selection.actions.includes(equipped)){const id=selection.id;if(farm.act(equipped,id)){farmTarget={id,x:p.x,z:p.z};walk.playStudioFarm(equipped);}}
   refreshFarm();
  }

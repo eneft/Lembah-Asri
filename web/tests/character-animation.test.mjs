@@ -809,3 +809,22 @@ test('normal Idle corrects an already forward-reaching upper arm rather than inc
   assert.ok(upper.angleTo(lower)>.09&&upper.angleTo(lower)<.48,'relaxed elbow bend');
  }
 });
+
+test('watering can is real compact painted geometry with a fixed palm grip and action-only visibility',async()=>{
+ const THREE=await import('three');
+ const {makeWateringCan,WateringCan}=await import('../src/world/wateringCan.ts');
+ const prop=makeWateringCan(),box=new THREE.Box3().setFromObject(prop);
+ assert.ok(box.max.z>.32&&box.min.z<-.19&&box.min.y<-.28);
+ assert.ok(prop.getObjectByName('Sprinkler holes')?.isInstancedMesh);
+ assert.ok(prop.getObjectByName('Painted sage metal tank').geometry.getAttribute('color'));
+ const actor=new THREE.Group(),model=new THREE.Group();actor.add(model);
+ const wrist=new THREE.Bone();wrist.name='mixamorigRightHand';wrist.position.set(.2,.9,.2);model.add(wrist);
+ const finger=new THREE.Bone();finger.name='mixamorigRightHandIndex1';finger.position.y=.06;wrist.add(finger);
+ const clip=new THREE.AnimationClip('Watering',5.6,[new THREE.QuaternionKeyframeTrack(wrist.name+'.quaternion',[0,5.6],[0,0,0,1,0,0,0,1])]);
+ const can=new WateringCan(actor,model);
+ assert.equal(can.group.visible,false);can.prepare(clip);can.update(clip,1.5);
+ assert.equal(can.group.visible,true);assert.ok(can.group.userData.gripError<1e-6);
+ assert.equal(actor.getObjectByName('Watering spray').visible,true);
+ actor.rotation.y=.8;wrist.rotation.x=.4;can.update(clip,2);assert.ok(can.group.userData.gripError<1e-6);
+ can.update(undefined,0);assert.equal(can.group.visible,false);assert.equal(actor.getObjectByName('Watering spray').visible,false);can.dispose();
+});

@@ -20,6 +20,7 @@ import { HomeFarm, type FarmHUD } from './homeFarm';
 import { HoeSwing } from './hoeSwing';
 import {loadPaintedHoe} from './paintedHoe.ts';
 import {createStudioFarmPlayback} from './studioFarmPlayback.ts';
+import {WateringCan} from './wateringCan.ts';
 import {loadNativeHoe} from './nativeHoe.ts';
 import { reachablePlot, farmKeys, type FarmAction } from './farmPlots';
 import { sculptGardenGround, plantingPlaces, gardenHeightAt, type GardenGround } from './gardenLayout';
@@ -90,6 +91,7 @@ export class Game {
   private toolListener?: (tool: FarmAction) => void;
   private mixer?: THREE.AnimationMixer;
   private wateringClip?: THREE.AnimationClip;
+  private wateringCan?: WateringCan;
   private wateringMotion?: ReturnType<typeof createStudioFarmPlayback>;
   private actionBusy(){return !!this.hoe?.active||!!this.wateringMotion?.slot;}
   private actions: Partial<Record<Motion, THREE.AnimationAction>> = {};
@@ -191,6 +193,10 @@ export class Game {
     if(!this.playerMesh || !this.hoe || this.exportingScene || !this.hasTools() ||
       this.jumpInProgress || this.actionBusy() || !this.onWalkingGround())return false;
     if(this.useFarmAction(this.equippedTool))return true;
+    if(this.equippedTool==='water'&&this.wateringClip&&this.wateringMotion){
+      if(!this.wateringMotion.start('water',this.wateringClip,this.activeMotion?this.actions[this.activeMotion]:undefined))return false;
+      this.activeMotion=undefined;this.playerMesh.userData.wateringActive=true;return true;
+    }
     if(this.equippedTool!=='hoe')return false;
     // Repeat/practice swings are intentionally possible on already-worked
     // ground or away from a bed, without advancing saves or story progress.
@@ -605,6 +611,7 @@ export class Game {
     this.mixer = new THREE.AnimationMixer(model);
     this.wateringClip=await loadWateringClip();if(this.wateringClip)removeBakedHipTravel(this.wateringClip,'idle');
     this.wateringMotion=createStudioFarmPlayback(this.mixer);actorRoot.userData.defaultWateringDuration=this.wateringClip?.duration??0;
+    this.wateringCan=new WateringCan(actorRoot,model);if(this.wateringClip)this.wateringCan.prepare(this.wateringClip);
     const idleClip = model.animations[0];
     if (!idleClip) throw new Error('Clip idle tidak ditemukan pada Idle.fbx');
     removeBakedHipTravel(idleClip, 'idle');
@@ -1136,6 +1143,7 @@ export class Game {
       this.idleSpineOffset = this.idleBlend * Math.sin(this.idleSeconds * 1.9) * 0.025;
       if (this.idleSpine) this.idleSpine.rotation.x += this.idleSpineOffset;
       this.hoe?.update(dt);
+      this.wateringCan?.update(this.wateringMotion?.slot==='water'?this.wateringMotion.clip:undefined,this.wateringMotion?.elapsed??0);
       this.hoe?.updateCarry(this.equippedTool==='hoe' && this.hasTools());
       this.playerMesh.updateMatrixWorld(true);
       for(const skeleton of this.playerSkeletons)skeleton.update();
@@ -1191,7 +1199,7 @@ export class Game {
   dispose(){
     window.removeEventListener('blur', this.releaseKeyboard);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
-    this.running=false;this.wateringMotion?.cancel();this.hoe?.dispose();this.farm?.dispose();cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();window.removeEventListener('keydown',this.onKeyDown);window.removeEventListener('keyup',this.onKeyUp);window.removeEventListener('pointerup',this.onPointerUp);window.removeEventListener('pointercancel',this.onPointerUp);
+    this.running=false;this.wateringMotion?.cancel();this.wateringCan?.dispose();this.hoe?.dispose();this.farm?.dispose();cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();window.removeEventListener('keydown',this.onKeyDown);window.removeEventListener('keyup',this.onKeyUp);window.removeEventListener('pointerup',this.onPointerUp);window.removeEventListener('pointercancel',this.onPointerUp);
     for (const layer of this.outskirts) {
       layer.geometry.dispose();
       layer.material.map?.dispose();

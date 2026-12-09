@@ -200,6 +200,8 @@ try{
  await page.getByRole('button',{name:'Siram',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
  if(existsSync('src/world/characterSet/Watering.json')){
   await page.waitForFunction(()=>document.querySelector('[data-motion="water"][data-swinging="true"]'),null,{timeout:30000});
+  await page.waitForFunction(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean),can=actor?.getObjectByName('Gembor');return can?.visible&&can.userData.gripError<.001&&actor.getObjectByName('Watering spray')?.visible},null,{timeout:60000});
+  await page.screenshot({path:'artifacts/masterplan/watering.jpg'});
   await page.waitForFunction(()=>document.querySelector('[data-swinging="false"]'),null,{timeout:150000});
  }
  await page.getByRole('button',{name:'Tanam sawi',exact:true}).click();await page.getByRole('button',{name:'Action',exact:true}).click();
