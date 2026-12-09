@@ -1008,6 +1008,8 @@ export class Game {
         this.jumpLandingElapsed=-1;
         const takeoff=this.player.translation();
         this.jumpTakeoffY=takeoff.y-PLAYER_BODY_GROUND_Y;
+        // Observe the actual fixed-step physics independently of rendered FPS.
+        this.playerMesh.userData.jumpPhysicsAudit={sequence:(this.playerMesh.userData.jumpPhysicsAudit?.sequence??0)+1,steps:0,takeoffY:this.jumpTakeoffY,peakY:this.jumpTakeoffY,landed:false};
         this.jumpVfx.start({x:takeoff.x,y:this.jumpTakeoffY,z:takeoff.z});
         this.jumpElapsed=0;
         this.playMotion('jump',0.08);
@@ -1028,6 +1030,8 @@ export class Game {
           this.player.setLinvel({x:stepVelocity.x,y:v.y,z:stepVelocity.z},true);
         }
         const stepped=this.player.translation();
+        const jumpTrace=this.playerMesh.userData.jumpPhysicsAudit;
+        if(this.jumpInProgress&&this.jumpLandingElapsed<0&&jumpTrace){jumpTrace.steps++;jumpTrace.peakY=Math.max(jumpTrace.peakY,stepped.y-PLAYER_BODY_GROUND_Y);}
         const bounded = this.area === 'home' ? constrainHomePosition(stepped.x,stepped.z) : stepped;
         const creekSafe=guardCreekPlayerMovement(before,bounded);
         const safe={...creekSafe,blocked:creekSafe.blocked || bounded.x!==stepped.x || bounded.z!==stepped.z};
@@ -1068,6 +1072,7 @@ export class Game {
         if(!onGround) this.jumpLeftGround=true;
         // Reserve the final 22% of Jump for actual touchdown, never mid-air.
         if(this.jumpLeftGround && onGround){
+          const jumpTrace=this.playerMesh.userData.jumpPhysicsAudit;if(jumpTrace)jumpTrace.landed=true;
           // Restore normal gravity at real contact, before the landing pose finishes.
           if(this.jumpLandingElapsed<0) this.player.setGravityScale(1,true);
           this.jumpVfx.land({x:p.x,y:p.y-PLAYER_BODY_GROUND_Y,z:p.z});

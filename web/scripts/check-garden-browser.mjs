@@ -287,10 +287,11 @@ try {
   // logic or an available JUMP button. A cold-loading FBX may arrive later,
   // but the physics capsule must lift off and settle in the same spot.
   const jumpStart=(await position()).feet[1];
+  const priorJump=await page.evaluate(()=>window.testScenes?.map(s=>s.getObjectByName('LembahAsri_PlayerRoot')).find(Boolean)?.userData.jumpPhysicsAudit?.sequence??0);
   await page.keyboard.down('Space');
   let jumpArc;
   try {
-    jumpArc=await page.evaluate(startY=>new Promise(resolve=>{
+    jumpArc=await page.evaluate(({startY,priorJump})=>new Promise(resolve=>{
       const start=performance.now();
       let peak=startY, samples=0, lifted=false, landed=false;
       const next=()=>{
@@ -301,24 +302,24 @@ try {
         peak=Math.max(peak,y);
         samples++;
         if(y>startY+.40) lifted=true;
-        // GitHub SwiftShader sometimes renders fewer than 5 frames in 11 s.
-        // With a 0.2 s physics-delta cap per frame, the character genuinely
-        // needs at least 7-9 rendered frames to finish the 1.06 s jump arc.
-        // Observe contact, not a wall-clock cutoff, with enough time for a
-        // ~0.4 fps software runner (but still fail a broken jump).
-        if(lifted && elapsed>450 && Math.abs(y-startY)<.16) landed=true;
-        if(landed || elapsed>35_000)
-          resolve({peak,finalY:y,elapsed,samples,landed});
+        // Rendering callbacks may miss entire groups of 60 Hz physics steps.
+        // Require a new physical takeoff, measured apex and landing rather
+        // than an arbitrary minimum count of observed render frames.
+        const trace=root?.userData.jumpPhysicsAudit;
+        const current=trace&&trace.sequence>priorJump?trace:null;
+        if(lifted && current?.landed && Math.abs(y-startY)<.16) landed=true;
+        if(landed || elapsed>45_000)
+          resolve({peak,finalY:y,elapsed,samples,landed,physics:current});
         else requestAnimationFrame(next);
       };
       requestAnimationFrame(next);
-    }),jumpStart);
+    }),{startY:jumpStart,priorJump});
   } finally {
     await page.keyboard.up('Space');
   }
-  assert.ok(jumpArc.samples>=5 && jumpArc.peak>jumpStart+.40,
-    'real Jump impulse must lift the player in the WebGL scene: '+JSON.stringify(jumpArc));
-  assert.ok(jumpArc.landed && Math.abs(jumpArc.finalY-jumpStart)<.16,
+  assert.ok(jumpArc.physics?.sequence>priorJump && jumpArc.physics.steps>=20 && jumpArc.physics.peakY>jumpArc.physics.takeoffY+.85 && jumpArc.peak>jumpStart+.40,
+    'real Jump must reach its physical apex and lift the visible player: '+JSON.stringify(jumpArc));
+  assert.ok(jumpArc.landed && jumpArc.physics?.landed && Math.abs(jumpArc.finalY-jumpStart)<.16,
     'Jump must physically land again: '+JSON.stringify(jumpArc));
   await page.keyboard.down('d');
   await page.keyboard.down('w');

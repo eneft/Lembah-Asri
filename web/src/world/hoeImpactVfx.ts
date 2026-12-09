@@ -46,7 +46,9 @@ export class HoeImpactVfx{
  private readonly anchor=new THREE.Vector3();
  private readonly point=new THREE.Vector3();
  private age=HOE_IMPACT_LIFE;
- constructor(private readonly actor:THREE.Group){
+ private readonly actor:THREE.Group;
+ constructor(actor:THREE.Group){
+  this.actor=actor;
   this.group.name='Hoe impact VFX';this.group.userData.masterplanRuntimeOnly=true;
   this.crumbs=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),18);
   this.crumbs.name='HoeSoilCrumbs';this.crumbs.frustumCulled=false;

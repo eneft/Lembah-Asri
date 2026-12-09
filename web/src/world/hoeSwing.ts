@@ -240,6 +240,7 @@ export class HoeSwing {
   private readonly toes = new Map<THREE.Bone,THREE.Bone>();
   private plantedFeet: Array<{leg:Limb;target:THREE.Vector3;rotation:THREE.Quaternion;toe?:THREE.Vector3}>=[];
   private readonly root: THREE.Group;
+  private readonly soilHeight?:(x:number,z:number)=>number|undefined;
   private onImpact?:()=>void;
   private elapsed = 0;
   private ground = 0;
@@ -263,7 +264,8 @@ export class HoeSwing {
   private readonly nativeHoe?:NativeHoe;
   private nativeImpactTime?:number;
   private nativePreviousGap?:number;
-  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe,paintedHoe?:HoeProp,locomotionModel?:THREE.Object3D,private readonly soilHeight?:(x:number,z:number)=>number|undefined) {
+  constructor(root: THREE.Group,jump?:THREE.AnimationClip,useUploaded=false,nativeHoe?:NativeHoe,paintedHoe?:HoeProp,locomotionModel?:THREE.Object3D,soilHeight?:(x:number,z:number)=>number|undefined) {
+    this.soilHeight=soilHeight;
     this.nativeHoe=nativeHoe;
     this.cuttingEdge=(paintedHoe?PAINTED_HOE_EDGE:HOE_EDGE).clone();
     // Legs and both arms share the normal jump clock.
