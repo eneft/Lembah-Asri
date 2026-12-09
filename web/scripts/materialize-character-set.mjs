@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { AnimationClip, PropertyBinding } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { unzipSync } from 'three/examples/jsm/libs/fflate.module.js';
+import { relaxIdleArms } from './relax-idle-arms.mjs';
 
 const source=new URL('../asset-sources/character-set.zip',import.meta.url);
 const output=new URL('../src/world/characterSet/',import.meta.url);
@@ -34,7 +35,7 @@ export async function materializeCharacterSet(){
  }
  // Two ordinary idle cycles, then Happy Idle, with brief authored-key
  // interpolation between actions. No retarget or geometry editing.
- const normal=clips.get('Idle'),happy=clips.get('Happy Idle'),gap=.25;
+ const normal=relaxIdleArms(idle,clips.get('Idle')),happy=clips.get('Happy Idle'),gap=.25;
  const schedule=[normal,normal,happy];
  let duration=0;for(const clip of schedule)duration+=clip.duration+gap;
  const tracks=normal.tracks.map(track=>{

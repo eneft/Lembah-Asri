@@ -750,3 +750,36 @@ test('Hoeing recovery starts from the exact last pose and moves to the exact idl
  assert.ok(bone.position.distanceTo(b.position)<1e-6);assert.ok(bone.quaternion.angleTo(b.quaternion)<.001);
  assert.equal(clip.tracks.length,3);
 });
+
+test('relaxed Idle bakes shoulder elbow and wrist movement without changing authored non-arm tracks',async()=>{
+ const THREE=await import('three');
+ const {relaxIdleArms}=await import('../scripts/relax-idle-arms.mjs');
+ const model=new THREE.Group(),hips=new THREE.Bone();hips.name='mixamorigHips';model.add(hips);
+ const tracks=[new THREE.VectorKeyframeTrack(hips.name+'.position',[0,2],[0,0,0,0,0,0])];
+ for(const [side,sign] of [['Left',1],['Right',-1]]){
+  let parent=hips;
+  for(const [i,joint] of ['Shoulder','Arm','ForeArm','Hand'].entries()){
+   const bone=new THREE.Bone();bone.name='mixamorig'+side+joint;
+   bone.position.set(i===0?sign*.14:i===1?sign*.08:0,i===0?.8:i===1?-.02:-.24,0);
+   parent.add(bone);parent=bone;
+   tracks.push(new THREE.QuaternionKeyframeTrack(bone.name+'.quaternion',[0,2],[0,0,0,1,0,0,0,1]));
+  }
+ }
+ const original=new THREE.AnimationClip('Idle',2,tracks),snapshot=JSON.stringify(THREE.AnimationClip.toJSON(original));
+ const result=relaxIdleArms(model,original);
+ assert.equal(result.duration,original.duration);assert.equal(result.tracks.length,9);
+ assert.deepEqual(result.tracks[0].values,original.tracks[0].values);
+ assert.equal(JSON.stringify(THREE.AnimationClip.toJSON(original)),snapshot);
+ for(const track of result.tracks.slice(1)){
+  const first=new THREE.Quaternion().fromArray(track.values),last=new THREE.Quaternion().fromArray(track.values,track.values.length-4);
+  assert.ok(first.angleTo(last)<.001,'loop closes');
+  let movement=0;
+  for(let i=1;i<track.times.length;i++){
+   const pose=new THREE.Quaternion().fromArray(track.values,i*4);
+   const previous=new THREE.Quaternion().fromArray(track.values,(i-1)*4);
+   assert.ok(pose.angleTo(previous)<.04,'smooth keyframes');
+   movement=Math.max(movement,first.angleTo(pose));
+  }
+  assert.ok(movement>.003,'each shoulder arm and wrist participates');
+ }
+});
