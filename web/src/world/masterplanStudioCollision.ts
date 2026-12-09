@@ -1,3 +1,4 @@
+import {studioCopySource} from './studioReleaseData.ts';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type {StudioFootprint as Footprint} from './masterplanStudioSlots.ts';
 
@@ -9,11 +10,12 @@ const builtIn:Record<string,Footprint>={
 };
 
 export function studioSolid(id:string,pose:{x:number;y:number;z:number;yaw:number;scale:number},fitted?:Footprint,custom?:Footprint,trunk=false):StudioSolid|undefined{
- const base=custom??builtIn[id];
+ const baseId=studioCopySource(id)??id;
+ const base=custom??builtIn[baseId];
  if(!base)return;
  // Trees collide at the trunk, not the canopy. Fitted replacements for
  // structures use a simple box rather than a costly arbitrary triangle mesh.
- const shape=trunk||id==='front-tree'?base:(fitted??base);
+ const shape=trunk||baseId==='front-tree'?base:(fitted??base);
  const halfX=shape.halfX*pose.scale,halfY=shape.halfY*pose.scale,halfZ=shape.halfZ*pose.scale;
  return {id,x:pose.x,y:pose.y+halfY,z:pose.z,yaw:pose.yaw,halfX,halfY,halfZ,...(shape.cylinder?{cylinder:true}:{})};
 }

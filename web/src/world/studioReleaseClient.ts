@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {validateGameRelease,type GameRelease,type ReleaseClip} from './studioReleaseData.ts';
-import type {StudioSlot} from './masterplanStudioSlots.ts';
+import {validateGameRelease,studioCopySource,type GameRelease,type ReleaseClip} from './studioReleaseData.ts';
+import {copyStudioSlot,type StudioSlot} from './masterplanStudioSlots.ts';
 import {studioSolid} from './masterplanStudioCollision.ts';
 
 // Public reads require no sign-in. Writes happen only in the separate owner portal.
@@ -27,13 +27,19 @@ export function serializeReleaseClip(clip:THREE.AnimationClip):ReleaseClip{
   return {name:track.name,type:'quaternion',times,values};
  })};
 }
-export function applyReleasedObjects(slots:StudioSlot[],surface:(x:number,z:number)=>number,data:GameRelease){
+export function applyReleasedObjects(slots:StudioSlot[],surface:(x:number,z:number)=>number,data:GameRelease,scene?:THREE.Scene,markCaster?:(root:THREE.Object3D)=>void){
+ const sourceById=new Map(slots.map(s=>[s.id,s]));
+ const copies=scene?Object.entries(data.objects).flatMap(([id,entry])=>{
+  const key=studioCopySource(id),source=key&&sourceById.get(key);
+  if(!source||entry.deleted)return [];
+  const copy=copyStudioSlot(id,source);scene.add(copy.anchor);markCaster?.(copy.anchor);return [copy];
+ }):[];
  const settles=new Set<()=>void>();
- const specs=slots.flatMap(slot=>{
+ const specs=[...slots,...copies].flatMap(slot=>{
   const a=slot.anchor,p=data.objects[slot.id];
   if(p){
    const offset=a.position.y-surface(a.position.x,a.position.z);
-   a.position.set(p.x,surface(p.x,p.z)+offset,p.z);a.rotation.y=THREE.MathUtils.degToRad(p.yaw);a.scale.setScalar(p.scale);
+   a.position.set(p.x,surface(p.x,p.z)+offset+(p.y??0),p.z);a.rotation.y=THREE.MathUtils.degToRad(p.yaw);a.scale.setScalar(p.scale);
    a.visible=!p.deleted;slot.preview?.(a.visible);
    if(slot.settle)settles.add(slot.settle);
   }

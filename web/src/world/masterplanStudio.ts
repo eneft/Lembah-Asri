@@ -1,15 +1,16 @@
-import {emptyRelease} from './studioReleaseData.ts';
+import {emptyRelease,studioCopySource,STUDIO_COPY_LIMIT,STUDIO_HEIGHT_LIMIT} from './studioReleaseData.ts';
 import {openReleasePortal,readReleaseClip,serializeReleaseClip,RELEASE_ORIGIN,type ActiveRelease} from './studioReleaseClient.ts';
 import {studioSolid,type StudioSolid} from './masterplanStudioCollision.ts';
 import {PLAYER_CLIP_LABELS,playerClipSlots,readPlayerClips,type PlayerClipSlot,type PlayerClipDraft,type PlayerClips} from './studioPlayerClips.ts';
-import type {StudioSlot} from './masterplanStudioSlots.ts';
+import {copyStudioSlot,type StudioSlot} from './masterplanStudioSlots.ts';
+import {projectStudioAxis,studioAxisDistance,type StudioAxis} from './studioDragAxis.ts';
 import * as THREE from 'three';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-type Layout={x:number;z:number;yaw:number;scale:number};
+type Layout={x:number;y:number;z:number;yaw:number;scale:number};
 type Draft=Record<string,Layout & {asset?:File;clip?:string;deleted?:boolean}>;
 type Kit={root:THREE.Object3D;clips:THREE.AnimationClip[]; footprint:{halfX:number;halfY:number;halfZ:number}};
 const ID='lembah-asri-studio-v1';
@@ -39,20 +40,23 @@ export function mountMasterplanStudio(o:{
  const panel=document.createElement('section');
  panel.setAttribute('aria-label','Studio Lembah Asri');
  panel.style.cssText='position:absolute;z-index:10;right:10px;bottom:10px;box-sizing:border-box;width:min(320px,calc(100vw - 20px));max-height:65%;overflow:auto;padding:12px;border:1px solid #bd9b68;border-radius:12px;background:#fff8e8;color:#332416;font:14px system-ui;box-shadow:0 3px 15px #0003';
- panel.innerHTML='<strong>Studio Lembah Asri</strong><details style="margin-top:8px" data-player><summary><strong>Animasi pemain</strong></summary><fieldset data-player-controls disabled style="margin:6px 0;padding:6px"><label>Gerakan <select data-player-slot></select></label><p>Gunakan klip dari rig karakter yang sama. Model, tekstur, dan fisika pemain tidak diganti.</p><label>File klip (.fbx, .glb, .json)<input data-player-file type="file" accept=".fbx,.glb,.json" style="width:100%"></label><label data-player-choice-row hidden>Klip dalam file <select data-player-choice></select></label><p data-player-current></p><button type="button" data-player-test>Coba animasi</button> <button type="button" data-player-reset>Pakai bawaan</button><p aria-live="polite" data-player-status>Menunggu karakter dimuat…</p></fieldset></details><p>Klik atau seret objek di map. Seret tanah kosong untuk memutar kamera.</p><label>Objek <select data-slot></select></label><div><label><input type="checkbox" data-drag checked> Seret objek di map</label></div><div data-layout style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"></div><button type="button" data-focus>Lihat objek</button> <button type="button" data-place>Pilih titik di map</button> <button type="button" data-delete>Hapus objek</button><hr><label>Ganti model (GLB/FBX)<input data-file style="width:100%" type="file" accept=".glb,.fbx"></label><label>Animasi model <select data-clip></select></label><hr><label><input type="checkbox" data-boxes> Lihat area tabrak</label><hr><button type="button" data-reset>Reset ke bawaan</button> <button type="button" data-save>Simpan draf lokal</button><hr><button type="button" data-publish disabled>Publish ke game</button> <a data-publish-history target="_blank" rel="noopener noreferrer">Versi &amp; rollback</a><p role="status" data-note></p>';
+ panel.innerHTML='<strong>Studio Lembah Asri</strong><details style="margin-top:8px" data-player><summary><strong>Animasi pemain</strong></summary><fieldset data-player-controls disabled style="margin:6px 0;padding:6px"><label>Gerakan <select data-player-slot></select></label><p>Gunakan klip dari rig karakter yang sama. Model, tekstur, dan fisika pemain tidak diganti.</p><label>File klip (.fbx, .glb, .json)<input data-player-file type="file" accept=".fbx,.glb,.json" style="width:100%"></label><label data-player-choice-row hidden>Klip dalam file <select data-player-choice></select></label><p data-player-current></p><button type="button" data-player-test>Coba animasi</button> <button type="button" data-player-reset>Pakai bawaan</button><p aria-live="polite" data-player-status>Menunggu karakter dimuat…</p></fieldset></details><p>Klik atau seret objek di map. Seret tanah kosong untuk memutar kamera.</p><label>Objek <select data-slot></select></label><div><label><input type="checkbox" data-drag checked> Seret objek di map</label></div><label>Kunci drag <select data-axis><option value="xz">XZ · ikuti tanah</option><option value="x">X saja</option><option value="y">Y saja · tinggi</option><option value="z">Z saja</option></select></label><div data-layout style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"></div><button type="button" data-focus>Lihat objek</button> <button type="button" data-place>Pilih titik di map</button> <button type="button" data-duplicate>Duplikat objek</button> <button type="button" data-delete>Hapus objek</button><hr><label>Ganti model (GLB/FBX)<input data-file style="width:100%" type="file" accept=".glb,.fbx"></label><label>Animasi model <select data-clip></select></label><hr><label><input type="checkbox" data-boxes> Lihat area tabrak</label><hr><button type="button" data-reset>Reset ke bawaan</button> <button type="button" data-save>Simpan draf lokal</button><hr><button type="button" data-publish disabled>Publish ke game</button> <a data-publish-history target="_blank" rel="noopener noreferrer">Versi &amp; rollback</a><p role="status" data-note></p>';
  o.host.append(panel);
  const q=<T extends HTMLElement>(sel:string)=>panel.querySelector<T>(sel)!;
  const slot=q<HTMLSelectElement>('[data-slot]'),clip=q<HTMLSelectElement>('[data-clip]'),file=q<HTMLInputElement>('[data-file]'),note=q('[data-note]'),place=q<HTMLButtonElement>('[data-place]');
  const save=q<HTMLButtonElement>('[data-save]'),remove=q<HTMLButtonElement>('[data-delete]'),dragEnabled=q<HTMLInputElement>('[data-drag]');
+ const axisField=q<HTMLSelectElement>('[data-axis]'),duplicate=q<HTMLButtonElement>('[data-duplicate]');
  const dummy=new THREE.Group();dummy.position.set(-25,o.surface(-25,4),4);o.scene.add(dummy);
  const slots:StudioSlot[]=[...o.slots,{id:'actor',label:'Panggung animasi',anchor:dummy,height:1.68}];
- const slotsById=new Map(slots.map(s=>[s.id,s]));
- const initial=new Map(slots.map(s=>[s.id,{x:s.anchor.position.x,z:s.anchor.position.z,yaw:THREE.MathUtils.radToDeg(s.anchor.rotation.y),scale:1,offset:s.anchor.position.y-o.surface(s.anchor.position.x,s.anchor.position.z),original:[...s.anchor.children]}]));
+ const slotsById=new Map<string,StudioSlot>();
+ const initial=new Map<string,Layout & {offset:number;original:THREE.Object3D[]}>();
  const clamp=(x:number,min:number,max:number)=>Math.min(max,Math.max(min,x));
  const select=(s:HTMLSelectElement,options:[string,string][])=>s.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
  const options=new Map<string,HTMLOptionElement>(),groups=new Map<string,HTMLOptGroupElement>();
  const anchors=new Map<THREE.Object3D,StudioSlot>(),batches=new Map<THREE.Object3D,Map<number,StudioSlot>>();
- for(const s of slots){
+ function register(s:StudioSlot,override?:Layout,offset=s.anchor.position.y-o.surface(s.anchor.position.x,s.anchor.position.z)){
+  slotsById.set(s.id,s);
+  initial.set(s.id,{...(override??{x:s.anchor.position.x,y:0,z:s.anchor.position.z,yaw:THREE.MathUtils.radToDeg(s.anchor.rotation.y),scale:1}),offset,original:[...s.anchor.children]});
   const group=s.group??'Objek utama';let target=groups.get(group);
   if(!target){target=document.createElement('optgroup');target.label=group;groups.set(group,target);slot.append(target);}
   const opt=new Option(s.label,s.id);options.set(s.id,opt);target.append(opt);
@@ -60,14 +64,17 @@ export function mountMasterplanStudio(o:{
   if(s.instance){const {mesh,index}=s.instance;let byIndex=batches.get(mesh);if(!byIndex){byIndex=new Map();batches.set(mesh,byIndex);}byIndex.set(index,s);}
  }
 
+ for(const s of slots)register(s);
+
  const controls=new Map<keyof Layout,HTMLInputElement>();
- for(const [k,label,step] of [['x','X','0.1'],['z','Z','0.1'],['yaw','Putar °','5'],['scale','Skala','0.1']] as const){
+ for(const [k,label,step] of [['x','X','0.1'],['y','Y (tinggi dari tanah)','0.1'],['z','Z','0.1'],['yaw','Putar °','5'],['scale','Skala','0.1']] as const){
   const l=document.createElement('label'),input=document.createElement('input');
   l.textContent=label+' ';input.type='number';input.step=step;input.style.width='100%';l.append(input);q('[data-layout]').append(l);controls.set(k,input);
  }
  let draft:Draft={},placing=false,busy=true,playing=false;
  const publish=q<HTMLButtonElement>('[data-publish]');q<HTMLAnchorElement>('[data-publish-history]').href=RELEASE_ORIGIN+'/studio-release';
  let publishBase=o.release?.version;
+ let publishedCopies=new Set(Object.keys(o.release?.data.objects??{}).filter(studioCopySource));
  if(!o.release){publish.title='Layanan rilis belum terhubung.';}
  const saved=storage();let playerDraft:PlayerClipDraft={},playerClips:PlayerClips={},playerBusy=false;
  const playerControls=q<HTMLFieldSetElement>('[data-player-controls]');
@@ -166,9 +173,10 @@ export function mountMasterplanStudio(o:{
   const s=slotsById.get(id)!,base=initial.get(id)!;
   const {minX,maxX,minZ,maxZ}=o.bounds;
   const x=clamp(values.x,minX,maxX),z=clamp(values.z,minZ,maxZ),yaw=((values.yaw+180)%360+360)%360-180,scale=clamp(values.scale,.1,5);
-  s.anchor.position.set(x,o.surface(x,z)+base.offset,z);s.anchor.rotation.y=THREE.MathUtils.degToRad(yaw);s.anchor.scale.setScalar(scale);
+  const y=clamp(values.y??0,-STUDIO_HEIGHT_LIMIT,STUDIO_HEIGHT_LIMIT);
+  s.anchor.position.set(x,o.surface(x,z)+base.offset+y,z);s.anchor.rotation.y=THREE.MathUtils.degToRad(yaw);s.anchor.scale.setScalar(scale);
   preview(id);
-  return {x,z,yaw,scale};
+  return {x,y,z,yaw,scale};
  }
  function preview(id:string){
   const s=slotsById.get(id)!;
@@ -182,7 +190,7 @@ export function mountMasterplanStudio(o:{
   const deleted=Boolean(draft[id]?.deleted);remove.disabled=id==='actor';remove.textContent=deleted?'Urungkan hapus':'Hapus objek';
   options.get(id)!.textContent=slotsById.get(id)!.label+(deleted?' (dihapus)':'');
   for(const [key,input] of controls){input.value=String(Math.round(value[key]*100)/100);input.disabled=deleted}
-  place.disabled=file.disabled=deleted;
+  place.disabled=file.disabled=deleted;duplicate.disabled=deleted||id==='actor'||busy;
   const clips=kits.get(id)?.clips??[];
   select(clip,[['','Diam'],...clips.map((c,i)=>[String(i),c.name||'Klip '+(i+1)] as [string,string])]);clip.value=activeClips.get(id)??'';clip.disabled=deleted||!clips.length;
  }
@@ -234,14 +242,51 @@ export function mountMasterplanStudio(o:{
  q('[data-reset]').onclick=()=>{
   if(busy)return;
   const id=slot.value,s=slotsById.get(id)!,base=initial.get(id)!;
-  stop(id);activeClips.delete(id);kits.delete(id);s.anchor.clear();s.anchor.add(...base.original);delete draft[id];transform(id,base);commit(id);show();note.textContent='Objek dikembalikan. Simpan untuk menyimpan perubahan.';
+  stop(id);activeClips.delete(id);kits.delete(id);s.anchor.clear();s.anchor.add(...base.original);if(studioCopySource(id))draft[id]=transform(id,base);else{delete draft[id];transform(id,base);}commit(id);show();note.textContent='Objek dikembalikan. Simpan untuk menyimpan perubahan.';
  };
  remove.onclick=()=>{
   const id=slot.value;if(busy||id==='actor')return;
   const entry=draft[id]??initial.get(id)!;
-  draft[id]={x:entry.x,z:entry.z,yaw:entry.yaw,scale:entry.scale,asset:draft[id]?.asset,clip:draft[id]?.clip,deleted:!draft[id]?.deleted};
+  draft[id]={x:entry.x,y:entry.y??0,z:entry.z,yaw:entry.yaw,scale:entry.scale,asset:draft[id]?.asset,clip:draft[id]?.clip,deleted:!draft[id]?.deleted};
   placing=false;place.textContent='Pilih titik di map';preview(id);commit(id);show();
   note.textContent=draft[id].deleted?'Objek dihapus dari draf. Tekan Urungkan hapus untuk memulihkannya.':'Objek dipulihkan. Belum disimpan.';
+ };
+ function addCopy(id:string,entry:Layout){
+  const sourceId=studioCopySource(id),source=sourceId&&slotsById.get(sourceId);
+  if(!source)return;
+  const base=initial.get(source.id)!;
+  const clone=copyStudioSlot(id,source,base.original);
+  o.scene.add(clone.anchor);slots.push(clone);
+  register(clone,entry,base.offset);
+  return clone;
+ }
+ duplicate.onclick=async()=>{
+  const from=slot.value,sourceId=studioCopySource(from)??from,source=slotsById.get(sourceId),s=slotsById.get(from);
+  if(!source||!s||busy||from==='actor'||draft[from]?.deleted)return;
+  const copyCount=slots.filter(slot=>studioCopySource(slot.id)).length;
+  if(copyCount>=STUDIO_COPY_LIMIT*2||Object.keys(draft).filter(id=>studioCopySource(id)&&!draft[id].deleted).length>=STUDIO_COPY_LIMIT){
+   note.textContent='Batas 80 duplikat aktif. Hapus salinan yang tidak diperlukan, lalu simpan dan muat ulang bila perlu.';return;
+  }
+  const current=draft[from]??initial.get(from)!;
+  const radius=new THREE.Box3().setFromObject(s.anchor).getSize(new THREE.Vector3());
+  const spread=Number.isFinite(radius.x+radius.z)?Math.max(1.25,Math.max(radius.x,radius.z)+.35):1.25;
+  const {minX,maxX,minZ,maxZ}=o.bounds;
+  const next=[[current.x+spread,current.z],[current.x-spread,current.z],[current.x,current.z+spread],[current.x,current.z-spread]]
+   .sort((a,b)=>Math.hypot(clamp(b[0],minX,maxX)-current.x,clamp(b[1],minZ,maxZ)-current.z)-Math.hypot(clamp(a[0],minX,maxX)-current.x,clamp(a[1],minZ,maxZ)-current.z))[0];
+  const id='copy:'+Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,'0')).join('')+':'+sourceId;
+  const entry={x:clamp(next[0],minX,maxX),y:current.y??0,z:clamp(next[1],minZ,maxZ),yaw:current.yaw,scale:current.scale};
+  const copy=addCopy(id,entry);if(!copy)return;
+  busy=true;save.disabled=true;duplicate.disabled=true;placing=false;place.textContent='Pilih titik di map';
+  try{
+   const asset=draft[from]?.asset,clip=draft[from]?.clip;
+   if(asset)await replace(id,asset);
+   draft[id]={...transform(id,entry),asset,clip};
+   if(clip)play(id,clip);
+   slot.value=id;commit(id);note.textContent='Duplikat dipilih. Seret atau atur posisinya, lalu simpan.';
+  }catch{
+   copy.anchor.removeFromParent();slots.splice(slots.indexOf(copy),1);slotsById.delete(id);initial.delete(id);anchors.delete(copy.anchor);
+   options.get(id)?.remove();options.delete(id);note.textContent='Model salinan gagal dibuat.';
+  }finally{busy=false;save.disabled=playerBusy;show();}
  };
  q('[data-focus]').onclick=()=>o.focus(slotsById.get(slot.value)!.anchor.position);
  place.onclick=()=>{if(busy)return;placing=!placing;place.textContent=placing?'Batalkan penempatan':'Pilih titik di map';note.textContent=placing?'Ketuk permukaan tanah untuk memindahkan objek.':''};
@@ -263,7 +308,8 @@ export function mountMasterplanStudio(o:{
      &&!(target.instance?.mesh===hit.object&&kits.has(target.id)))return target;
   }
  }
- let drag:{id:string;pointer:number;x:number;y:number;dx:number;dz:number;shifted:boolean;before?:Draft[string]}|undefined;
+ const dragPlane=new THREE.Plane(),dragPoint=new THREE.Vector3();
+ let drag:{id:string;pointer:number;x:number;y:number;axis:StudioAxis;origin:THREE.Vector3;projected?:THREE.Vector2;startHit?:THREE.Vector3;shifted:boolean;before?:Draft[string]}|undefined;
  function release(cancel=false){
   if(!drag)return;
   const {pointer,id,before,shifted}=drag;drag=undefined;
@@ -276,8 +322,12 @@ export function mountMasterplanStudio(o:{
   if(!dragEnabled.checked||placing||busy||playing||event.button!==0||!event.isPrimary)return;
   const s=pick(event);if(!s)return;
   slot.value=s.id;show();
-  const ground=groundHit()?.point;if(!ground)return;
-  drag={id:s.id,pointer:event.pointerId,x:event.clientX,y:event.clientY,dx:s.anchor.position.x-ground.x,dz:s.anchor.position.z-ground.z,shifted:false,before:draft[s.id]};
+  const axis=axisField.value as StudioAxis,origin=s.anchor.position.clone(),rect=o.canvas.getBoundingClientRect();
+  dragPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0,1,0),origin);
+  const startHit=axis==='xz'?ray.ray.intersectPlane(dragPlane,new THREE.Vector3())??undefined:undefined;
+  if(axis==='xz'&&!startHit)return;
+  drag={id:s.id,pointer:event.pointerId,x:event.clientX,y:event.clientY,axis,origin,startHit,shifted:false,before:draft[s.id],
+   projected:axis==='xz'?undefined:projectStudioAxis(axis,origin,o.camera,rect.width,rect.height)};
   o.canvas.setPointerCapture(event.pointerId);
   // Capture before OrbitControls so left-drag on an object never turns the camera.
   event.preventDefault();event.stopImmediatePropagation();
@@ -286,10 +336,28 @@ export function mountMasterplanStudio(o:{
  o.canvas.addEventListener('pointermove',event=>{
   if(event.pointerId!==drag?.pointer)return;
   event.preventDefault();event.stopImmediatePropagation();
-  if(!drag.shifted&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<4)return;
-  aim(event);const hit=groundHit();if(!hit)return;
-  drag.shifted=true;change({x:hit.point.x+drag.dx,z:hit.point.z+drag.dz},false);
-  for(const key of ['x','z'] as const)controls.get(key)!.value=String(Math.round(draft[drag.id][key]*100)/100);
+  const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+  if(!drag.shifted&&Math.hypot(dx,dy)<4)return;
+  const {axis,origin,id,before}=drag;
+  const base=initial.get(id)!,current=before??base;
+  let patch:Partial<Layout>;
+  if(axis==='xz'){
+   aim(event);const hit=ray.ray.intersectPlane(dragPlane,dragPoint);if(!hit||!drag.startHit)return;
+   patch={x:origin.x+hit.x-drag.startHit.x,z:origin.z+hit.z-drag.startHit.z};
+  }else{
+   const delta=studioAxisDistance(dx,dy,drag.projected!,axis);
+   if(axis==='y')patch={y:(current.y??0)+delta};
+   else{
+    const {minX,maxX,minZ,maxZ}=o.bounds;
+    const x=axis==='x'?clamp(origin.x+delta,minX,maxX):origin.x,z=axis==='z'?clamp(origin.z+delta,minZ,maxZ):origin.z;
+    // On a single horizontal axis, keep actual world Y fixed even across a slope.
+    const y=origin.y-o.surface(x,z)-base.offset;
+    if(Math.abs(y)>STUDIO_HEIGHT_LIMIT)return;
+    patch={x,y,z};
+   }
+  }
+  drag.shifted=true;slot.value=id;change(patch,false);
+  for(const key of ['x','y','z'] as const)controls.get(key)!.value=String(Math.round(draft[id][key]*100)/100);
  },true);
  o.canvas.addEventListener('pointerup',event=>{if(event.pointerId===drag?.pointer){event.stopImmediatePropagation();release();show();}},true);
  o.canvas.addEventListener('pointercancel',event=>{if(event.pointerId===drag?.pointer)release(true);},true);
@@ -304,7 +372,7 @@ export function mountMasterplanStudio(o:{
  save.disabled=true;
  save.onclick=async()=>{
   if(busy||playerBusy)return;busy=true;save.disabled=true;
-  try{await storage({objects:draft,player:playerDraft});note.textContent='Draf disimpan di browser ini.'}
+  try{await storage({objects:Object.fromEntries(Object.entries(draft).filter(([id,entry])=>!studioCopySource(id)||!entry.deleted||publishedCopies.has(id))),player:playerDraft});note.textContent='Draf disimpan di browser ini.'}
   catch{note.textContent='Browser gagal menyimpan draf. Periksa ruang penyimpanan.'}
   finally{busy=false;save.disabled=playerBusy}
  };
@@ -314,19 +382,19 @@ export function mountMasterplanStudio(o:{
    if(!playerConnection.canPublishStudioSpawn())throw Error('Area mulai pemain tertutup objek. Geser objek sebelum Publish.');
    const payload=emptyRelease();
    for(const [id,p] of Object.entries(draft)){
-    if(id==='actor')continue;
+    if(id==='actor'||(studioCopySource(id)&&p.deleted))continue;
     if(p.asset)throw Error('Draf ini berisi model pengganti. Publish saat ini mendukung layout dan klip pemain saja.');
-    const {x,z,yaw,scale,deleted}=p;payload.objects[id]={x,z,yaw,scale,deleted};
+    const {x,y,z,yaw,scale,deleted}=p;payload.objects[id]={x,...(y?{y}:{}),z,yaw,scale,deleted};
    }
    for(const slot of playerClipSlots){const clip=playerClips[slot];if(clip)payload.clips[slot]=serializeReleaseClip(clip);}
-   openReleasePortal(payload,publishBase,(n,version)=>{if(version)publishBase=version;note.textContent=n;});
+   openReleasePortal(payload,publishBase,(n,version)=>{if(version){publishBase=version;publishedCopies=new Set(Object.keys(payload.objects).filter(studioCopySource));}note.textContent=n;});
   }catch(e){note.textContent=e instanceof Error?e.message:String(e);}
  };
  show();
  void (async()=>{
   let failed=false;
   try{const current=await saved;if(!playerConnection)playerDraft={...current.player};for(const [id,entry] of Object.entries({...o.release?.data.objects,...current.objects} as Draft)){
-   if(!slotsById.has(id))continue;
+   if(!slotsById.has(id)&&!addCopy(id,{...entry,y:entry.y??0}))continue;
    try{if(entry.asset)await replace(id,entry.asset);draft[id]=entry;draft[id]={...entry,...transform(id,entry)};slotsById.get(id)!.settle?.();if(entry.clip)play(id,entry.clip);}
    catch{failed=true;}
   }}catch{failed=true;}

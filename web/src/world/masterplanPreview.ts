@@ -424,7 +424,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   if(walking){cameraY=walk.actor.position.y;cameraDistance=cameraDistances[cameraPreset];controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7).normalize().multiplyScalar(cameraDistance));controls.update();constrainGameplayCamera(0)}else setView(new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
  const releaseSlots:StudioSlot[]=[...(wellAnchor?[{id:'well',label:'Sumur',anchor:wellAnchor,height:3}]:[]),...(shedAnchor?[{id:'shed',label:'Gudang',anchor:shedAnchor,height:2.65}]:[]),...editorSlots];
- const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,planHeight,published.data):undefined;
+ const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,planHeight,published.data,scene,daylight.markCaster):undefined;
  const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface:planHeight,bounds:PLAN.bounds,slots:releaseSlots,release,
   testPlayer(slot:PlayerClipSlot){
    walkButton.click();if(!walking)return;

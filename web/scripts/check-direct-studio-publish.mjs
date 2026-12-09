@@ -34,13 +34,46 @@ try{
  const push=page.getByRole('button',{name:'Publish ke game',exact:true});
  await page.waitForFunction(()=>document.querySelector('[data-publish]')?.disabled===false,null,{timeout:120000});
  const x=page.getByRole('spinbutton',{name:'X',exact:true});await page.locator('[data-slot]').selectOption('well');await x.fill('-25');await x.press('Tab');
+ await page.getByRole('button',{name:'Duplikat objek'}).click();
+ const copyId=await page.locator('[data-slot]').inputValue();assert.match(copyId,/^copy:[a-f0-9]{16}:well$/);
+ const currentCopyLabel=await page.locator('[data-slot] option:checked').textContent();
+ const copyPose=()=>page.evaluate(label=>{
+  const scene=window.releaseTestScenes.find(s=>s.getObjectByName(label)),anchor=scene.getObjectByName(label);
+  return anchor.position.toArray();
+ },currentCopyLabel);
+ for(const axis of ['y','x','z']){
+  await page.locator('[data-axis]').selectOption(axis);
+  await page.getByRole('button',{name:'Lihat objek',exact:true}).click();
+  const p=await page.evaluate(({label,axis})=>{
+   const scene=window.releaseTestScenes.find(s=>s.getObjectByName(label)),anchor=scene.getObjectByName(label);
+   const cam=scene.getObjectByName('Studio editing camera'),r=document.querySelector('canvas').getBoundingClientRect();
+   const screen=v=>{const q=v.project(cam);return [r.left+(q.x+1)*r.width/2,r.top+(1-q.y)*r.height/2];};
+   const start=anchor.position.clone();start.y+=1.3;
+   const end=start.clone();end[axis]+=1.35;
+   return [screen(start),screen(end)];
+  },{label:currentCopyLabel,axis});
+  const before=await copyPose();
+  await page.mouse.move(...p[0]);await page.mouse.down();await page.mouse.move(...p[1],{steps:3});await page.mouse.up();
+  const after=await copyPose(),selected='xyz'.indexOf(axis);
+  assert.ok(after[selected]-before[selected]>.5,`drag ${axis} moved from ${before} to ${after}`);
+  for(let i=0;i<3;i++)if(i!==selected)assert.ok(Math.abs(after[i]-before[i])<1e-6,`drag ${axis} changed another coordinate`);
+ }
+ const y=page.getByRole('spinbutton',{name:'Y (tinggi dari tanah)',exact:true});await y.fill('2.5');await y.press('Tab');
+ await page.getByRole('button',{name:'Simpan draf lokal'}).click();
+ await page.getByRole('status').getByText('Draf disimpan di browser ini.').waitFor();
+ await page.reload({waitUntil:'commit'});
+ await page.waitForFunction(()=>document.querySelector('[data-publish]')?.disabled===false,null,{timeout:120000});
+ await page.locator('[data-slot]').selectOption(copyId);assert.equal(await y.inputValue(),'2.5');
+ const copyLabel=await page.locator('[data-slot] option:checked').textContent();
  const [portal]=await Promise.all([context.waitForEvent('page'),push.click()]);portal.on('dialog',dialog=>dialog.accept());
  const confirm=portal.getByRole('button',{name:'Terbitkan ke game publik'});
  await confirm.click({timeout:60000});
  await portal.getByRole('status').getByText(/Rilis aktif/).waitFor({timeout:60000});
- let {current_json:stored,version}=db.prepare('SELECT current_json,version FROM studio_release WHERE id=1').get();assert.notEqual(version,'base');assert.equal(JSON.parse(stored).objects.well.x,-25);
+ let {current_json:stored,version}=db.prepare('SELECT current_json,version FROM studio_release WHERE id=1').get();assert.notEqual(version,'base');assert.equal(JSON.parse(stored).objects.well.x,-25);assert.equal(JSON.parse(stored).objects[copyId].y,2.5);await page.close();
  const publicGame=await context.newPage();await publicGame.goto(game+'?masterplan=1',{waitUntil:'commit',timeout:120000});
- await publicGame.waitForFunction(()=>window.releaseTestScenes?.some(s=>s.getObjectByName('Sumur existing')?.position.x===-25),null,{timeout:120000});
+ await publicGame.waitForFunction(label=>window.releaseTestScenes?.some(s=>s.getObjectByName('Sumur existing')?.position.x===-25&&s.getObjectByName(label)?.visible),copyLabel,{timeout:120000});
+ const liveCopy=await publicGame.evaluate(label=>window.releaseTestScenes.find(s=>s.getObjectByName(label)).getObjectByName(label).position.x,copyLabel);
+ assert.equal(liveCopy,JSON.parse(stored).objects[copyId].x);
  assert.equal(await publicGame.getByRole('region',{name:'Studio Lembah Asri'}).count(),0);
  await publicGame.close();
  await portal.getByRole('button',{name:'Balik ke versi sebelumnya'}).click();
