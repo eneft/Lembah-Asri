@@ -1,5 +1,5 @@
 import { applyPaintedPigment } from './paintedPigment.ts';
-import {markCharacterArms,protectCharacterArmAtlas} from './characterArmAtlas.ts';
+import {markCharacterArms,protectCharacterArmAtlas,prepareArmSeamRepair,applyArmSeamRepair} from './characterArmAtlas.ts';
 import * as THREE from 'three';
 
 /**
@@ -22,6 +22,7 @@ export function applyHandPaintedMaterials(
     if (!(object instanceof THREE.Mesh)) return;
 
     const armProtection=!!atlasOverride?.userData.characterArmAtlas && object instanceof THREE.SkinnedMesh && markCharacterArms(object);
+    const seamRepair=armProtection&&object instanceof THREE.SkinnedMesh&&!!atlasOverride&&prepareArmSeamRepair(object,atlasOverride);
     const convert = (source: THREE.Material): THREE.Material => {
       // Avoid silently discarding special shaders on tree meshes.
       // The FBX player always gets its explicit authored atlas.
@@ -54,7 +55,7 @@ export function applyHandPaintedMaterials(
         depthTest: source.depthTest,
         toneMapped: false
       }));
-      return armProtection?protectCharacterArmAtlas(material):material;
+      return seamRepair?applyArmSeamRepair(material):armProtection?protectCharacterArmAtlas(material):material;
     };
 
     object.material = Array.isArray(object.material)

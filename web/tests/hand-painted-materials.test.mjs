@@ -112,3 +112,25 @@ test('new character arm atlas protection preserves source mesh, rig, UVs and non
  assert.equal(tree.geometry.getAttribute('armAtlasProtection'),undefined);
  assert.doesNotMatch(tree.material.customProgramCacheKey(),/character-arm-atlas-v1/);
 });
+
+test('arm seam repair welds colors across duplicated UV corners without touching the source geometry',async()=>{
+ const {bakeArmSeamColors,applyArmSeamRepair}=await import('../src/world/characterArmAtlas.ts');
+ const g=new THREE.BufferGeometry();
+ // Two skin triangles with duplicated edge vertices but different atlas islands.
+ // Two remote bounding vertices give the authored half-width of one metre.
+ g.setAttribute('position',new THREE.Float32BufferAttribute([.6,0,0,.7,0,0,.6,.1,0,.6,0,0,.6,.1,0,.7,.1,0,-1,0,0,1,0,0,0,1,0],3));
+ g.setAttribute('uv',new THREE.Float32BufferAttribute([.1,.1,.2,.1,.1,.2,.7,.7,.7,.8,.8,.8,0,0,0,0,0,0],2));
+ g.setAttribute('armAtlasProtection',new THREE.Float32BufferAttribute([1,1,1,1,1,1,0,0,0],1));
+ const mesh=new THREE.SkinnedMesh(g,new THREE.MeshBasicMaterial()),before=g.getAttribute('uv').array.slice();
+ assert.equal(bakeArmSeamColors(mesh,points=>points.map(p=>p.u<.5?[240,150,90]:[190,100,55])),true);
+ const c=g.getAttribute('armSeamColor'),m=g.getAttribute('armSeamMask');
+ assert.equal(m.getX(0),1);assert.equal(m.getX(3),1);assert.equal(m.getX(8),0);
+ assert.deepEqual([c.getX(0),c.getY(0),c.getZ(0)],[c.getX(3),c.getY(3),c.getZ(3)]);
+ assert.deepEqual([c.getX(2),c.getY(2),c.getZ(2)],[c.getX(4),c.getY(4),c.getZ(4)]);
+ assert.deepEqual(g.getAttribute('uv').array,before);
+ const mat=applyArmSeamRepair(new THREE.MeshBasicMaterial());
+ const shader={vertexShader:THREE.ShaderLib.basic.vertexShader,fragmentShader:THREE.ShaderLib.basic.fragmentShader,uniforms:{}};
+ mat.onBeforeCompile(shader,{});
+ assert.match(shader.fragmentShader,/mix\(diffuseColor.rgb,vArmSeamColor,vArmSeamMask\)/);
+ assert.match(mat.customProgramCacheKey(),/character-arm-seam-v2/);
+});

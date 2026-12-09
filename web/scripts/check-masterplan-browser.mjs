@@ -156,6 +156,7 @@ try{
  const newSet=existsSync('src/world/characterSet/Idle.fbx');
  const rigState=()=>page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const all=[],visible=[];actor?.traverse(o=>{if(o.isSkinnedMesh)all.push(o.uuid)});actor?.traverseVisible(o=>{if(o.isSkinnedMesh)visible.push(o.uuid)});return {all:all.sort(),visible:visible.sort()}});
  const rigBefore=await rigState();
+ if(newSet){const repair=await page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);const out=[];actor?.traverse(o=>{if(o.isSkinnedMesh&&o.userData.armSeamRepair)out.push(o.userData.armSeamRepair)});return out});assert.ok(repair.some(r=>r.vertices>100&&r.fullyWelded>10),'uploaded character uses continuous baked arm skin');console.log('Arm seam repair audit',JSON.stringify(repair));}
  if(newSet)assert.ok(await page.evaluate(()=>{const actor=(window.masterplanQAScenes??[]).map(s=>s.getObjectByName('Masterplan existing player 1.68m')).find(Boolean);return actor&&!actor.getObjectByName('Cangkul')?.visible&&!actor.getObjectByName('EquippedCangkul')?.visible}),'hoe hidden before Action');
  assert.ok(beforeHoeLight.active.length===3,'Only masterplan lighting rig may be active');
  await page.getByRole('button',{name:'Action',exact:true}).click();
