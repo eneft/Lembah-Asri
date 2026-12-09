@@ -1,0 +1,1 @@
+{"name":"lembah-asri-release-service","private":true,"type":"module","scripts":{"build":"node scripts/build.mjs","test":"node --test scripts/check.mjs"}}

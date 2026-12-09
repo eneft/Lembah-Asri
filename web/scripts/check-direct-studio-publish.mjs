@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {chromium} from 'playwright-core';
+import worker from '../release-service/dist/server/index.js';
+
+const game='https://eneft.github.io/Lembah-Asri/';
+const release='https://lembah-asri-rilis.nutty-mint-8593.chatgpt.site';
+const db=new DatabaseSync(':memory:');db.exec(await readFile('release-service/drizzle/0000_release.sql','utf8'));
+const env={PUBLISH_OWNER_EMAIL:'owner@example.invalid',DB:{prepare(sql){let a=[];const s=db.prepare(sql);return {bind(...params){a=params;return this;},first(){return s.get(...a);},run(){return {meta:{changes:s.run(...a).changes}};}};}}};
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN??'/usr/bin/chromium',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+try{
+ const context=await browser.newContext({viewport:{width:840,height:660},deviceScaleFactor:.67});
+ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webp':'image/webp','.glb':'model/gltf-binary'};
+ await context.route(game+'**',async route=>{
+  try{const path=new URL(route.request().url()).pathname.slice('/Lembah-Asri/'.length)||'index.html';
+   const file=resolve('dist',path);if(!file.startsWith(resolve('dist')+'/'))return route.abort();
+   await route.fulfill({status:200,contentType:mime[extname(file)]??'application/octet-stream',body:await readFile(file)});
+  }catch{await route.fulfill({status:404,body:'Not found'});}
+ });
+ await context.route(release+'/**',async route=>{
+  const req=route.request(),headers=await req.allHeaders();
+  if(req.isNavigationRequest()||!req.url().endsWith('/api/live')){
+   headers['oai-authenticated-user-id']='synthetic-owner';headers['oai-authenticated-user-email']=env.PUBLISH_OWNER_EMAIL;
+  }
+  if(req.method()==='POST')headers.origin=release;
+  const res=await worker.fetch(new Request(req.url(),{method:req.method(),headers,body:req.postDataBuffer()??undefined}),env);
+  await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});
+ });
+ await context.addInitScript(()=>{const events=new EventTarget();window.__THREE_DEVTOOLS__=events;events.addEventListener('observe',e=>{if(e.detail?.isScene)(window.releaseTestScenes??=[]).push(e.detail)})});
+ const page=await context.newPage();
+ await page.goto(game+'?masterplan=1&studio=1',{waitUntil:'commit',timeout:120000});
+ const push=page.getByRole('button',{name:'Publish ke game',exact:true});
+ await page.waitForFunction(()=>document.querySelector('[data-publish]')?.disabled===false,null,{timeout:120000});
+ const x=page.getByRole('spinbutton',{name:'X',exact:true});await page.locator('[data-slot]').selectOption('well');await x.fill('-25');await x.press('Tab');
+ const [portal]=await Promise.all([context.waitForEvent('page'),push.click()]);portal.on('dialog',dialog=>dialog.accept());
+ const confirm=portal.getByRole('button',{name:'Terbitkan ke game publik'});
+ await confirm.click({timeout:60000});
+ await portal.getByRole('status').getByText(/Rilis aktif/).waitFor({timeout:60000});
+ let {current_json:stored,version}=db.prepare('SELECT current_json,version FROM studio_release WHERE id=1').get();assert.notEqual(version,'base');assert.equal(JSON.parse(stored).objects.well.x,-25);
+ const publicGame=await context.newPage();await publicGame.goto(game+'?masterplan=1',{waitUntil:'commit',timeout:120000});
+ await publicGame.waitForFunction(()=>window.releaseTestScenes?.some(s=>s.getObjectByName('Sumur existing')?.position.x===-25),null,{timeout:120000});
+ assert.equal(await publicGame.getByRole('region',{name:'Studio Lembah Asri'}).count(),0);
+ await publicGame.close();
+ await portal.getByRole('button',{name:'Balik ke versi sebelumnya'}).click();
+ await portal.waitForFunction(()=>document.getElementById('current').textContent!=='');
+ await portal.waitForFunction(()=>document.getElementById('status').textContent.includes('Rilis aktif'));
+ const rollback=db.prepare('SELECT current_json,version FROM studio_release WHERE id=1').get();assert.notEqual(rollback.version,version);assert.equal(JSON.parse(rollback.current_json).objects.well,undefined);
+ console.log('Studio → owner confirmation → data publication → regular game → rollback passed with synthetic release.');
+}finally{await browser.close();db.close();}

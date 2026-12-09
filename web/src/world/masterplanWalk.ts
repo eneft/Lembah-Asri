@@ -201,7 +201,8 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  move(0,0,1/60);
  return {actor,move,body,world,equip,swing,requestJump,playStudioFarm,cancelStudioFarm,
   bindStudioPlayerClip(clip:THREE.AnimationClip){return bindStudioPlayerClip(clip,model);},
-  setStudioClips(clips:PlayerClips){if(studioLayer)pendingStudioClips=clips;},
+  setStudioClips(clips:PlayerClips){pendingStudioClips=clips;},
   setStudioColliders(specs:readonly StudioSolid[]){studioLayer?.replace(specs)},
+  canPublishStudioSpawn(){return !studioLayer||!world.intersectionWithShape({x:p.x,y:planHeight(p.x,p.z)+height+.02,z:p.z},body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c));},
   canStartStudioWalk(){return !studioLayer||!world.intersectionWithShape(body.translation(),body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c))},get canWater(){return !!(studioClips.water??watering)},get swinging(){return actionBusy()},get grounded(){return grounded},get jumping(){return jumping},get motion(){return farmMotion.slot??active??'idle'},get studioActiveClip(){return (farmMotion.slot&&(studioClips[farmMotion.slot]??(farmMotion.slot==='water'?watering:undefined)))||(active&&studioClips[active])||undefined},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
 }

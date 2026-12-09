@@ -1,0 +1,10 @@
+import {stripTypeScriptTypes} from 'node:module';
+import {mkdir,readFile,writeFile,cp} from 'node:fs/promises';
+const manifest=JSON.parse(await readFile('.openai/hosting.json','utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return '{"project_id":"local-test","d1":"DB"}';}));
+if(!manifest.project_id||manifest.d1!=='DB')throw Error('Hosting release service requires project_id and DB binding.');
+await mkdir('dist/server',{recursive:true});await mkdir('dist/.openai',{recursive:true});
+const ts=await readFile('../src/world/studioReleaseData.ts','utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return readFile('worker/schema.ts','utf8');});
+const worker=await readFile('worker/index.mjs','utf8');
+await writeFile('dist/server/index.js',stripTypeScriptTypes(ts)+'\n'+worker);
+await writeFile('dist/.openai/hosting.json',JSON.stringify(manifest));
+await cp('drizzle','dist/drizzle',{recursive:true});
