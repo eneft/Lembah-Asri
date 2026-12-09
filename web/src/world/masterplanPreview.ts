@@ -19,6 +19,7 @@ import {ChapterFarm} from './chapterFarm.ts';
 import {chapterMode} from './homeChapter.ts';
 import {masterplanStation,MASTERPLAN_STATIONS} from './masterplanChapter.ts';
 import {farmKeys,farmLabels,type FarmAction} from './farmPlots.ts';
+import type {PlayerClipSlot} from './studioPlayerClips.ts';
 import {FARM_OFFSET,legacyFarmPosition,masterplanPlots,masterplanFarmHeight} from './masterplanFarm.ts';
 import {resolveSkyMood,skyMoodURL} from './masterplanSky.ts';
 import {createMasterplanDaylight,MASTERPLAN_LIGHT} from './masterplanDaylight.ts';
@@ -150,7 +151,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const farmSurface=new GardenSurface();farmSurface.bind(gardenMaterial,'y');await farmSurface.loadArt();
  farmSurface.crops.position.set(FARM_OFFSET.x,FARM_OFFSET.y,FARM_OFFSET.z);scene.add(farmSurface.crops);
  const storyMode=chapterMode();
- const farm=storyMode?new ChapterFarm(farmSurface,'masterplan'):new HomeFarm(farmSurface);
+ const farm=storyMode?new ChapterFarm(farmSurface,'masterplan',!studioMode):new HomeFarm(farmSurface,!studioMode);
  const gm=new THREE.Mesh(gardenG,gardenMaterial);gm.name='Existing front garden rows';scene.add(gm);
  // Stable full-world geometry, with authored root masks and geometry-only LOD.
  const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed,rockPaint:await loadPlainRockPaint()});
@@ -397,25 +398,34 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    walk.swing(masterplanFarmHeight(x,z)-p.y,d,!!plot,()=>{
     if(plot)farm.act('hoe',plot.id);
    });
-  }else if(selection&&selection.actions.includes(equipped)){const id=selection.id;if(farm.act(equipped,id))farmTarget={id,x:p.x,z:p.z};}
+  }else if(selection&&selection.actions.includes(equipped)){const id=selection.id;if(farm.act(equipped,id)){farmTarget={id,x:p.x,z:p.z};walk.playStudioFarm(equipped);}}
   refreshFarm();
  }
  action.onclick=trigger;
  window.addEventListener('keydown',e=>{if(exporting||e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement)return;if(walking&&!e.repeat&&/^Digit[1-4]$/.test(e.code)){selectTool(farmKeys[Number(e.code.slice(-1))-1]);e.preventDefault();return}if(walking&&!e.repeat&&(e.code==='KeyE'||e.code==='KeyF')){trigger();e.preventDefault();return}if(walking&&e.code==='Space'){if(!e.repeat)walk?.requestJump();e.preventDefault();return}if(walking&&e.key==='Shift'){keys.add('shift');return}const k=keymap[e.key.toLowerCase()];if(walking&&k){keys.add(k);e.preventDefault()}});
  window.addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
  window.addEventListener('blur',resetInput);
+ let queuedStudioAction:FarmAction|undefined;
  walkButton.onclick=()=>{if(!walk)return;
   if(studio&&!walking){if(!studio.isReady()){studio.warn('Tunggu draf selesai dimuat.');return}if(!walk.canStartStudioWalk()){studio.warn('Karakter berada di dalam collider. Geser objek dahulu.');return}}
-  walking=!walking;studio?.setPlaying(walking);if(studioExit)studioExit.hidden=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':studioMode?'Uji jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
+  walking=!walking;if(!walking){queuedStudioAction=undefined;walk.cancelStudioFarm();}studio?.setPlaying(walking);if(studioExit)studioExit.hidden=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':studioMode?'Uji jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
   controls.enablePan=!walking;controls.enableZoom=!walking;controls.minDistance=walking?.05:12;controls.maxDistance=walking?10:170;
   if(walking){cameraY=walk.actor.position.y;cameraDistance=cameraDistances[cameraPreset];controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7).normalize().multiplyScalar(cameraDistance));controls.update();constrainGameplayCamera(0)}else setView(new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
  const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface:planHeight,bounds:PLAN.bounds,
   slots:[...(wellAnchor?[{id:'well',label:'Sumur',anchor:wellAnchor,height:3}]:[]),...(shedAnchor?[{id:'shed',label:'Gudang',anchor:shedAnchor,height:2.65}]:[]),...editorSlots],
+  testPlayer(slot:PlayerClipSlot){
+   walkButton.click();if(!walking)return;
+   if(slot==='hoe'||slot==='water'||slot==='sow'||slot==='harvest'){
+    queuedStudioAction=slot;
+    // Keep this preview separate from real crop actions and inventory.
+    walk?.equip(slot==='hoe');
+   }
+  },
   focus(p){controls.target.copy(p).add(new THREE.Vector3(0,1,0));camera.position.copy(controls.target).add(new THREE.Vector3(9,7,11));controls.update();camera.updateMatrixWorld()},markCaster(o){daylight.markCaster(o)},onCollidersChanged(spec){walk?.setStudioColliders(spec)}
  }):undefined;
  if(!missing.length&&houseAnchor){
-  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements,rockSolids,studio?.colliders()).then(result=>{walk=result;if(studio)walk.setStudioColliders(studio.colliders());daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent=studioMode?'Uji jalan':'Jelajah dengan karakter';if(autoPlay&&!studioMode)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
+  createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements,rockSolids,studio?.colliders()).then(result=>{walk=result;if(studio){walk.setStudioColliders(studio.colliders());void studio.connectPlayer(walk);}daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent=studioMode?'Uji jalan':'Jelajah dengan karakter';if(autoPlay&&!studioMode)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});
  }else{host.dataset.walkReady='false';walkButton.textContent='Aset belum lengkap'}
 
  status.textContent='Lembah Asri — Masterplan 3D v2.7 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
@@ -430,6 +440,8 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    const heading=new THREE.Vector3();camera.getWorldDirection(heading);heading.y=0;heading.normalize();
    const right=new THREE.Vector3(-heading.z,0,heading.x),before=walk.actor.position.clone();
    const dir=heading.multiplyScalar(forward).addScaledVector(right,side);walk.move(dir.x,dir.z,dt,frameTime,touchRun||keys.has('shift'));
+   if(queuedStudioAction&&walk.playStudioFarm(queuedStudioAction))queuedStudioAction=undefined;
+   if(studio)host.dataset.studioClip=walk.studioActiveClip?.name??'';
    updateFarm();refreshFarm();
    host.dataset.swinging=String(walk.swinging);host.dataset.motion=walk.motion;host.dataset.jumping=String(walk.jumping);host.dataset.grounded=String(walk.grounded);host.dataset.jumpPeak=walk.jumpPeak.toFixed(3);host.dataset.jumpCount=String(walk.jumpCount);
    const delta=walk.actor.position.clone().sub(before);const nextY=followJumpCameraHeight(cameraY,walk.actor.position.y,walk.takeoffY,walk.jumping,frameTime);delta.y=nextY-cameraY;cameraY=nextY;camera.position.add(delta);controls.target.add(delta);

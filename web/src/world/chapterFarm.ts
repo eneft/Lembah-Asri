@@ -17,9 +17,9 @@ export class ChapterFarm {
   private onStorage = (e: StorageEvent) => {
     if (e.key === chapterKey || e.key === null) { this.load(); this.refresh(); }
   };
-  constructor(surface: GardenSurface, private readonly layout: 'legacy'|'masterplan'='legacy') {
+  constructor(surface: GardenSurface, private readonly layout: 'legacy'|'masterplan'='legacy', persist=true) {
     this.surface = surface;
-    try { this.storage = window.localStorage; } catch { /* Session play */ }
+    try { if(persist)this.storage = window.localStorage; } catch { /* Session play */ }
     this.load(); this.refresh();
     window.addEventListener('storage', this.onStorage);
   }

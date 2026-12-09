@@ -87,8 +87,25 @@ export async function loadNativeHoe(actor:THREE.Group,locomotion:THREE.Group,ani
  }
  const endingPose=sharedRig?captureCharacterPose(model):undefined;
  resume();
- if(endingPose){const recoveryClip=createHoeRecoveryClip(endingPose,captureCharacterPose(model));recoveryAction=mixer.clipAction(recoveryClip,actor);recoveryAction.setLoop(THREE.LoopOnce,1);recoveryAction.clampWhenFinished=true;}
- return {model,clip,skins,sharedRig,
+ const idlePose=endingPose?captureCharacterPose(model):undefined;
+ function setRecoveryIdle(override?:THREE.AnimationClip){
+  if(!endingPose||!idlePose||recovering)return;
+  const targetPose=new Map(idlePose);
+  if(override)for(const track of override.tracks){
+   const bone=model.getObjectByName(track.name.replace(/\.quaternion$/,''));
+   const joint=bone&&targetPose.get(bone.uuid);
+   if(joint&&track instanceof THREE.QuaternionKeyframeTrack){
+    const values=track.createInterpolant().evaluate(0);
+    targetPose.set(bone.uuid,{...joint,quaternion:new THREE.Quaternion().fromArray(values).normalize()});
+   }
+  }
+  if(recoveryAction){recoveryAction.stop();mixer.uncacheAction(recoveryAction.getClip(),actor);}
+  const recoveryClip=createHoeRecoveryClip(endingPose,targetPose);
+  recoveryAction=mixer.clipAction(recoveryClip,actor);
+  recoveryAction.setLoop(THREE.LoopOnce,1);recoveryAction.clampWhenFinished=true;
+ }
+ setRecoveryIdle();
+ return {model,clip,skins,sharedRig,setRecoveryIdle,
   get recovering(){return recovering;},
   get recoveryTime(){return recoveryTime;},
   recoveryDuration:sharedRig?HOE_RECOVERY_SECONDS:0,

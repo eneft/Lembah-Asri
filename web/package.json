@@ -8,7 +8,7 @@
     "dev": "vite --host 0.0.0.0",
     "prebuild": "node scripts/materialize-front-tree.mjs && node scripts/repair-red-roof-glb.mjs && node --experimental-strip-types --test tests/house-collision.test.mjs && node scripts/build-painted-trees.mjs && node scripts/build-character-clips.mjs",
     "build": "tsc --noEmit && vite build",
-    "test:animation": "node --experimental-strip-types --test tests/character-animation.test.mjs",
+    "test:animation": "node --experimental-strip-types --test tests/character-animation.test.mjs tests/studio-player-clips.test.mjs",
     "test:materials": "node --experimental-strip-types --test tests/hand-painted-materials.test.mjs",
     "test:farm-browser": "node scripts/check-garden-browser.mjs",
     "test:camera-idle": "node --experimental-strip-types --test tests/camera-idle.test.mjs",

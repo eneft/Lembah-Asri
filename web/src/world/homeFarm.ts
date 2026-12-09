@@ -19,10 +19,10 @@ export class HomeFarm {
     if (this.store.sync(event.key)) this.refresh(Date.now());
   };
 
-  constructor(surface: GardenSurface) {
+  constructor(surface: GardenSurface, persist=true) {
     this.surface = surface;
     let storage: Storage | null = null;
-    try { storage = window.localStorage; } catch { /* This session can still play. */ }
+    try { if(persist)storage = window.localStorage; } catch { /* This session can still play. */ }
     this.store = new FarmPlots(storage);
     this.refresh(Date.now());
     window.addEventListener('storage', this.onStorage);

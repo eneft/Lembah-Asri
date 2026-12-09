@@ -13,6 +13,9 @@ import {JumpVfx} from './jumpVfx.ts';
 import {RunVfx} from './runVfx.ts';
 import {HoeSwing} from './hoeSwing.ts';
 import {loadPaintedHoe} from './paintedHoe.ts';
+import {bindStudioPlayerClip,playerMotionSlots,type PlayerClips} from './studioPlayerClips.ts';
+import {createStudioFarmPlayback} from './studioFarmPlayback.ts';
+import type {FarmAction} from './farmPlots.ts';
 import {loadNativeHoe} from './nativeHoe.ts';
 import {makeHouseCollisionMesh} from './houseCollision.ts';
 import {importedTreeRadius,type ImportedTreePlacement} from './importedTreeLayout.ts';
@@ -74,7 +77,12 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const mixer=new THREE.AnimationMixer(model);
  const clips={idle:model.animations[0],walk:THREE.AnimationClip.parse(JSON.parse(String(raw))),run:THREE.AnimationClip.parse(JSON.parse(String(runRaw))),jump:THREE.AnimationClip.parse(JSON.parse(String(jumpRaw)))};
  const actions:Partial<Record<CharacterMotion,THREE.AnimationAction>>={};
- for(const name of ['idle','walk','run','jump'] as const){const clip=clips[name];removeBakedHipTravel(clip,name);clip.name=name;const a=mixer.clipAction(clip);a.setLoop(name==='jump'?THREE.LoopOnce:THREE.LoopRepeat,name==='jump'?1:Infinity);a.clampWhenFinished=name==='jump';actions[name]=a}
+ function bindMotion(name:CharacterMotion,clip:THREE.AnimationClip){
+  const a=mixer.clipAction(clip);a.setLoop(name==='jump'?THREE.LoopOnce:THREE.LoopRepeat,name==='jump'?1:Infinity);
+  a.clampWhenFinished=name==='jump';actions[name]=a;
+ }
+ for(const name of playerMotionSlots){const clip=clips[name];removeBakedHipTravel(clip,name);clip.name=name;bindMotion(name,clip);}
+
  let active=activateCharacterMotion(actions,undefined,'idle',0),landingPose=0;
  actor.visible=false;scene.add(actor);actor.updateMatrixWorld(true);
  const nativeHoe=await loadNativeHoe(actor,model,anisotropy,{mixer,resume:()=>{active=activateCharacterMotion(actions,undefined,'idle',0)}});
@@ -82,19 +90,51 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  actor.userData.nativeHoeAsset=!!nativeHoe;
  const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe,await loadPaintedHoe(),model,(x,z)=>{const river=riverAt(x,z);return bridgeHeight(x,z)!==undefined||river.distance<river.half?undefined:masterplanFarmHeight(x,z)}),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
  let grounded=false,jumping=false,leftGround=false,requested=false,vy=0,vx=0,vz=0,airTime=0,landing=-1,takeoffY=0,jumpPeak=0,jumpCount=0;
- function equip(value:boolean){equipped=value;hoe.updateCarry(value)}
- function swing(groundOffset:number,distance:number,contact:boolean,onImpact?:()=>void){if(hoe.active||jumping||!grounded)return false;hoe.start(THREE.MathUtils.clamp(groundOffset,-.18,.30),distance,contact,onImpact);return true}
- function requestJump(){if(grounded&&!jumping&&!hoe.active)requested=true}
+ const farmMotion=createStudioFarmPlayback(mixer);
+ let studioClips:PlayerClips={},pendingStudioClips:PlayerClips|undefined;
+ const jumpClip=()=>studioClips.jump??clips.jump;
+ const actionBusy=()=>hoe.active||!!farmMotion.slot;
+ function equip(value:boolean){equipped=value;hoe.updateCarry(value,farmMotion.slot==='hoe')}
+ function playStudioFarm(slot:FarmAction,effect?:()=>void){
+  const clip=studioClips[slot];
+  if(!clip||actionBusy()||jumping||!grounded)return false;
+  if(!farmMotion.start(slot,clip,active?actions[active]:undefined,effect))return false;
+  active=undefined;return true;
+ }
+ function cancelStudioFarm(){
+  if(!farmMotion.slot)return;farmMotion.cancel();mixer.stopAllAction();
+  active=activateCharacterMotion(actions,undefined,'idle',0);hoe.updateCarry(equipped);
+ }
+ function installStudioClips(next:PlayerClips){
+  for(const name of playerMotionSlots){
+   if(next[name]===studioClips[name])continue;
+   const old=studioClips[name];actions[name]?.stop();
+   if(old)mixer.uncacheAction(old);
+   if(active===name)active=undefined;
+   bindMotion(name,next[name]??clips[name]);
+   if(name==='idle')nativeHoe?.setRecoveryIdle(next.idle);
+  }
+  for(const name of ['hoe','water','sow','harvest'] as const){const old=studioClips[name];if(old&&old!==next[name])mixer.uncacheAction(old);}
+  studioClips=next;
+ }
+ function swing(groundOffset:number,distance:number,contact:boolean,onImpact?:()=>void){
+  if(actionBusy()||jumping||!grounded)return false;
+  if(studioClips.hoe)return playStudioFarm('hoe',onImpact);
+  hoe.start(THREE.MathUtils.clamp(groundOffset,-.18,.30),distance,contact,onImpact);return true;
+ }
+ function requestJump(){if(grounded&&!jumping&&!actionBusy())requested=true}
+
  // Match Game.ts: render between two completed 60 Hz physics samples.
  const step=1/60,previous=new THREE.Vector3(body.translation().x,body.translation().y,body.translation().z),current=previous.clone();
  let accumulator=0;
  function move(dx:number,dz:number,dt:number,animationDt=dt,sprint=false){
-  if(hoe.active){dx=0;dz=0}
+  if(pendingStudioClips&&!actionBusy()&&!jumping){installStudioClips(pendingStudioClips);pendingStudioClips=undefined;}
+  if(actionBusy()){dx=0;dz=0}
   const old=body.translation(),length=Math.hypot(dx,dz);
   if(length>1){dx/=length;dz/=length}
   const loc=resolveLocomotion(dx,dz,sprint);
   const wantedX=loc.moving?dx*loc.speed:0,wantedZ=loc.moving?dz*loc.speed:0;
-  if(requested&&grounded&&!jumping&&!hoe.active){
+  if(requested&&grounded&&!jumping&&!actionBusy()){
    jumping=true;leftGround=false;airTime=0;landing=-1;vy=MASTERPLAN_JUMP_SPEED;vx=wantedX;vz=wantedZ;takeoffY=old.y-height;jumpPeak=0;jumpCount++;
    controller.disableSnapToGround();controller.disableAutostep();jumpVfx.start(actor.position);
    actions.jump!.time=0;
@@ -119,7 +159,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
     if(!grounded||n.y-height>takeoffY+.08)leftGround=true;
     if(my>0&&m.y<my-.005)vy=Math.min(vy,0);
     // Finish only on actual downward contact, not at the animation duration.
-    if(leftGround&&vy<=0&&grounded){landingPose=jumpPoseTime(clips.jump.duration,airTime,-1);landing=0;vy=0;controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);jumpVfx.land({x:n.x,y:n.y-height,z:n.z})}
+    if(leftGround&&vy<=0&&grounded){landingPose=jumpPoseTime(jumpClip().duration,airTime,-1);landing=0;vy=0;controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);jumpVfx.land({x:n.x,y:n.y-height,z:n.z})}
    }
   }
   actor.position.lerpVectors(previous,current,accumulator/step);
@@ -131,23 +171,31 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
    active=activateCharacterMotion(actions,active,'jump',.08);
    actions.jump!.setEffectiveTimeScale(0);
    // On early contact (stairs or a slope), continue from the actual air pose.
-   actions.jump!.time=landing<0?jumpPoseTime(clips.jump.duration,airTime,-1):
-    THREE.MathUtils.lerp(landingPose,clips.jump.duration,Math.min(1,landing/JUMP_LANDING_SECONDS));
+   actions.jump!.time=landing<0?jumpPoseTime(jumpClip().duration,airTime,-1):
+    THREE.MathUtils.lerp(landingPose,jumpClip().duration,Math.min(1,landing/JUMP_LANDING_SECONDS));
    if(jumpMayFinish(leftGround,grounded,landing))jumping=false;
    if(landing>=0)landing+=animationDt;
   }
   const hoeOwnsMixer=!!nativeHoe?.sharedRig&&hoe.active;
-  if(!jumping&&!hoeOwnsMixer)active=activateCharacterMotion(actions,active,loc.motion,active==='jump'?.12:.16);
-  hoe.restore();if(!hoeOwnsMixer)mixer.update(animationDt);hoe.update(animationDt);hoe.updateCarry(equipped);
+  const customFarm=farmMotion.slot;
+  if(!jumping&&!hoeOwnsMixer&&!customFarm)active=activateCharacterMotion(actions,active,loc.motion,active==='jump'?.12:.16);
+  hoe.restore();if(!hoeOwnsMixer)mixer.update(animationDt);
+  if(customFarm)farmMotion.advance(animationDt,(previous,duration)=>{
+   active=activateCharacterMotion(actions,undefined,'idle',0);
+   if(actions.idle)previous.crossFadeTo(actions.idle,duration,false);
+  });
+  hoe.update(animationDt);hoe.updateCarry(equipped,customFarm==='hoe');
   // Publish the final pose and world translation together, including tool IK.
   actor.updateMatrixWorld(true);
   for(const skeleton of skeletons)skeleton.update();
   jumpVfx.update(animationDt,actor.position,airTime,jumping&&landing<0);
-  runVfx.track(actor.position,moved&&sprint&&grounded&&!jumping&&!hoe.active,animationDt);runVfx.update(animationDt);
+  runVfx.track(actor.position,moved&&sprint&&grounded&&!jumping&&!actionBusy(),animationDt);runVfx.update(animationDt);
  }
 
  move(0,0,1/60);
- return {actor,move,body,world,equip,swing,requestJump,
+ return {actor,move,body,world,equip,swing,requestJump,playStudioFarm,cancelStudioFarm,
+  bindStudioPlayerClip(clip:THREE.AnimationClip){return bindStudioPlayerClip(clip,model);},
+  setStudioClips(clips:PlayerClips){if(studioLayer)pendingStudioClips=clips;},
   setStudioColliders(specs:readonly StudioSolid[]){studioLayer?.replace(specs)},
-  canStartStudioWalk(){return !studioLayer||!world.intersectionWithShape(body.translation(),body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c))},get swinging(){return hoe.active},get grounded(){return grounded},get jumping(){return jumping},get motion(){return active??'idle'},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
+  canStartStudioWalk(){return !studioLayer||!world.intersectionWithShape(body.translation(),body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c))},get swinging(){return actionBusy()},get grounded(){return grounded},get jumping(){return jumping},get motion(){return farmMotion.slot??active??'idle'},get studioActiveClip(){return (farmMotion.slot&&studioClips[farmMotion.slot])||(active&&studioClips[active])||undefined},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
 }

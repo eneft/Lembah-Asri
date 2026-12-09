@@ -375,8 +375,8 @@ export class HoeSwing {
     this.update(0);
   }
 
-  updateCarry(equipped:boolean) {
-    this.carry.visible=!this.nativeHoe?.sharedRig&&equipped&&!this.active&&!!this.carryingHand;
+  updateCarry(equipped:boolean,studioPose=false) {
+    this.carry.visible=(studioPose||!this.nativeHoe?.sharedRig)&&equipped&&!this.active&&!!this.carryingHand;
     if(!this.carry.visible||!this.carryingHand)return;
     // Sample the visible locomotion rig's actual palm on every frame.
     const palm=this.root.worldToLocal(this.palm(this.carryingHand));

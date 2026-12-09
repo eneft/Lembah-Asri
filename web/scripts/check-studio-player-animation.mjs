@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright-core';
+import {AnimationClip,QuaternionKeyframeTrack} from 'three';
+const base=process.env.STUDIO_BASE??'http://127.0.0.1:4173/';
+const clip=(name,duration=1.7)=>new AnimationClip(name,duration,['Hips','Spine','LeftArm'].map(j=>
+ new QuaternionKeyframeTrack('mixamorig:'+j+'.quaternion',[0,duration*.5,duration],[0,0,0,1,0,0,.34,.940425,0,0,0,1])));
+const file=(name,clips)=>({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(clips.map(c=>c.toJSON())))});
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN??'/usr/bin/chromium',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+try{
+ const page=await browser.newPage({viewport:{width:800,height:590},deviceScaleFactor:.75});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const host=page.locator('.masterplan-shell'),studio=page.getByRole('region',{name:'Studio Lembah Asri'});
+ const player=studio.locator('[data-player]');
+ const select=player.locator('[data-player-slot]');
+ const upload=player.locator('[data-player-file]');
+ const status=player.locator('[data-player-status]');
+ const open=async()=>{await page.goto(base+'?masterplan=1&studio=1',{waitUntil:'commit',timeout:120000});
+  await player.locator('summary').click({timeout:120000});await page.waitForFunction(()=>document.querySelector('[data-player-controls]')?.disabled===false,null,{timeout:120000});};
+ const waitClip=async(name)=>page.waitForFunction(n=>document.querySelector('.masterplan-shell')?.dataset.studioClip===n,name,{timeout:60000});
+ const waitIdle=async()=>page.waitForFunction(()=>document.querySelector('.masterplan-shell')?.dataset.motion==='idle',null,{timeout:60000});
+ const leave=async()=>{await page.getByRole('button',{name:'Kembali ke Studio'}).evaluate(b=>b.click());await studio.waitFor({timeout:60000});};
+ await open();
+ assert.deepEqual(await select.locator('option').evaluateAll(o=>o.map(n=>n.value)),['idle','walk','run','jump','hoe','water','sow','harvest']);
+ await select.selectOption('water');
+ await upload.setInputFiles(file('kebun.json',[clip('Siram Studio'),clip('Tanam Studio')]));
+ await player.locator('[data-player-choice]').selectOption('0');
+ await status.waitFor();
+ assert.match(await player.locator('[data-player-current]').textContent(),/Aktif: Siram Studio/);
+ await player.getByRole('button',{name:'Coba animasi'}).evaluate(b=>b.click());
+ await waitClip('Siram Studio');assert.equal(await host.getAttribute('data-motion'),'water');
+ await waitIdle();
+ assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.includes('home-garden'))),false,'Studio must not write public crop saves');
+ await leave();
+ await select.selectOption('hoe');
+ await upload.setInputFiles(file('cangkul.json',[clip('Cangkul Studio')]));
+ await page.waitForFunction(()=>document.querySelector('[data-player-current]')?.textContent.includes('Cangkul Studio'));
+ await select.selectOption('idle');
+ await upload.setInputFiles(file('idle.json',[clip('Idle Studio')]));
+ await page.waitForFunction(()=>document.querySelector('[data-player-current]')?.textContent.includes('Idle Studio'));
+ await studio.getByRole('button',{name:'Simpan draf lokal'}).evaluate(b=>b.click());
+ await page.waitForFunction(()=>document.querySelector('[data-note]').textContent.includes('Draf disimpan'));
+ await open();
+ assert.match(await player.locator('[data-player-current]').textContent(),/Aktif: Idle Studio/);
+ await page.getByRole('button',{name:'Uji jalan'}).evaluate(b=>b.click());
+ await waitClip('Idle Studio');
+ const action=page.getByRole('button',{name:'Action',exact:true});
+ await action.waitFor({timeout:60000});
+ const ground=()=>page.waitForFunction(()=>document.querySelector('[data-grounded="true"][data-swinging="false"]'),null,{timeout:60000});
+ await ground();
+ async function hold(keys,axis,target){for(const k of keys)await page.keyboard.down(k);try{
+  await page.waitForFunction(({axis,target})=>{const pos=Number(document.querySelector('[data-walk-position]').dataset.walkPosition.split(',')[axis]);return axis===0?pos>target:pos<target;},{axis,target},{timeout:120000});
+ }finally{for(const k of keys)await page.keyboard.up(k);}}
+ await hold(['d','s'],0,-20.8);await hold(['w','d'],2,5.1);await ground();
+ await page.waitForFunction(()=>!!document.querySelector('[data-farm-plot]')?.dataset.farmPlot,null,{timeout:25000});
+ await action.evaluate(b=>b.click());await waitClip('Cangkul Studio');await waitIdle();
+ assert.match(await host.getAttribute('data-farm-actions'),/water/,'actual hoe action tilled the selected plot');
+ await page.getByRole('button',{name:'Siram',exact:true}).evaluate(b=>b.click());
+ await action.evaluate(b=>b.click());await waitClip('Siram Studio');await waitIdle();
+ assert.doesNotMatch(await host.getAttribute('data-farm-actions'),/water/,'normal watering action also changes the crop');
+ assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.includes('home-garden'))),false);
+ await leave();
+ await select.selectOption('water');await player.getByRole('button',{name:'Pakai bawaan'}).evaluate(b=>b.click());
+ assert.match(await player.locator('[data-player-current]').textContent(),/Belum ada klip/);
+ await page.goto(base+'?masterplan=1',{waitUntil:'commit',timeout:120000});
+ await page.getByRole('button',{name:'Jelajah dengan karakter'}).waitFor({timeout:120000});
+ assert.equal(await player.count(),0);assert.deepEqual(errors,[]);
+ console.log('Studio: 8 slots, clip selection, player idle and farm overrides, save/reload, isolated crop actions, and normal game isolation verified.');
+}finally{await browser.close();}
