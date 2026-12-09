@@ -36,3 +36,26 @@ test('same-rig quaternion data round-trips and unrecognized file payloads are no
  c.tracks[0].values[3]=0;
  assert.throws(()=>validateGameRelease({schema:1,objects:{},clips:{water:c}}),/Rotasi/);
 });
+test('paint publishes atomically, survives older drafts, clears explicitly, and rolls back',async()=>{
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile('drizzle/0000_release.sql','utf8'));
+ try{
+  const email='owner@example.invalid',origin='https://tests.example.invalid';
+  const DB={prepare(sql){let args=[];const s=sqlite.prepare(sql);return {bind(...v){args=v;return this;},first(){return s.get(...args);},run(){return {meta:{changes:s.run(...args).changes}};}};}};
+  const call=(path,body)=>service.fetch(new Request(origin+path,{method:body?'POST':'GET',body:body&&JSON.stringify(body),
+   headers:{'Content-Type':'application/json',origin,'oai-authenticated-user-id':'test','oai-authenticated-user-email':email}}),{PUBLISH_OWNER_EMAIL:email,DB});
+  const live=async()=>await (await call('/api/live')).json();
+  const post=async(base,data)=>{
+   const resp=await call('/api/publish',{base,data});
+   assert.equal(resp.status,201);return (await resp.json()).version;
+  };
+  const terrain={x:80,z:100,w:2,h:2,pixels:btoa(String.fromCharCode(255,128,1,200))};
+  const first=await post('base',{...emptyRelease(),terrain});
+  assert.deepEqual((await live()).data.terrain,terrain);
+  const older=await post(first,emptyRelease());
+  assert.deepEqual((await live()).data.terrain,terrain);
+  const cleared=await post(older,{...emptyRelease(),terrain:null});
+  assert.equal((await live()).data.terrain,null);
+  assert.equal((await call('/api/rollback',{base:cleared})).status,201);
+  assert.deepEqual((await live()).data.terrain,terrain);
+ }finally{sqlite.close();}
+});

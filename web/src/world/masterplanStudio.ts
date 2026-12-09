@@ -1,10 +1,12 @@
-import {emptyRelease,studioCopySource,STUDIO_COPY_LIMIT,STUDIO_HEIGHT_LIMIT} from './studioReleaseData.ts';
+import {emptyRelease,studioCopySource,STUDIO_COPY_LIMIT,STUDIO_HEIGHT_LIMIT,type ReleaseTerrainPaint} from './studioReleaseData.ts';
 import {openReleasePortal,readReleaseClip,serializeReleaseClip,RELEASE_ORIGIN,type ActiveRelease} from './studioReleaseClient.ts';
 import {studioSolid,type StudioSolid} from './masterplanStudioCollision.ts';
 import {PLAYER_CLIP_LABELS,playerClipSlots,readPlayerClips,type PlayerClipSlot,type PlayerClipDraft,type PlayerClips} from './studioPlayerClips.ts';
 import {copyStudioSlot,type StudioSlot} from './masterplanStudioSlots.ts';
 import {projectStudioAxis,studioAxisDistance,type StudioAxis} from './studioDragAxis.ts';
 import * as THREE from 'three';
+import {mountStudioTerrainBrush} from './studioTerrainBrush.ts';
+import type {StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -14,7 +16,7 @@ type Layout={x:number;y:number;z:number;yaw:number;scale:number};
 type Draft=Record<string,Layout & {asset?:File;clip?:string;deleted?:boolean}>;
 type Kit={root:THREE.Object3D;clips:THREE.AnimationClip[]; footprint:{halfX:number;halfY:number;halfZ:number}};
 const ID='lembah-asri-studio-v1';
-type StoredDraft={objects:Draft;player:PlayerClipDraft};
+type StoredDraft={objects:Draft;player:PlayerClipDraft;terrain?:ReleaseTerrainPaint|null};
 function storage(write?:StoredDraft):Promise<StoredDraft>{
  return new Promise((resolve,reject)=>{
   const open=indexedDB.open(ID,1);
@@ -25,7 +27,8 @@ function storage(write?:StoredDraft):Promise<StoredDraft>{
    const store=tx.objectStore('draft');
    const entry=write?store.put(write.objects,'masterplan'):store.get('masterplan');
    const player=write?store.put(write.player,'player-animation'):store.get('player-animation');
-   tx.oncomplete=()=>{db.close();resolve(write??{objects:entry.result??{},player:player.result??{}})};
+   const paint=write?store.put(write.terrain,'masterplan-terrain-paint'):store.get('masterplan-terrain-paint');
+   tx.oncomplete=()=>{db.close();resolve(write??{objects:entry.result??{},player:player.result??{},terrain:paint.result})};
 
    tx.onerror=tx.onabort=()=>{db.close();reject(tx.error)};
   };
@@ -35,12 +38,12 @@ export function mountMasterplanStudio(o:{
  host:HTMLElement;canvas:HTMLCanvasElement;camera:THREE.Camera;ground:THREE.Mesh;
  scene:THREE.Scene;surface:(x:number,z:number)=>number;
  bounds:{minX:number;maxX:number;minZ:number;maxZ:number};
- slots:StudioSlot[];release?:ActiveRelease;testPlayer:(slot:PlayerClipSlot)=>void;focus:(p:THREE.Vector3)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;
+ slots:StudioSlot[];release?:ActiveRelease;terrainPaint?:StudioTerrainLayer;testPlayer:(slot:PlayerClipSlot)=>void;focus:(p:THREE.Vector3)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;
 }){
  const panel=document.createElement('section');
  panel.setAttribute('aria-label','Studio Lembah Asri');
  panel.style.cssText='position:absolute;z-index:10;right:10px;bottom:10px;box-sizing:border-box;width:min(320px,calc(100vw - 20px));max-height:65%;overflow:auto;padding:12px;border:1px solid #bd9b68;border-radius:12px;background:#fff8e8;color:#332416;font:14px system-ui;box-shadow:0 3px 15px #0003';
- panel.innerHTML='<strong>Studio Lembah Asri</strong><details style="margin-top:8px" data-player><summary><strong>Animasi pemain</strong></summary><fieldset data-player-controls disabled style="margin:6px 0;padding:6px"><label>Gerakan <select data-player-slot></select></label><p>Gunakan klip dari rig karakter yang sama. Model, tekstur, dan fisika pemain tidak diganti.</p><label>File klip (.fbx, .glb, .json)<input data-player-file type="file" accept=".fbx,.glb,.json" style="width:100%"></label><label data-player-choice-row hidden>Klip dalam file <select data-player-choice></select></label><p data-player-current></p><button type="button" data-player-test>Coba animasi</button> <button type="button" data-player-reset>Pakai bawaan</button><p aria-live="polite" data-player-status>Menunggu karakter dimuat…</p></fieldset></details><p>Klik atau seret objek di map. Seret tanah kosong untuk memutar kamera.</p><label>Objek <select data-slot></select></label><div><label><input type="checkbox" data-drag checked> Seret objek di map</label></div><label>Kunci drag <select data-axis><option value="xz">XZ · ikuti tanah</option><option value="x">X saja</option><option value="y">Y saja · tinggi</option><option value="z">Z saja</option></select></label><div data-layout style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"></div><button type="button" data-focus>Lihat objek</button> <button type="button" data-place>Pilih titik di map</button> <button type="button" data-duplicate>Duplikat objek</button> <button type="button" data-delete>Hapus objek</button><hr><label>Ganti model (GLB/FBX)<input data-file style="width:100%" type="file" accept=".glb,.fbx"></label><label>Animasi model <select data-clip></select></label><hr><label><input type="checkbox" data-boxes> Lihat area tabrak</label><hr><button type="button" data-reset>Reset ke bawaan</button> <button type="button" data-save>Simpan draf lokal</button><hr><button type="button" data-publish disabled>Publish ke game</button> <a data-publish-history target="_blank" rel="noopener noreferrer">Versi &amp; rollback</a><p role="status" data-note></p>';
+ panel.innerHTML='<strong>Studio Lembah Asri</strong><details style="margin-top:8px" data-player><summary><strong>Animasi pemain</strong></summary><fieldset data-player-controls disabled style="margin:6px 0;padding:6px"><label>Gerakan <select data-player-slot></select></label><p>Gunakan klip dari rig karakter yang sama. Model, tekstur, dan fisika pemain tidak diganti.</p><label>File klip (.fbx, .glb, .json)<input data-player-file type="file" accept=".fbx,.glb,.json" style="width:100%"></label><label data-player-choice-row hidden>Klip dalam file <select data-player-choice></select></label><p data-player-current></p><button type="button" data-player-test>Coba animasi</button> <button type="button" data-player-reset>Pakai bawaan</button><p aria-live="polite" data-player-status>Menunggu karakter dimuat…</p></fieldset></details><details data-terrain-paint style="margin:8px 0"></details><p>Klik atau seret objek di map. Seret tanah kosong untuk memutar kamera.</p><label>Objek <select data-slot></select></label><div><label><input type="checkbox" data-drag checked> Seret objek di map</label></div><label>Kunci drag <select data-axis><option value="xz">XZ · ikuti tanah</option><option value="x">X saja</option><option value="y">Y saja · tinggi</option><option value="z">Z saja</option></select></label><div data-layout style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"></div><button type="button" data-focus>Lihat objek</button> <button type="button" data-place>Pilih titik di map</button> <button type="button" data-duplicate>Duplikat objek</button> <button type="button" data-delete>Hapus objek</button><hr><label>Ganti model (GLB/FBX)<input data-file style="width:100%" type="file" accept=".glb,.fbx"></label><label>Animasi model <select data-clip></select></label><hr><label><input type="checkbox" data-boxes> Lihat area tabrak</label><hr><button type="button" data-reset>Reset ke bawaan</button> <button type="button" data-save>Simpan draf lokal</button><hr><button type="button" data-publish disabled>Publish ke game</button> <a data-publish-history target="_blank" rel="noopener noreferrer">Versi &amp; rollback</a><p role="status" data-note></p>';
  o.host.append(panel);
  const q=<T extends HTMLElement>(sel:string)=>panel.querySelector<T>(sel)!;
  const slot=q<HTMLSelectElement>('[data-slot]'),clip=q<HTMLSelectElement>('[data-clip]'),file=q<HTMLInputElement>('[data-file]'),note=q('[data-note]'),place=q<HTMLButtonElement>('[data-place]');
@@ -289,7 +292,7 @@ export function mountMasterplanStudio(o:{
   }finally{busy=false;save.disabled=playerBusy;show();}
  };
  q('[data-focus]').onclick=()=>o.focus(slotsById.get(slot.value)!.anchor.position);
- place.onclick=()=>{if(busy)return;placing=!placing;place.textContent=placing?'Batalkan penempatan':'Pilih titik di map';note.textContent=placing?'Ketuk permukaan tanah untuk memindahkan objek.':''};
+ place.onclick=()=>{if(busy)return;terrainBrush?.disable();placing=!placing;place.textContent=placing?'Batalkan penempatan':'Pilih titik di map';note.textContent=placing?'Ketuk permukaan tanah untuk memindahkan objek.':''};
  const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
  function aim(event:MouseEvent){
   const b=o.canvas.getBoundingClientRect();
@@ -308,6 +311,12 @@ export function mountMasterplanStudio(o:{
      &&!(target.instance?.mesh===hit.object&&kits.has(target.id)))return target;
   }
  }
+ const brushPanel=q<HTMLDetailsElement>('[data-terrain-paint]');
+ const terrainBrush=o.terrainPaint?mountStudioTerrainBrush({container:brushPanel,canvas:o.canvas,scene:o.scene,surface:o.surface,terrain:o.terrainPaint,
+  hit:(event)=>{o.camera.updateMatrixWorld();aim(event);return groundHit()?.point;},canEdit:()=>!busy&&!playing,
+  enabled(){release();placing=false;place.textContent='Pilih titik di map';},note(message){note.textContent=message;}
+ }):undefined;
+ brushPanel.hidden=!terrainBrush;
  const dragPlane=new THREE.Plane(),dragPoint=new THREE.Vector3();
  let drag:{id:string;pointer:number;x:number;y:number;axis:StudioAxis;origin:THREE.Vector3;projected?:THREE.Vector2;startHit?:THREE.Vector3;shifted:boolean;before?:Draft[string]}|undefined;
  function release(cancel=false){
@@ -319,7 +328,7 @@ export function mountMasterplanStudio(o:{
   o.canvas.style.cursor='';
  }
  o.canvas.addEventListener('pointerdown',event=>{
-  if(!dragEnabled.checked||placing||busy||playing||event.button!==0||!event.isPrimary)return;
+  if(terrainBrush?.active()||!dragEnabled.checked||placing||busy||playing||event.button!==0||!event.isPrimary)return;
   const s=pick(event);if(!s)return;
   slot.value=s.id;show();
   const axis=axisField.value as StudioAxis,origin=s.anchor.position.clone(),rect=o.canvas.getBoundingClientRect();
@@ -363,7 +372,7 @@ export function mountMasterplanStudio(o:{
  o.canvas.addEventListener('pointercancel',event=>{if(event.pointerId===drag?.pointer)release(true);},true);
  o.canvas.addEventListener('lostpointercapture',event=>{if(event.pointerId===drag?.pointer)release(true);});
  o.canvas.addEventListener('click',event=>{
-  if(!placing||busy||playing)return;
+  if(terrainBrush?.active()||!placing||busy||playing)return;
   aim(event);
   const hit=groundHit();if(!hit)return;
   placing=false;place.textContent='Pilih titik di map';change({x:hit.point.x,z:hit.point.z});
@@ -371,8 +380,8 @@ export function mountMasterplanStudio(o:{
  syncColliders();
  save.disabled=true;
  save.onclick=async()=>{
-  if(busy||playerBusy)return;busy=true;save.disabled=true;
-  try{await storage({objects:Object.fromEntries(Object.entries(draft).filter(([id,entry])=>!studioCopySource(id)||!entry.deleted||publishedCopies.has(id))),player:playerDraft});note.textContent='Draf disimpan di browser ini.'}
+  if(busy||playerBusy)return;terrainBrush?.stop();busy=true;save.disabled=true;
+  try{await storage({objects:Object.fromEntries(Object.entries(draft).filter(([id,entry])=>!studioCopySource(id)||!entry.deleted||publishedCopies.has(id))),player:playerDraft,terrain:terrainBrush?.draft()});note.textContent='Draf disimpan di browser ini.'}
   catch{note.textContent='Browser gagal menyimpan draf. Periksa ruang penyimpanan.'}
   finally{busy=false;save.disabled=playerBusy}
  };
@@ -380,7 +389,9 @@ export function mountMasterplanStudio(o:{
   if(!o.release||busy||playerBusy||!playerConnection)return;
   try{
    if(!playerConnection.canPublishStudioSpawn())throw Error('Area mulai pemain tertutup objek. Geser objek sebelum Publish.');
-   const payload=emptyRelease();
+   terrainBrush?.stop();
+   const payload=emptyRelease(),paint=terrainBrush?.draft();
+   if(paint!==undefined)payload.terrain=paint;
    for(const [id,p] of Object.entries(draft)){
     if(id==='actor'||(studioCopySource(id)&&p.deleted))continue;
     if(p.asset)throw Error('Draf ini berisi model pengganti. Publish saat ini mendukung layout dan klip pemain saja.');
@@ -393,7 +404,7 @@ export function mountMasterplanStudio(o:{
  show();
  void (async()=>{
   let failed=false;
-  try{const current=await saved;if(!playerConnection)playerDraft={...current.player};for(const [id,entry] of Object.entries({...o.release?.data.objects,...current.objects} as Draft)){
+  try{const current=await saved;terrainBrush?.restore(current.terrain);if(!playerConnection)playerDraft={...current.player};for(const [id,entry] of Object.entries({...o.release?.data.objects,...current.objects} as Draft)){
    if(!slotsById.has(id)&&!addCopy(id,{...entry,y:entry.y??0}))continue;
    try{if(entry.asset)await replace(id,entry.asset);draft[id]=entry;draft[id]={...entry,...transform(id,entry)};slotsById.get(id)!.settle?.();if(entry.clip)play(id,entry.clip);}
    catch{failed=true;}
@@ -401,6 +412,6 @@ export function mountMasterplanStudio(o:{
   finally{busy=false;save.disabled=playerBusy;for(const [id,opt] of options)if(draft[id]?.deleted)opt.textContent=slotsById.get(id)!.label+' (dihapus)';syncColliders();show();showPlayer();if(failed)note.textContent='Sebagian draf lokal tidak dapat dipulihkan.';}
  })();
  return {colliders,connectPlayer,isReady:()=>!busy&&!playerBusy,setPlaying(active:boolean){
-  release();playing=active;panel.hidden=active;placing=false;place.textContent='Pilih titik di map';
+  release();terrainBrush?.disable();playing=active;panel.hidden=active;placing=false;place.textContent='Pilih titik di map';
  },warn(message:string){note.textContent=message},update(dt:number){for(const mixer of mixers.values())mixer.update(dt)}};
 }

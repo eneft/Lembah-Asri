@@ -10,6 +10,7 @@ import {createMasterplanTerrain,TERRAIN_UV_REVISION} from './masterplanTerrain.t
 import {exportMasterplan} from './masterplanExport.ts';
 import {followJumpCameraHeight} from './characterAnimation.ts';
 import * as THREE from 'three';
+import {createStudioTerrainLayer} from './studioTerrainLayer.ts';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -76,7 +77,10 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const p=g.attributes.position,weights=new Float32Array(p.count);
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,planHeight(x,z));weights[i]=earthWeight(x,z)}
  g.setAttribute('earthWeight',new THREE.BufferAttribute(weights,1));g.computeVertexNormals();
- const ground=createMasterplanTerrain(renderer,g,grass,earth);scene.add(ground);
+ const release=await releaseRead;
+ const published=release&&release.version!=='base'?release:undefined;
+ const terrainPaint=studioMode||published?.data.terrain?createStudioTerrainLayer(PLAN.bounds,published?.data.terrain):undefined;
+ const ground=createMasterplanTerrain(renderer,g,grass,earth,terrainPaint);scene.add(ground);
  const sampleGround=groundSampler(g);
  // Sink only the visual trunk base into the real triangulated slope. Keep X/Z and colliders unchanged.
  const treeRoot=(x:number,z:number,r:number)=>Math.min(sampleGround(x,z),sampleGround(x-r,z),sampleGround(x+r,z),sampleGround(x,z-r),sampleGround(x,z+r))-.025;
@@ -157,8 +161,6 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const farm=storyMode?new ChapterFarm(farmSurface,'masterplan',!studioMode):new HomeFarm(farmSurface,!studioMode);
  const gm=new THREE.Mesh(gardenG,gardenMaterial);gm.name='Existing front garden rows';scene.add(gm);
  // Stable full-world geometry, with authored root masks and geometry-only LOD.
- const release=await releaseRead;
- const published=release&&release.version!=='base'?release:undefined;
  const editable=studioMode||!!(published&&Object.keys(published.data.objects).length);
  if(published)host.dataset.releaseVersion=published.version;
  const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed,rockPaint:await loadPlainRockPaint()});
@@ -174,7 +176,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
  const importedBanana=await loadImportedBanana(loader).catch(error=>{console.warn('Imported banana unavailable; retaining existing model',error);return undefined});
- const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture,bank.geometry,importedBanana);scene.add(meadow.group);
+ const meadow=createMasterplanMeadow(g,ground.material.map as THREE.CanvasTexture,bank.geometry,importedBanana,terrainPaint);scene.add(meadow.group);
  if(editable){
   const bananas=meadow.group.getObjectByName('Existing painted banana clumps');
   if(bananas instanceof THREE.InstancedMesh)MASTERPLAN_BANANAS.forEach((p,i)=>{
@@ -425,7 +427,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  };
  const releaseSlots:StudioSlot[]=[...(wellAnchor?[{id:'well',label:'Sumur',anchor:wellAnchor,height:3}]:[]),...(shedAnchor?[{id:'shed',label:'Gudang',anchor:shedAnchor,height:2.65}]:[]),...editorSlots];
  const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,planHeight,published.data,scene,daylight.markCaster):undefined;
- const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface:planHeight,bounds:PLAN.bounds,slots:releaseSlots,release,
+ const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface:planHeight,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,
   testPlayer(slot:PlayerClipSlot){
    walkButton.click();if(!walking)return;
    if(slot==='hoe'||slot==='water'||slot==='sow'||slot==='harvest'){

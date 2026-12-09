@@ -1,0 +1,38 @@
+import * as THREE from 'three';
+import {TERRAIN_PAINT_SIZE,type ReleaseTerrainPaint} from './studioReleaseData.ts';
+import {readTerrainMask,packTerrainMask,stampTerrain,type PaintBounds,type PaintBrush} from './studioTerrainMask.ts';
+
+export function createStudioTerrainLayer(bounds:PaintBounds,data?:ReleaseTerrainPaint|null){
+ const bytes=readTerrainMask(data);
+ const texture=new THREE.DataTexture(bytes,TERRAIN_PAINT_SIZE,TERRAIN_PAINT_SIZE,THREE.RedFormat,THREE.UnsignedByteType);
+ texture.minFilter=texture.magFilter=THREE.LinearFilter;
+ texture.name='Studio terrain paint';texture.needsUpdate=true;
+ const uniforms={studioTerrainMask:{value:texture},studioTerrainRect:{value:new THREE.Vector4(bounds.minX,bounds.minZ,bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ)}};
+ return {uniforms,snapshot:()=>bytes.slice(),replace(snapshot:Uint8Array){bytes.set(snapshot);texture.needsUpdate=true;},
+  encode:()=>packTerrainMask(bytes),apply(value:ReleaseTerrainPaint|null){bytes.set(readTerrainMask(value));texture.needsUpdate=true;},
+  stamp(x:number,z:number,brush:PaintBrush,baseline:Uint8Array){return stampTerrain(bytes,bounds,x,z,brush,baseline);},flush(){texture.needsUpdate=true;}};
+}
+export type StudioTerrainLayer=ReturnType<typeof createStudioTerrainLayer>;
+export const terrainMaskGLSL=`
+uniform sampler2D studioTerrainMask;
+uniform vec4 studioTerrainRect;
+float studioTerrainAt(vec2 p){
+ return (texture2D(studioTerrainMask,(p-studioTerrainRect.xy)/studioTerrainRect.zw).r*255.-128.)/127.;
+}`;
+
+export function maskMeadowMaterial(material:THREE.MeshBasicMaterial,layer:StudioTerrainLayer){
+ const previous=material.onBeforeCompile,cache=material.customProgramCacheKey.bind(material);
+ const key=cache();
+ material.onBeforeCompile=function(shader,renderer){
+  previous.call(this,shader,renderer);
+  Object.assign(shader.uniforms,layer.uniforms);
+  shader.vertexShader=terrainMaskGLSL+'\nvarying float studioMeadowVis;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  vec2 studioRoot=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz;
+  float studioNoise=fract(sin(dot(studioRoot,vec2(127.1,311.7)))*43758.5453);
+  float studioDirt=clamp(studioTerrainAt(studioRoot),0.,1.);
+  studioMeadowVis=step(studioDirt,studioNoise);
+  `);
+  shader.fragmentShader='varying float studioMeadowVis;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(studioMeadowVis<.5)discard;');
+ };
+ material.customProgramCacheKey=()=>key+'-studio-terrain';
+}
