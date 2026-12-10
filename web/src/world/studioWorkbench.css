@@ -150,3 +150,29 @@
   .studio-workbench .sw-status {gap:7px;padding-inline:8px;font-size:11px}
   .studio-workbench .sw-status p {font-size:11px}
 }
+
+/* Persistent draft and object editing controls. */
+.studio-workbench .sw-release-actions { min-width:0 }
+.studio-workbench .sw-save-actions { display:flex;gap:6px }
+.studio-workbench .sw-draft-badge {color:var(--sw-muted);white-space:nowrap;font-size:11px;font-weight:620}
+.studio-workbench .sw-draft-badge[data-draft-dirty="true"] {color:var(--sw-accent)}
+.studio-workbench .sw-edittools,.studio-workbench .sw-gizmo-modes {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:5px}
+.studio-workbench .sw-edittools {padding:8px 9px 0}
+.studio-workbench .sw-gizmo-modes {margin:0 0 8px}
+.studio-workbench .sw-gizmo-modes button {min-height:29px;font-size:11px;padding:3px}
+.studio-workbench .sw-gizmo-modes [aria-pressed="true"] {background:var(--sw-selected);color:var(--sw-accent)}
+@media(max-width:1000px){.studio-workbench .sw-draft-badge{font-size:10px}}
+@media(max-width:680px){
+ .studio-workbench {--sw-top:90px;--sw-gutter:7px}
+ .studio-workbench .sw-toolbar {grid-template-columns:minmax(0,1fr) auto;grid-template-rows:42px 40px;gap:0 5px}
+ .studio-workbench .sw-brand {grid-column:1;grid-row:1}
+ .studio-workbench .sw-release-actions {grid-column:2;grid-row:1;gap:4px}
+ .studio-workbench .sw-view-controls {grid-column:1/-1;grid-row:2;justify-content:center}
+ .studio-workbench .sw-release-actions button {font-size:10px;min-height:31px;padding:4px 6px;white-space:nowrap}
+}
+@media(max-width:410px){
+ .studio-workbench .sw-brand strong {font-size:11px}
+ .studio-workbench .sw-brand small,.studio-workbench .sw-mark {display:none}
+ .studio-workbench .sw-save-actions {gap:3px}
+ .studio-workbench .sw-draft-badge {max-width:65px;white-space:normal;line-height:1.1}
+}

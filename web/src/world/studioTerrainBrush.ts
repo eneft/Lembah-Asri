@@ -6,7 +6,7 @@ import type {ReleaseTerrainPaint} from './studioReleaseData.ts';
 export function mountStudioTerrainBrush(o:{
  container:HTMLElement;canvas:HTMLCanvasElement;scene:THREE.Scene;surface:(x:number,z:number)=>number;
  terrain:StudioTerrainLayer;hit:(event:PointerEvent,bankOnly?:boolean)=>THREE.Vector3|undefined;
- canEdit:()=>boolean;enabled:()=>void;note:(message:string)=>void;
+ onDirty?:()=>void;canEdit:()=>boolean;enabled:()=>void;note:(message:string)=>void;
 }){
  const field=o.container;
  field.innerHTML=`<summary><strong>Cat tekstur terrain</strong></summary>
@@ -56,6 +56,7 @@ export function mountStudioTerrainBrush(o:{
  function changeMarker(before:PaintState){
   edited||=o.terrain.snapshot().some((value,i)=>value!==before.base[i]);
   riverEdited||=o.terrain.riverSnapshot().some((value,i)=>value!==before.river[i]);
+  o.onDirty?.();
   refresh();o.note('Cat terrain berubah. Simpan draf lokal atau Publish ke game.');
  }
  function stamp(x:number,z:number,brush:PaintBrush,before:PaintState){

@@ -453,7 +453,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const releasedModelMixers:THREE.AnimationMixer[]=[];
  const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,surface,published.data,scene,daylight.markCaster,await preparePublishedStudioModels(published.data),releasedModelMixers):undefined;
- const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,viewTools:buttons,canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,paintBank:bank,paintBankHeight:(x,z)=>meadow.bankAt?.(x,z)?.height,
+ const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,viewTools:buttons,lockCamera(locked){controls.enabled=!locked},canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,paintBank:bank,paintBankHeight:(x,z)=>meadow.bankAt?.(x,z)?.height,
   onTerrainChanged(){renderer.shadowMap.needsUpdate=true;syncContourPhysics();},
   testWalk(){if(walkButton.disabled){studio?.warn('Tunggu karakter selesai dimuat.');return;}walkButton.click();},
   testPlayer(slot:PlayerClipSlot){

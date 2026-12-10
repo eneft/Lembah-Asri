@@ -19,9 +19,12 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
     <details class="sw-view" data-view-menu><summary>${camera}<span>Kamera</span></summary><div data-view-body></div></details>
     <button type="button" aria-controls="studio-inspector" data-dock-toggle="inspector" title="Tampilkan atau sembunyikan properti">${sliders}<span>Properti</span></button>
    </div>
-   <div class="sw-release-actions" data-edit-actions>
+   <div class="sw-release-actions">
+    <span class="sw-draft-badge" data-draft-status></span>
+    <div class="sw-save-actions" data-edit-actions>
     <button type="button" data-save>Simpan draf lokal</button>
     <button type="button" class="sw-primary" data-publish disabled>Publish ke game</button>
+    </div>
    </div>
   </header>
   <aside class="sw-dock sw-outliner" id="studio-outliner" aria-label="Daftar objek" data-dock="outliner">
@@ -35,6 +38,10 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
    <header class="sw-dock-title"><strong>Properties</strong><span>INSPECTOR</span></header>
    <div class="sw-inspector-scroll">
     <div data-edit-inspector>
+     <div class="sw-edittools" aria-label="Aksi edit objek">
+      <button type="button" data-history-undo disabled title="Batalkan edit objek (Ctrl/Cmd+Z)">↶ <span>Undo</span></button>
+      <button type="button" data-history-redo disabled title="Ulangi edit objek (Ctrl/Cmd+Shift+Z)">↷ <span>Redo</span></button>
+     </div>
      <div class="sw-tabs" role="tablist" aria-label="Alat Studio">
       <button role="tab" type="button" id="studio-tab-object" aria-controls="studio-panel-object" data-property-tab="object">Objek</button>
       <button role="tab" type="button" id="studio-tab-terrain" aria-controls="studio-panel-terrain" data-property-tab="terrain">Terrain</button>
@@ -42,7 +49,12 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
      </div>
      <div class="sw-inspector-content" data-property-panel="object" id="studio-panel-object" role="tabpanel" aria-labelledby="studio-tab-object">
       <div class="sw-selected">${box}<strong data-selected-name>Objek terpilih</strong></div>
-      <section class="sw-block"><h3>Transform</h3><div class="sw-transforms" data-layout></div>
+      <section class="sw-block"><h3>Transform</h3>
+       <div class="sw-gizmo-modes" aria-label="Alat viewport">
+        <button type="button" data-gizmo-mode="translate" aria-pressed="true" title="Geser lewat panah XYZ">Geser XYZ</button>
+        <button type="button" data-gizmo-mode="rotate" aria-pressed="false" title="Putar objek pada sumbu Y">Putar Y</button>
+        <button type="button" data-gizmo-mode="off" aria-pressed="false" title="Sembunyikan gizmo">Gizmo off</button>
+       </div><div class="sw-transforms" data-layout></div>
        <label class="sw-check"><input type="checkbox" data-drag checked> Seret objek di map</label>
        <label>Kunci drag <select data-axis><option value="xz">XZ · ikuti tanah</option><option value="x">X saja</option><option value="y">Y saja · tinggi</option><option value="z">Z saja</option></select></label>
        <div class="sw-grid"><button type="button" data-focus>Lihat objek</button><button type="button" data-place>Pilih titik di map</button><button type="button" data-duplicate>Duplikat objek</button><button class="sw-danger" type="button" data-delete>Hapus objek</button></div>

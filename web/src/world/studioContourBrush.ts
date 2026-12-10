@@ -5,7 +5,7 @@ import {contourWeight,type SculptMode} from './studioContourData.ts';
 
 export function mountStudioContourBrush(o:{
  panel:HTMLDetailsElement;canvas:HTMLCanvasElement;scene:THREE.Scene;layer:StudioContourLayer;
- canEdit:()=>boolean;onEnable:()=>void;onCommit:()=>void;status:(s:string)=>void;
+ onDirty?:()=>void;canEdit:()=>boolean;onEnable:()=>void;onCommit:()=>void;status:(s:string)=>void;
  hit:(e:PointerEvent)=>THREE.Vector3|undefined;surface:(x:number,z:number)=>number;
 }){
  o.panel.innerHTML=`<summary><strong>Bentuk tanah</strong></summary>
@@ -42,6 +42,7 @@ export function mountStudioContourBrush(o:{
  function buttons(){undo.disabled=!history.length;redo.disabled=!future.length;}
  function sync(){o.layer.flush();o.onCommit();}
  function commit(){
+  o.onDirty?.();
   edited=true;sync();buttons();o.status('Kontur dan collision diperbarui. Simpan draf lokal atau Publish ke game.');
  }
  function stop(cancel=false){
