@@ -8,8 +8,8 @@ export const isCustomStudioProp=(id:string)=>/^prop:[0-9a-f]{16}$/.test(id);
 
 // Ignore defaults that the public schema writes explicitly and that Studio omits.
 function layout(entry:CompareObject){
- const {x,y=0,z,yaw,scale,model='',clip='',label='',height}=entry;
- return [x,y,z,yaw,scale,model,clip,label,height];
+ const {x,y=0,z,yaw,scale,model='',clip='',label='',height,materialMode}=entry;
+ return [x,y,z,yaw,scale,model,clip,label,height,materialMode];
 }
 function roundValues(values:number[]){return values.map(v=>Math.round(v*1e6)/1e6);}
 function canonicalClip(clip:NonNullable<GameRelease['clips'][keyof GameRelease['clips']]>){

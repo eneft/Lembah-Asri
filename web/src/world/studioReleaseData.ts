@@ -1,9 +1,10 @@
+import type {StudioMaterialMode} from './studioMaterial.ts';
 import {STUDIO_HASH,STUDIO_MODEL_LIMIT,STUDIO_PROP_LIMIT,studioPropId} from './studioAssetData.ts';
 export const PUBLISH_LIMIT=850_000;
 export const PUBLISH_SLOTS=['idle','walk','run','jump','hoe','water','sow','harvest'] as const;
 export const STUDIO_COPY_LIMIT=80;
 export const STUDIO_HEIGHT_LIMIT=30;
-export type ReleaseObject={x:number;y?:number;z:number;yaw:number;scale:number;deleted?:boolean;model?:string;clip?:string;label?:string;height?:number};
+export type ReleaseObject={x:number;y?:number;z:number;yaw:number;scale:number;deleted?:boolean;model?:string;clip?:string;label?:string;height?:number;materialMode?:StudioMaterialMode};
 export type ReleaseTrack={name:string;times:number[];values:number[];type:'quaternion'};
 export type ReleaseClip={name:string;duration:number;tracks:ReleaseTrack[]};
 export const TERRAIN_PAINT_SIZE=256;
@@ -43,11 +44,12 @@ export function validateGameRelease(input:unknown):GameRelease{
   if(p.model!==undefined&&(typeof p.model!=='string'||!STUDIO_HASH.test(p.model)))throw Error('Identitas aset GLB tidak valid.');
   if(prop&&!p.deleted&&(!p.model||!finite(p.height,.1,16)))throw Error('Objek GLB baru memerlukan model dan tinggi yang valid.');
   if(p.clip!==undefined&&(!p.model||typeof p.clip!=='string'||!/^\d{1,3}$/.test(p.clip)))throw Error('Klip model tidak valid.');
+  if(p.materialMode!==undefined&&(!p.model||p.materialMode!=='hand-painted'))throw Error('Mode material GLB tidak valid.');
   if(p.label!==undefined&&(typeof p.label!=='string'||p.label.length>80))throw Error('Nama model tidak valid.');
   if(p.model&&!p.deleted)models.add(p.model);
   if(models.size>STUDIO_MODEL_LIMIT)throw Error('Maksimal '+STUDIO_MODEL_LIMIT+' aset GLB berbeda per rilis.');
   out.objects[id]={x:p.x,...(p.y===undefined?{}:{y:p.y}),z:p.z,yaw:p.yaw,scale:p.scale,deleted:p.deleted===true,
-   ...(p.model?{model:p.model}:{}),...(typeof p.clip==='string'?{clip:p.clip}:{}),...(typeof p.label==='string'?{label:p.label}:{}),...(prop&&typeof p.height==='number'?{height:p.height}:{})};
+   ...(p.model?{model:p.model}:{}),...(p.materialMode?{materialMode:p.materialMode}:{}),...(typeof p.clip==='string'?{clip:p.clip}:{}),...(typeof p.label==='string'?{label:p.label}:{}),...(prop&&typeof p.height==='number'?{height:p.height}:{})};
  }
  for(const [slot,c] of Object.entries(clips)){
   if(!PUBLISH_SLOTS.includes(slot as typeof PUBLISH_SLOTS[number])||!isObject(c)||typeof c.name!=='string'||c.name.length>100||!finite(c.duration,.1,60)||!Array.isArray(c.tracks)||c.tracks.length<3||c.tracks.length>100)throw Error('Klip rilis tidak valid.');

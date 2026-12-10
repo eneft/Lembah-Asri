@@ -6,6 +6,8 @@ import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import {inspectStudioGlb,STUDIO_HASH} from './studioAssetData.ts';
 import type {StudioSlot,StudioFootprint} from './masterplanStudioSlots.ts';
 
+import {applyStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
+
 export type StudioModel={root:THREE.Object3D;clips:THREE.AnimationClip[];bounds:THREE.Box3};
 export type ModelKit={root:THREE.Object3D;pivot:THREE.Group;clips:THREE.AnimationClip[];footprint:StudioFootprint};
 const manager=new THREE.LoadingManager();
@@ -21,10 +23,10 @@ export async function readStudioModel(buffer:ArrayBuffer,name:string,publishable
  if(![size.x,size.y,size.z].every(Number.isFinite)||size.y<1e-4)throw Error('Model tidak memiliki ukuran yang valid.');
  return {root,clips,bounds};
 }
-export function fitStudioModel(model:StudioModel,slot:StudioSlot):ModelKit{
+export function fitStudioModel(model:StudioModel,slot:StudioSlot,materialMode?:StudioMaterialMode):ModelKit{
  const root=clone(model.root),size=model.bounds.getSize(new THREE.Vector3()),center=model.bounds.getCenter(new THREE.Vector3()),h=slot.height/size.y;
  const x=slot.fixedSpan?slot.fixedSpan.x/Math.max(size.x,.01):h,z=slot.fixedSpan?slot.fixedSpan.z/Math.max(size.z,.01):h;
- const pivot=new THREE.Group();pivot.scale.set(x,h,z);pivot.position.set(-center.x*x,-model.bounds.min.y*h,-center.z*z);pivot.add(root);
+ const pivot=new THREE.Group();pivot.scale.set(x,h,z);pivot.position.set(-center.x*x,-model.bounds.min.y*h,-center.z*z);pivot.add(root);applyStudioMaterial(root,materialMode);
  return {root,pivot,clips:model.clips,footprint:{halfX:Math.max(.03,size.x*x/2),halfY:slot.height/2,halfZ:Math.max(.03,size.z*z/2)}};
 }
 export function studioPublishedModels(origin:string){

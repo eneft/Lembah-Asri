@@ -86,7 +86,7 @@ test('owner stages self-contained GLBs; public only sees active assets; rollback
   headers:{Origin:when,'Content-Type':data instanceof ArrayBuffer?'model/gltf-binary':'application/json',...(auth?{'oai-authenticated-user-id':'123','oai-authenticated-user-email':email}:{})}
  }),env);
  const make=(base,data,versionFormat=1)=>({base,data,versionFormat});
- const layout={x:-28,z:2,yaw:0,scale:1,model:hash,label:'Jembatan bambu'};
+ const layout={x:-28,z:2,yaw:0,scale:1,model:hash,label:'Jembatan bambu',materialMode:'hand-painted'};
  const prop='prop:0123456789abcdef',data={...emptyRelease(),objects:{well:layout,[prop]:{...layout,height:2}}};
  assert.equal((await call('/api/live')).status,200);
  assert.equal((await call(url,body,false)).status,403);
@@ -97,10 +97,17 @@ test('owner stages self-contained GLBs; public only sees active assets; rollback
  assert.equal((await call(url,undefined,false)).status,404);
  const activated=await call('/api/publish',make('base',data));assert.equal(activated.status,201);
  const active=(await activated.json()).version;
+ const current=await (await call('/api/live')).json();
+ assert.equal(current.materialModes,true);assert.equal(current.data.objects.well.materialMode,'hand-painted');
  const modelResponse=await call(url,undefined,false);
  assert.equal(modelResponse.headers.get('access-control-allow-origin'),'https://eneft.github.io');
  assert.equal(await studioGlbHash(await modelResponse.arrayBuffer()),hash);
- const legacy=await call('/api/publish',{base:active,data:emptyRelease()});assert.equal(legacy.status,201);
+ const original=structuredClone(data);delete original.objects.well.materialMode;
+ const oldEditor=await call('/api/publish',make(active,original,1));assert.equal(oldEditor.status,201);
+ let state=await (await call('/api/live')).json();assert.equal(state.data.objects.well.materialMode,'hand-painted');
+ const newEditor=await call('/api/publish',make(state.version,original,2));assert.equal(newEditor.status,201);
+ state=await (await call('/api/live')).json();assert.equal(state.data.objects.well.materialMode,undefined);
+ const legacy=await call('/api/publish',{base:state.version,data:emptyRelease()});assert.equal(legacy.status,201);
  assert.equal((await call(url,undefined,false)).status,200);
  const clear=await call('/api/publish',make((await legacy.json()).version,emptyRelease()));
  assert.equal(clear.status,201);assert.equal((await call(url,undefined,false)).status,404);

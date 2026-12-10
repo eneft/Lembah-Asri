@@ -14,8 +14,9 @@ import {mountStudioTerrainBrush} from './studioTerrainBrush.ts';
 import type {StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {STUDIO_MODEL_BYTES,STUDIO_PROP_LIMIT,studioGlbHash,studioPropId} from './studioAssetData.ts';
 import {createStudioPropSlot,fitStudioModel,readStudioModel,type ModelKit,type StudioModel} from './studioModelKit.ts';
+import {applyStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
 type Layout={x:number;y:number;z:number;yaw:number;scale:number};
-type Draft=Record<string,Layout & {asset?:File;model?:string;label?:string;height?:number;clip?:string;deleted?:boolean}>;
+type Draft=Record<string,Layout & {asset?:File;model?:string;label?:string;height?:number;clip?:string;deleted?:boolean;materialMode?:StudioMaterialMode}>;
 type Kit=ModelKit;
 const ID='lembah-asri-studio-v1';
 type StoredDraft={objects:Draft;player:PlayerClipDraft;terrain?:ReleaseTerrainPaint|null;riverPaint?:ReleaseTerrainPaint|null;contour?:ReleaseTerrainPaint|null};
@@ -47,7 +48,7 @@ export function mountMasterplanStudio(o:{
  const panel=document.createElement('section');
  panel.setAttribute('aria-label','Studio Lembah Asri');
  panel.style.cssText='position:absolute;z-index:10;right:10px;bottom:10px;box-sizing:border-box;width:min(320px,calc(100vw - 20px));max-height:65%;overflow:auto;padding:12px;border:1px solid #bd9b68;border-radius:12px;background:#fff8e8;color:#332416;font:14px system-ui;box-shadow:0 3px 15px #0003';
- panel.innerHTML='<strong>Studio Lembah Asri</strong><details style="margin-top:8px" data-player><summary><strong>Animasi pemain</strong></summary><fieldset data-player-controls disabled style="margin:6px 0;padding:6px"><label>Gerakan <select data-player-slot></select></label><p>Gunakan klip dari rig karakter yang sama. Model, tekstur, dan fisika pemain tidak diganti.</p><label>File klip (.fbx, .glb, .json)<input data-player-file type="file" accept=".fbx,.glb,.json" style="width:100%"></label><label data-player-choice-row hidden>Klip dalam file <select data-player-choice></select></label><p data-player-current></p><button type="button" data-player-test>Coba animasi</button> <button type="button" data-player-reset>Pakai bawaan</button><p aria-live="polite" data-player-status>Menunggu karakter dimuat…</p></fieldset></details><details data-terrain-paint style="margin:8px 0"></details><details data-terrain-contour style="margin:8px 0"></details><p>Klik atau seret objek di map. Seret tanah kosong untuk memutar kamera.</p><label>Objek <select data-slot></select></label><div><label><input type="checkbox" data-drag checked> Seret objek di map</label></div><label>Kunci drag <select data-axis><option value="xz">XZ · ikuti tanah</option><option value="x">X saja</option><option value="y">Y saja · tinggi</option><option value="z">Z saja</option></select></label><div data-layout style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"></div><button type="button" data-focus>Lihat objek</button> <button type="button" data-place>Pilih titik di map</button> <button type="button" data-duplicate>Duplikat objek</button> <button type="button" data-delete>Hapus objek</button><hr><details data-model-library><summary><strong>Pustaka aset GLB</strong></summary><p>GLB mandiri, maks. 8 MiB per file. FBX hanya untuk draf lokal.</p><label>Ganti model terpilih <input data-file style="width:100%" type="file" accept=".glb,.fbx"></label><label>Tambah objek GLB baru <input data-prop-file style="width:100%" type="file" accept=".glb"></label><label>Pakai ulang aset <select data-reuse></select></label> <button type="button" data-reuse-add>Tambah ke map</button><p data-model-info></p></details><label>Animasi model <select data-clip></select></label><hr><label><input type="checkbox" data-boxes> Lihat area tabrak</label><hr><button type="button" data-reset>Reset ke bawaan</button> <button type="button" data-save>Simpan draf lokal</button><hr><button type="button" data-publish disabled>Publish ke game</button> <a data-publish-history target="_blank" rel="noopener noreferrer">Versi &amp; rollback</a><p role="status" data-note></p>';
+ panel.innerHTML='<strong>Studio Lembah Asri</strong><details style="margin-top:8px" data-player><summary><strong>Animasi pemain</strong></summary><fieldset data-player-controls disabled style="margin:6px 0;padding:6px"><label>Gerakan <select data-player-slot></select></label><p>Gunakan klip dari rig karakter yang sama. Model, tekstur, dan fisika pemain tidak diganti.</p><label>File klip (.fbx, .glb, .json)<input data-player-file type="file" accept=".fbx,.glb,.json" style="width:100%"></label><label data-player-choice-row hidden>Klip dalam file <select data-player-choice></select></label><p data-player-current></p><button type="button" data-player-test>Coba animasi</button> <button type="button" data-player-reset>Pakai bawaan</button><p aria-live="polite" data-player-status>Menunggu karakter dimuat…</p></fieldset></details><details data-terrain-paint style="margin:8px 0"></details><details data-terrain-contour style="margin:8px 0"></details><p>Klik atau seret objek di map. Seret tanah kosong untuk memutar kamera.</p><label>Objek <select data-slot></select></label><div><label><input type="checkbox" data-drag checked> Seret objek di map</label></div><label>Kunci drag <select data-axis><option value="xz">XZ · ikuti tanah</option><option value="x">X saja</option><option value="y">Y saja · tinggi</option><option value="z">Z saja</option></select></label><div data-layout style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0"></div><button type="button" data-focus>Lihat objek</button> <button type="button" data-place>Pilih titik di map</button> <button type="button" data-duplicate>Duplikat objek</button> <button type="button" data-delete>Hapus objek</button><hr><details data-model-library><summary><strong>Pustaka aset GLB</strong></summary><p>GLB mandiri, maks. 8 MiB per file. FBX hanya untuk draf lokal.</p><label>Ganti model terpilih <input data-file style="width:100%" type="file" accept=".glb,.fbx"></label><label>Tambah objek GLB baru <input data-prop-file style="width:100%" type="file" accept=".glb"></label><label>Pakai ulang aset <select data-reuse></select></label> <button type="button" data-reuse-add>Tambah ke map</button><p data-model-info></p></details><label data-material-row hidden>Material GLB <select data-material><option value="">Asli dari GLB</option><option value="hand-painted">Hand-painted · warna lebih terjaga</option></select></label><label>Animasi model <select data-clip></select></label><hr><label><input type="checkbox" data-boxes> Lihat area tabrak</label><hr><button type="button" data-reset>Reset ke bawaan</button> <button type="button" data-save>Simpan draf lokal</button><hr><button type="button" data-publish disabled>Publish ke game</button> <a data-publish-history target="_blank" rel="noopener noreferrer">Versi &amp; rollback</a><p role="status" data-note></p>';
 
  const editor=document.createElement('div'),review=document.createElement('details');
  editor.append(...Array.from(panel.childNodes).slice(1));
@@ -57,6 +58,7 @@ export function mountMasterplanStudio(o:{
  const q=<T extends HTMLElement>(sel:string)=>panel.querySelector<T>(sel)!;
  const slot=q<HTMLSelectElement>('[data-slot]'),clip=q<HTMLSelectElement>('[data-clip]'),file=q<HTMLInputElement>('[data-file]'),note=q('[data-note]'),place=q<HTMLButtonElement>('[data-place]');
  const modelInfo=q('[data-model-info]'),propFile=q<HTMLInputElement>('[data-prop-file]'),reuse=q<HTMLSelectElement>('[data-reuse]'),reuseAdd=q<HTMLButtonElement>('[data-reuse-add]');
+ const material=q<HTMLSelectElement>('[data-material]'),materialRow=q('[data-material-row]');
  const save=q<HTMLButtonElement>('[data-save]'),remove=q<HTMLButtonElement>('[data-delete]'),dragEnabled=q<HTMLInputElement>('[data-drag]');
  const axisField=q<HTMLSelectElement>('[data-axis]'),duplicate=q<HTMLButtonElement>('[data-duplicate]');
  const dummy=new THREE.Group();dummy.position.set(-25,o.surface(-25,4),4);o.scene.add(dummy);
@@ -206,6 +208,7 @@ export function mountMasterplanStudio(o:{
   propFile.disabled=busy;refreshLibrary();
   const kit=kits.get(id),entry=draft[id],dims=kit?.footprint;
   modelInfo.textContent=(frozen?'Jembatan menyesuaikan bentang lama; pijakan/ramp tetap. Cek keselarasan lewat Uji jalan. ':dims?'Ukuran model: '+[dims.halfX,dims.halfY,dims.halfZ].map(n=>(n*2*value.scale).toFixed(2)).join(' × ')+' m (X × Y × Z). ':'')+(entry?.asset?.name??entry?.label??'');
+  materialRow.hidden=!entry||!isGlb(entry)||!kit;material.disabled=materialRow.hidden||deleted||busy;material.value=entry?.materialMode??'';
   const clips=kits.get(id)?.clips??[];
   select(clip,[['','Diam'],...clips.map((c,i)=>[String(i),c.name||'Klip '+(i+1)] as [string,string])]);clip.value=activeClips.get(id)??'';clip.disabled=deleted||!clips.length;
  }
@@ -230,6 +233,13 @@ export function mountMasterplanStudio(o:{
   if(draft[id])draft[id].clip=activeClips.get(id);
   note.textContent='Belum disimpan.';
  };
+ material.onchange=()=>{
+  const id=slot.value,entry=draft[id],kit=kits.get(id);
+  if(busy||playing||liveView||!entry||entry.deleted||!isGlb(entry)||!kit)return;
+  entry.materialMode=material.value==='hand-painted'?'hand-painted':undefined;
+  applyStudioMaterial(kit.root,entry.materialMode);o.markCaster(slotsById.get(id)!.anchor);
+  note.textContent='Material diterapkan ke objek ini. Belum disimpan.';
+ };
  const hashes=new WeakMap<File,Promise<string>>();
  function hashModel(file:File){let hash=hashes.get(file);if(!hash){hash=file.arrayBuffer().then(studioGlbHash);hashes.set(file,hash);}return hash;}
  const localModels=new WeakMap<File,Promise<StudioModel>>();
@@ -242,11 +252,11 @@ export function mountMasterplanStudio(o:{
   }
   return model;
  }
- async function replace(id:string,asset?:File,model?:string,prepared?:StudioModel){
+ async function replace(id:string,asset?:File,model?:string,prepared?:StudioModel,materialMode?:StudioMaterialMode){
   const s=slotsById.get(id)!;
   const source=prepared??(asset?await readLocalModel(asset):model?await loadPublishedStudioModel(model):undefined);
   if(!source)throw Error('Model tidak tersedia.');
-  const kit=fitStudioModel(source,s);
+  const kit=fitStudioModel(source,s,materialMode);
   if(!s.anchor.parent)o.scene.add(s.anchor);
   stop(id);activeClips.delete(id);s.anchor.clear();s.anchor.add(kit.pivot);o.markCaster(s.anchor);kits.set(id,kit);
  }
@@ -280,7 +290,7 @@ export function mountMasterplanStudio(o:{
   catch(e){note.textContent='Model gagal dimuat: '+(e instanceof Error?e.message:String(e));}
   finally{busy=false;save.disabled=playerBusy;show();showPlayer();}
  };
- async function insertProp(asset?:File,model?:string,label?:string,at?:Layout,height?:number,clip?:string){
+ async function insertProp(asset?:File,model?:string,label?:string,at?:Layout,height?:number,clip?:string,materialMode?:StudioMaterialMode){
   if(busy||(!asset&&!model))return;
   if(Object.entries(draft).filter(([id,p])=>studioPropId(id)&&!p.deleted).length>=STUDIO_PROP_LIMIT){note.textContent='Batas '+STUDIO_PROP_LIMIT+' objek GLB aktif.';return;}
   busy=true;save.disabled=true;note.textContent='Memuat aset GLB…';let id:string|undefined;
@@ -290,14 +300,14 @@ export function mountMasterplanStudio(o:{
    const entry=at??{x:clamp(selected.x+3,minX,maxX),y:0,z:clamp(selected.z+2,minZ,maxZ),yaw:0,scale:1};
    id='prop:'+Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join('');
    height=height??clamp(source.bounds.getSize(new THREE.Vector3()).y,.1,16);
-   addProp(id,{...entry,height,label});await replace(id,asset,model,source);
-   draft[id]={...transform(id,entry),height,label,asset,model,clip};
+   addProp(id,{...entry,height,label});await replace(id,asset,model,source,materialMode);
+   draft[id]={...transform(id,entry),height,label,asset,model,clip,materialMode};
    if(clip)play(id,clip);slot.value=id;commit(id);o.focus(slotsById.get(id)!.anchor.position);note.textContent='Objek ditambahkan. Seret atau pilih titik di map untuk menempatkannya.';
   }catch(e){if(id)forgetProp(id);note.textContent=e instanceof Error?e.message:String(e);}
   finally{busy=false;save.disabled=playerBusy;show();showPlayer();}
  }
  propFile.onchange=()=>{const asset=propFile.files?.[0];propFile.value='';if(asset&&/\.glb$/i.test(asset.name))void insertProp(asset,undefined,asset.name.slice(0,80));};
- reuseAdd.onclick=()=>{const entry=draft[reuse.value];if(entry&&isGlb(entry))void insertProp(entry.asset,entry.model,entry.label??entry.asset?.name);};
+ reuseAdd.onclick=()=>{const entry=draft[reuse.value];if(entry&&isGlb(entry))void insertProp(entry.asset,entry.model,entry.label??entry.asset?.name,undefined,undefined,undefined,entry.materialMode);};
  q('[data-reset]').onclick=()=>{
   if(busy)return;
   const id=slot.value,s=slotsById.get(id)!,base=initial.get(id)!;
@@ -335,13 +345,13 @@ export function mountMasterplanStudio(o:{
    .sort((a,b)=>Math.hypot(clamp(b[0],minX,maxX)-current.x,clamp(b[1],minZ,maxZ)-current.z)-Math.hypot(clamp(a[0],minX,maxX)-current.x,clamp(a[1],minZ,maxZ)-current.z))[0];
   const id='copy:'+Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,'0')).join('')+':'+sourceId;
   const entry={x:clamp(next[0],minX,maxX),y:current.y??0,z:clamp(next[1],minZ,maxZ),yaw:current.yaw,scale:current.scale};
-  if(studioPropId(from)){const p=draft[from];if(p)await insertProp(p.asset,p.model,p.label,entry,p.height,p.clip);return;}
+  if(studioPropId(from)){const p=draft[from];if(p)await insertProp(p.asset,p.model,p.label,entry,p.height,p.clip,p.materialMode);return;}
   const copy=addCopy(id,entry);if(!copy)return;
   busy=true;save.disabled=true;duplicate.disabled=true;placing=false;place.textContent='Pilih titik di map';
   try{
-   const {asset,model,clip,label}=draft[from]??{};
-   if(asset||model)await replace(id,asset,model);
-   draft[id]={...transform(id,entry),asset,model,clip,label};
+   const {asset,model,clip,label,materialMode}=draft[from]??{};
+   if(asset||model)await replace(id,asset,model,undefined,materialMode);
+   draft[id]={...transform(id,entry),asset,model,clip,label,materialMode};
    if(clip)play(id,clip);
    slot.value=id;commit(id);note.textContent='Duplikat dipilih. Seret atau atur posisinya, lalu simpan.';
   }catch{
@@ -481,12 +491,13 @@ export function mountMasterplanStudio(o:{
    for(const [id,p] of Object.entries(draft)){
     if(id==='actor'||((studioCopySource(id)||studioPropId(id))&&p.deleted))continue;
     if(!p.deleted&&p.asset&&!isGlb(p))throw Error('Ubah FBX pada '+(slotsById.get(id)?.label??id)+' menjadi GLB sebelum Publish.');
-    const {x,y,z,yaw,scale,deleted,height,label,clip}=p;
+    const {x,y,z,yaw,scale,deleted,height,label,clip,materialMode}=p;
     const model=deleted?undefined:p.asset?await hashModel(p.asset):p.model;
     if(model&&!o.release.models)throw Error('Layanan publish GLB belum tersedia. Draf bisa disimpan lokal.');
+    if(model&&materialMode&&!o.release.materialModes)throw Error('Layanan publish material belum tersedia. Simpan draf lokal dulu.');
     if(model&&p.asset)files[model]=p.asset;
     payload.objects[id]={x,...(y?{y}:{}),z,yaw,scale,deleted,
-     ...(model?{model,label,height,...(clip?{clip}:{})}:{})};
+     ...(model?{model,label,height,materialMode,...(clip?{clip}:{})}:{})};
    }
    for(const slot of playerClipSlots){const clip=playerClips[slot];if(clip)payload.clips[slot]=serializeReleaseClip(clip);}
    openReleasePortal(payload,publishBase,(n,version)=>{if(version){publishBase=version;publishedCopies=new Set(Object.keys(payload.objects).filter(id=>studioCopySource(id)||studioPropId(id)));}note.textContent=n;},files,tab,!!early);
@@ -498,7 +509,7 @@ export function mountMasterplanStudio(o:{
   let failed=false;
   try{const current=await saved;terrainBrush?.restore(current.terrain,current.riverPaint);contourBrush?.restore(current.contour);if(!playerConnection)playerDraft={...current.player};for(const [id,entry] of Object.entries({...o.release?.data.objects,...current.objects} as Draft)){
    if(!slotsById.has(id)){if(studioPropId(id)&&(entry.model||entry.asset)){addProp(id,{...entry,y:entry.y??0});}else if(!addCopy(id,{...entry,y:entry.y??0}))continue;}
-   try{draft[id]=entry;if(entry.asset||entry.model)await replace(id,entry.asset,entry.model);draft[id]={...entry,...transform(id,entry)};slotsById.get(id)!.settle?.();if(entry.clip)play(id,entry.clip);}
+   try{draft[id]=entry;if(entry.asset||entry.model)await replace(id,entry.asset,entry.model,undefined,entry.materialMode);draft[id]={...entry,...transform(id,entry)};slotsById.get(id)!.settle?.();if(entry.clip)play(id,entry.clip);}
    catch{failed=true;}
   }}catch{failed=true;}
   finally{busy=false;save.disabled=playerBusy;for(const [id,opt] of options)if(draft[id]?.deleted)opt.textContent=slotsById.get(id)!.label+' (dihapus)';syncColliders();show();showPlayer();if(failed)note.textContent='Sebagian draf lokal tidak dapat dipulihkan.';}
@@ -605,7 +616,7 @@ export function mountMasterplanStudio(o:{
    // above, so a toggle back never reparses or writes the owner's unpublished file.
    const modelResults=await Promise.allSettled(Object.entries(live.objects).map(async([id,p]:[string,CompareObject])=>{
     if(p.deleted||!p.model||!slotsById.has(id))return;
-    await replace(id,undefined,p.model);
+    await replace(id,undefined,p.model,undefined,p.materialMode);
     if(p.clip)play(id,p.clip);
    }));
    if(modelResults.some(result=>result.status==='rejected'))throw Error('Model versi live gagal dimuat. Draf tetap utuh; coba lagi.');
