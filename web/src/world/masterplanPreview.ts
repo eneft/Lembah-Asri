@@ -54,6 +54,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const banner=document.createElement('div');
  banner.style.cssText='position:absolute;z-index:2;top:12px;left:12px;max-width:min(92vw,640px);padding:12px 16px;background:#fff0d5;color:#513f2b;border:1px solid #b99a68;border-radius:8px;font:14px system-ui;box-shadow:0 3px 15px #0002';
  banner.textContent='Lembah Asri — Masterplan 3D | Memuat aset asli…';host.append(banner);
+ if(studioMode)banner.classList.add('studio-loading-banner');
  const scene=new THREE.Scene();scene.background=new THREE.Color('#a6d4e8');scene.fog=new THREE.Fog('#a6d4e8',95,180);
  const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);
  renderer.outputColorSpace=THREE.SRGBColorSpace;const canvasHost=document.createElement('div');canvasHost.className='game-canvas';canvasHost.append(renderer.domElement);host.append(canvasHost);
@@ -65,7 +66,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  setView(new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  const buttons=document.createElement('div');buttons.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
  const status=document.createElement('div');status.textContent='Memuat terrain dan GLB…';banner.replaceChildren(status,buttons);
- for(const [k,label] of [['overview','Keseluruhan'],['beds','Bedengan'],['river','Sungai'],['shore','Tepian'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas'],['sky','Langit']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.onclick=()=>setView(k);buttons.append(b)}
+ for(const [k,label] of [['overview','Keseluruhan'],['beds','Bedengan'],['river','Sungai'],['shore','Tepian'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas'],['sky','Langit']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.dataset.cameraPreset=k;b.onclick=()=>setView(k);buttons.append(b)}
  const storyLink=document.createElement('a');storyLink.href=autoPlay?(chapterMode()?'?':'?bab=pulang'):'?masterplan=1'+(chapterMode()?'':'&bab=pulang');storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
  const link=document.createElement('a');link.href=previousWorldURL(storyModeQuery());link.textContent='Game sebelumnya';link.style.cssText='padding:6px;color:#513f2b';buttons.append(link);
  const moodLink=document.createElement('a');moodLink.href=skyMoodURL(location.search,night?'morning':'night');moodLink.textContent=night?'Kembali ke pagi':'Preview malam';moodLink.style.cssText='padding:6px;color:#513f2b';buttons.append(moodLink);
@@ -452,7 +453,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const releasedModelMixers:THREE.AnimationMixer[]=[];
  const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,surface,published.data,scene,daylight.markCaster,await preparePublishedStudioModels(published.data),releasedModelMixers):undefined;
- const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,paintBank:bank,paintBankHeight:(x,z)=>meadow.bankAt?.(x,z)?.height,
+ const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,viewTools:buttons,canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,paintBank:bank,paintBankHeight:(x,z)=>meadow.bankAt?.(x,z)?.height,
   onTerrainChanged(){renderer.shadowMap.needsUpdate=true;syncContourPhysics();},
   testWalk(){if(walkButton.disabled){studio?.warn('Tunggu karakter selesai dimuat.');return;}walkButton.click();},
   testPlayer(slot:PlayerClipSlot){
