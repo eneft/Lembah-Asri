@@ -1,5 +1,6 @@
 import {MEADOW_STYLE,sampleMeadowStyle} from './masterplanMeadowStyle.ts';
 import * as T from 'three';
+import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {ROCK_PAINT_GLSL} from './masterplanRockPaint.ts';
 import {PLAN,RIVER,riverAt,planHeight,smooth} from './masterplanLayout.ts';
 
@@ -23,7 +24,7 @@ function surface(name:string){
  return {vertex,quad,ix,build};
 }
 
-export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Texture,rockPaint?:T.Texture}){
+export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Texture,rockPaint?:T.Texture},studioPaint?:StudioTerrainLayer){
  const soil=surface(BANK_NAME),plants=surface('Trailing turf, ferns and rushes');
  // Texture coordinates only: original station distance, cross-bank UV and height relative to water.
  const bankPaintUV:number[]=[];
@@ -136,12 +137,14 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
  }
  // Project the painted textures onto the bank in world space. Vertical
  // faces use height as well as horizontal distance to avoid stretched streaks.
+ if(studioPaint)bank.material.customProgramCacheKey=()=>'river-bank-studio-paint-v1';
  if(paint)bank.material.onBeforeCompile=shader=>{
+  if(studioPaint)Object.assign(shader.uniforms,studioPaint.uniforms);
   shader.uniforms.bankSoil={value:paint.soil};
   shader.uniforms.bankGrass={value:paint.grass};
   shader.uniforms.bankStones={value:paint.gravel};
   shader.vertexShader='attribute vec2 fieldStyle; attribute vec3 bankPaintUV; varying vec2 meadow; varying vec3 bankP; varying vec3 oldBankUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbankP=position; meadow=fieldStyle; oldBankUV=bankPaintUV;');
-  shader.fragmentShader='varying vec2 meadow; varying vec3 bankP; varying vec3 oldBankUV; uniform sampler2D bankSoil,bankGrass,bankStones;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.fragmentShader='varying vec2 meadow; varying vec3 bankP; varying vec3 oldBankUV; uniform sampler2D bankSoil,bankGrass,bankStones;\n'+(studioPaint?terrainMaskGLSL+'\n':'')+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    vec3 base=diffuseColor.rgb;
    vec3 n=abs(normalize(cross(dFdx(bankP),dFdy(bankP))));
@@ -189,6 +192,13 @@ export function createBanks(paint?:{soil:T.Texture,grass:T.Texture,gravel:T.Text
    float green=base.g-base.r;
    float grassMask=smoothstep(.012,.105,green+(dirt.g-dirt.r)*.10);
    diffuseColor.rgb=mix(earth,turf,grassMask);
+   ${studioPaint?`
+    float paintedBank=studioTerrainAt(bankP.xz);
+    // Keep wet/submerged stones, foam and the waterline intact.
+    float bankCoverage=min(1.,abs(paintedBank))*smoothstep(.015,.14,oldBankUV.z);
+    vec3 exposedSoil=mix(dirt,cliffArt,wall*.45)*clamp(contour+.55*relief*wall,.52,1.18);
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(turf,exposedSoil,step(0.,paintedBank)),bankCoverage);
+   `:''}
   `);
  };
  // Thin only finished stone instances, not the seeded bank/vegetation generator.

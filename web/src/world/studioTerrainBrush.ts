@@ -25,14 +25,14 @@ export function mountStudioTerrainBrush(o:{
   </label>
   <button type="button" data-paint-undo>Urungkan cat</button> <button type="button" data-paint-redo>Ulangi cat</button>
   <button type="button" data-paint-clear>Pulihkan semua tekstur</button>
-  <p style="margin:4px 0">Seret di tanah untuk mengecat. Klik kanan + seret untuk geser kamera. Kuas tidak mengubah bentuk terrain atau objek.</p>`;
+  <p style="margin:4px 0">Seret di tanah atau tepian sungai untuk mengecat. Klik kanan + seret untuk geser kamera. Kuas tidak mengubah bentuk terrain atau objek.</p>`;
  const q=<T extends HTMLElement>(key:string)=>field.querySelector<T>('[data-paint-'+key+']')!;
  const enable=q<HTMLInputElement>('enable'),layer=q<HTMLSelectElement>('layer'),size=q<HTMLInputElement>('size');
  const strength=q<HTMLInputElement>('strength'),hardness=q<HTMLInputElement>('hardness');
  const undo=q<HTMLButtonElement>('undo'),redo=q<HTMLButtonElement>('redo'),clear=q<HTMLButtonElement>('clear');
  const history:Uint8Array[]=[],future:Uint8Array[]=[];
  let edited=false;
- let stroke:{id:number;before:Uint8Array;last:THREE.Vector3;brush:PaintBrush;changed:boolean}|undefined;
+ let stroke:{id:number;before:Uint8Array;last:THREE.Vector3;brush:PaintBrush;changed:boolean;interrupted?:boolean}|undefined;
  let point:THREE.Vector3|undefined,brushEnabled=false;
  const segments=48,positions=new THREE.BufferAttribute(new Float32Array(segments*3),3);
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',positions);
@@ -82,7 +82,8 @@ export function mountStudioTerrainBrush(o:{
   const p=o.hit(e);draw(p);
   if(stroke?.id!==e.pointerId)return;
   e.preventDefault();e.stopImmediatePropagation();
-  if(!p)return;
+  if(!p){stroke.interrupted=true;return;}
+  if(stroke.interrupted){stroke.last.copy(p);stroke.interrupted=false;if(o.terrain.stamp(p.x,p.z,stroke.brush,stroke.before)){stroke.changed=true;o.terrain.flush();}return;}
   const {last,brush}=stroke,length=Math.hypot(p.x-last.x,p.z-last.z);
   const spacing=Math.min(.5,brush.radius*.25);if(length<spacing)return;
   const steps=Math.floor(length/spacing);

@@ -166,7 +166,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  // Stable full-world geometry, with authored root masks and geometry-only LOD.
  const editable=studioMode||!!published?.data.contour||!!(published&&Object.keys(published.data.objects).length);
  if(published)host.dataset.releaseVersion=published.version;
- const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed,rockPaint:await loadPlainRockPaint()});
+ const [bank,bankPlants,bankStones]=createBanks({soil:await tile('creek_bank_painted_20261123.webp'),grass,gravel:bed,rockPaint:await loadPlainRockPaint()},terrainPaint);
  const bankVegetation=chunkBankVegetation(bankPlants as THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>);
  scene.add(bank,...bankVegetation.meshes,bankStones);bankPlants.geometry.dispose();
  if(editable&&bankStones instanceof THREE.InstancedMesh){
@@ -443,7 +443,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   walk.refreshStudioTerrain();colliderContourRevision=contour.revision;
  }
  const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,surface,published.data,scene,daylight.markCaster):undefined;
- const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,
+ const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,paintBank:bank,paintBankHeight:(x,z)=>meadow.bankAt?.(x,z)?.height,
   onTerrainChanged(){renderer.shadowMap.needsUpdate=true;syncContourPhysics();},
   testPlayer(slot:PlayerClipSlot){
    walkButton.click();if(!walking)return;

@@ -149,7 +149,7 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
  MASTERPLAN_BANANAS.forEach((p,i)=>{dummy.position.set(p.x,sample(p.x,p.z)-(importedBanana ? .08 : .01),p.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.setScalar(p.scale);dummy.updateMatrix();bananas.setMatrixAt(i,dummy.matrix)});
  bananas.instanceMatrix.needsUpdate=true;bananas.computeBoundingSphere();group.add(bananas);
  group.userData={revision:MEADOW.revision,meadowStyle:MEADOW_STYLE.revision,structure:MEADOW_STRUCTURE,pigment:MEADOW_PIGMENT,roots:roots.length,bankRootLifted:lifted,bankRootRejected:rejected,chunks:chunks.length,flowers:roots.filter(r=>r.accent==='flower').length,leaves:roots.filter(r=>r.accent==='leaf').length,bananas:MASTERPLAN_BANANAS.length};
- return {group,roots:roots.length,update(camera:THREE.Camera,time:number){
+ return {group,roots:roots.length,bankAt,update(camera:THREE.Camera,time:number){
   wind.value=time;
   for(const c of chunks){const distance=camera.position.distanceTo(dummy.position.set(c.x,0,c.z));const next=meadowLOD(distance,c.level);
    if(next!==c.level){c.level=next;c.mesh.geometry=levels[c.variant][next];c.mesh.userData.lod=next}

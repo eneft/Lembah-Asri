@@ -7,6 +7,7 @@ import {projectStudioAxis,studioAxisDistance,type StudioAxis} from './studioDrag
 import * as THREE from 'three';
 import {mountStudioContourBrush} from './studioContourBrush.ts';
 import type {StudioContourLayer} from './studioContourLayer.ts';
+import {studioPaintHit} from './studioTerrainBrushHit.ts';
 import {mountStudioTerrainBrush} from './studioTerrainBrush.ts';
 import type {StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
@@ -41,7 +42,7 @@ export function mountMasterplanStudio(o:{
  host:HTMLElement;canvas:HTMLCanvasElement;camera:THREE.Camera;ground:THREE.Mesh;
  scene:THREE.Scene;surface:(x:number,z:number)=>number;
  bounds:{minX:number;maxX:number;minZ:number;maxZ:number};
- slots:StudioSlot[];release?:ActiveRelease;terrainPaint?:StudioTerrainLayer;contour?:StudioContourLayer;onTerrainChanged?:()=>void;testPlayer:(slot:PlayerClipSlot)=>void;focus:(p:THREE.Vector3)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;
+ slots:StudioSlot[];release?:ActiveRelease;terrainPaint?:StudioTerrainLayer;paintBank?:THREE.Mesh;paintBankHeight?:(x:number,z:number)=>number|undefined;contour?:StudioContourLayer;onTerrainChanged?:()=>void;testPlayer:(slot:PlayerClipSlot)=>void;focus:(p:THREE.Vector3)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;
 }){
  const panel=document.createElement('section');
  panel.setAttribute('aria-label','Studio Lembah Asri');
@@ -315,8 +316,8 @@ export function mountMasterplanStudio(o:{
   }
  }
  const brushPanel=q<HTMLDetailsElement>('[data-terrain-paint]');
- const terrainBrush=o.terrainPaint?mountStudioTerrainBrush({container:brushPanel,canvas:o.canvas,scene:o.scene,surface:o.surface,terrain:o.terrainPaint,
-  hit:(event)=>{o.camera.updateMatrixWorld();aim(event);return groundHit()?.point;},canEdit:()=>!busy&&!playing,
+ const terrainBrush=o.terrainPaint?mountStudioTerrainBrush({container:brushPanel,canvas:o.canvas,scene:o.scene,surface:(x,z)=>Math.max(o.surface(x,z),o.paintBankHeight?.(x,z)??-Infinity),terrain:o.terrainPaint,
+  hit:(event)=>{o.camera.updateMatrixWorld();aim(event);return studioPaintHit(ray,o.ground,o.paintBank);},canEdit:()=>!busy&&!playing,
   enabled(){contourBrush?.disable();release();placing=false;place.textContent='Pilih titik di map';},note(message){note.textContent=message;}
  }):undefined;
  brushPanel.hidden=!terrainBrush;
