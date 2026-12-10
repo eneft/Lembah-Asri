@@ -11,14 +11,14 @@ export function mountStudioContourBrush(o:{
  o.panel.innerHTML=`<summary><strong>Bentuk tanah</strong></summary>
  <label><input type="checkbox" data-contour-enabled> Aktifkan kuas kontur</label>
  <label style="display:block">Mode <select data-contour-mode>
- <option value="raise">Naikkan tanah</option><option value="lower">Turunkan tanah</option><option value="erase">Pulihkan kontur bawaan</option>
+ <option value="raise">Naikkan tanah</option><option value="lower">Turunkan tanah</option><option value="smooth">Haluskan</option><option value="erase">Pulihkan kontur bawaan</option>
  </select></label>
  <label style="display:block">Radius <output data-contour-size-label>4 m</output>
  <input data-contour-size aria-label="Radius kuas kontur" style="width:95%" type="range" min="2" max="14" step=".5" value="4"></label>
- <label style="display:block">Tinggi per sapuan <output data-contour-strength-label>0.5 m</output>
+ <label style="display:block"><span data-contour-strength-name>Tinggi per sapuan</span> <output data-contour-strength-label>0.5 m</output>
  <input data-contour-strength aria-label="Tinggi per sapuan" style="width:95%" type="range" min=".15" max="1.5" step=".05" value=".5"></label>
  <button type="button" data-contour-undo>Urungkan kontur</button> <button type="button" data-contour-redo>Ulangi kontur</button>
- <p style="margin:4px 0">Klik atau seret di tanah. Perubahan maksimal ±3 m. Area sungai, jembatan, rumah, bedengan aktif, dan titik mulai dilindungi.</p>`;
+ <p style="margin:4px 0">Klik atau seret di tanah. Haluskan meratakan puncak dan lekukan tanpa menghapus kontur. Perubahan maksimal ±3 m. Area sungai, jembatan, rumah, bedengan aktif, dan titik mulai dilindungi.</p>`;
  const q=<T extends HTMLElement>(k:string)=>o.panel.querySelector<T>('[data-contour-'+k+']')!;
  const toggle=q<HTMLInputElement>('enabled'),mode=q<HTMLSelectElement>('mode'),size=q<HTMLInputElement>('size'),strength=q<HTMLInputElement>('strength');
  const undo=q<HTMLButtonElement>('undo'),redo=q<HTMLButtonElement>('redo'),history:Uint8Array[]=[],future:Uint8Array[]=[];
@@ -58,7 +58,12 @@ export function mountStudioContourBrush(o:{
  toggle.onchange=()=>{if(toggle.checked){o.onEnable();enabled=true;}else disable();};
  o.panel.ontoggle=()=>{if(!o.panel.open)disable();};
  size.oninput=()=>{q('size-label').textContent=size.value+' m';};
- strength.oninput=()=>{q('strength-label').textContent=strength.value+' m';};
+ function updateStrength(){
+  const smoothing=mode.value==='smooth',label=smoothing?'Kekuatan haluskan':'Tinggi per sapuan';
+  q('strength-name').textContent=label;strength.setAttribute('aria-label',label);
+  q('strength-label').textContent=smoothing?Math.round(strength.valueAsNumber/1.5*100)+'%':strength.value+' m';
+ }
+ strength.oninput=mode.onchange=updateStrength;
  undo.onclick=()=>{if(stroke||!o.canEdit()||!history.length)return;future.push(o.layer.snapshot());o.layer.replace(history.pop()!);commit();};
  redo.onclick=()=>{if(stroke||!o.canEdit()||!future.length)return;history.push(o.layer.snapshot());o.layer.replace(future.pop()!);commit();};
  o.canvas.addEventListener('pointerdown',e=>{

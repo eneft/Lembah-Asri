@@ -5,6 +5,7 @@ import {createBanks} from '../src/world/masterplanBanks.ts';
 import {studioPaintHit} from '../src/world/studioTerrainBrushHit.ts';
 import {createStudioTerrainLayer} from '../src/world/studioTerrainLayer.ts';
 import {PLAN,riverAt} from '../src/world/masterplanLayout.ts';
+import {emptyRelease,validateGameRelease} from '../src/world/studioReleaseData.ts';
 
 function platform(x,y,z){
  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
@@ -18,6 +19,7 @@ test('texture brush hits the exposed bank over ground, while normal terrain stil
  assert.equal(studioPaintHit(down(x,z),ground,bank),undefined,'do not target the submerged bed');
  const meadow=platform(-21,0,-24);
  assert.ok(Math.abs(studioPaintHit(down(-21,-24),meadow,bank)?.y)<1e-7);
+ assert.equal(studioPaintHit(down(-21,-24),meadow,bank,true),undefined,'bank-only materials do not target the meadow');
 });
 test('authored bank appearance is unchanged without paint; paint only blends above the waterline',()=>{
  const t=new THREE.Texture(),textures={soil:t,grass:t,gravel:t};
@@ -35,4 +37,24 @@ test('authored bank appearance is unchanged without paint; paint only blends abo
  assert.equal(studio.stamp(-33,23,{layer:'grass',radius:3,strength:1,hardness:.45},before),true);
  const encoded=studio.encode(),restored=createStudioTerrainLayer(PLAN.bounds,encoded);
  assert.deepEqual(restored.snapshot(),studio.snapshot());
+});
+
+test('new materials have a separate, backward-compatible release mask',()=>{
+ const studio=createStudioTerrainLayer(PLAN.bounds);
+ const old=studio.snapshot();
+ assert.equal(studio.stamp(-33,23,{layer:'grass',radius:3,strength:1,hardness:.45},old),true);
+ const base=studio.encode(),baseBytes=studio.snapshot();
+ const brush={radius:3,strength:1,hardness:.45};
+ for(const [layer,x] of [['wet-earth',-33],['gravel',-25]])
+  assert.equal(studio.stampRiver(x,23,{...brush,layer},studio.riverSnapshot()),true);
+ const riverPaint=studio.encodeRiver();
+ assert.ok(studio.riverSnapshot().includes(1));assert.ok(studio.riverSnapshot().includes(255));
+ assert.deepEqual(studio.snapshot(),baseBytes,'river brushes do not alter legacy terrain paint');
+ const release=validateGameRelease({...emptyRelease(),terrain:base,riverPaint});
+ const restored=createStudioTerrainLayer(PLAN.bounds,release.terrain,release.riverPaint);
+ assert.deepEqual(restored.snapshot(),baseBytes);
+ assert.deepEqual(restored.riverSnapshot(),studio.riverSnapshot());
+ assert.equal(createStudioTerrainLayer(PLAN.bounds,base).encodeRiver(),null);
+ assert.equal(validateGameRelease({...emptyRelease(),riverPaint:null}).riverPaint,null);
+ assert.throws(()=>validateGameRelease({...emptyRelease(),riverPaint:{...riverPaint,pixels:'AAAA'}}));
 });

@@ -42,8 +42,31 @@ test('Rapier shape refresh follows both raised and lowered terrain, even over su
   const shape=(op,n)=>{for(let i=0;i<n;i++)contour.stamp(contour.snapshot(),x,z,5,1.5,op);contour.flush();terrain.refresh();};
   shape('raise',1);assert.ok(hit(x,z)>1.3);assert.ok(Math.abs(hit(x,z)-contour.deltaAt(x,z))<1e-5);
   shape('lower',2);assert.ok(hit(x,z)<-1.3);assert.ok(Math.abs(hit(x,z)-contour.deltaAt(x,z))<1e-5);
+  for(let i=0;i<3;i++)contour.stamp(contour.snapshot(),x,z,2,1.5,'raise');
+  contour.flush();terrain.refresh();
+  const beforeSmooth=hit(x,z);
+  shape('smooth',1);
+  assert.ok(hit(x,z)<beforeSmooth);
+  assert.ok(Math.abs(hit(x,z)-contour.deltaAt(x,z))<1e-5);
   const forced=emptyTerrainMask(TERRAIN_SCULPT_SIZE).fill(255);
   contour.replace(forced);contour.flush();terrain.refresh();
   assert.equal(hit(x,z),3);for(const p of protectedPoints.slice(0,4))assert.ok(Math.abs(hit(p.x,p.z))<1e-5);
  }finally{world.free();delete globalThis.requestAnimationFrame;delete globalThis.cancelAnimationFrame;}
+});
+
+test('smooth relaxes steep changes once per stroke and preserves protected cells',()=>{
+ const bits=emptyTerrainMask(TERRAIN_SCULPT_SIZE);
+ stampContour(bits,bits.slice(),x,z,2,1.5,'raise');
+ stampContour(bits,bits.slice(),x,z,2,1.5,'raise');
+ const peak=sampleContourRaw(bits,x,z),before=bits.slice();
+ assert.ok(peak>50);
+ assert.equal(stampContour(bits,before,x,z,6,1.5,'smooth'),true);
+ assert.equal(stampContour(bits,before,x,z,6,1.5,'smooth'),false);
+ const smoothPeak=sampleContourRaw(bits,x,z);
+ assert.ok(smoothPeak<peak&&smoothPeak>0);
+ assert.ok(sampleContourRaw(bits,x+2,z)>sampleContourRaw(before,x+2,z),'nearby dips gain elevation');
+ for(const p of protectedPoints.slice(0,4)){
+  stampContour(bits,bits.slice(),p.x,p.z,9,1.5,'smooth');
+  assert.equal(sampleContourRaw(bits,p.x,p.z),0);
+ }
 });

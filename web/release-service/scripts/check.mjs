@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
-import service,{emptyRelease,validateGameRelease} from '../dist/server/index.js';
+import service,{emptyRelease,inspectStudioGlb,studioGlbHash,validateGameRelease} from '../dist/server/index.js';
 test('public reads do not grant writes; owner can publish and roll back without Git',async()=>{
  const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile('drizzle/0000_release.sql','utf8'));
  const env={PUBLISH_OWNER_EMAIL:'owner@example.invalid',DB:{prepare(sql){let args=[];const st=sqlite.prepare(sql);return {bind(...v){args=v;return this;},first(){return st.get(...args);},run(){return {meta:{changes:st.run(...args).changes}};}};}}};
@@ -36,7 +36,7 @@ test('same-rig quaternion data round-trips and unrecognized file payloads are no
  c.tracks[0].values[3]=0;
  assert.throws(()=>validateGameRelease({schema:1,objects:{},clips:{water:c}}),/Rotasi/);
 });
-test('paint and contour publish atomically, survive older drafts, and roll back',async()=>{
+test('terrain paint, bank materials and contour publish atomically, survive older drafts, and roll back',async()=>{
  const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile('drizzle/0000_release.sql','utf8'));
  try{
   const email='owner@example.invalid',origin='https://tests.example.invalid';
@@ -50,16 +50,62 @@ test('paint and contour publish atomically, survive older drafts, and roll back'
   };
   const terrain={x:80,z:100,w:2,h:2,pixels:btoa(String.fromCharCode(255,128,1,200))};
   const contour={x:50,z:57,w:1,h:2,pixels:btoa(String.fromCharCode(149,98))};
-  const first=await post('base',{...emptyRelease(),terrain,contour});
+  const riverPaint={x:80,z:100,w:1,h:2,pixels:btoa(String.fromCharCode(1,255))};
+  const first=await post('base',{...emptyRelease(),terrain,contour,riverPaint});
   assert.deepEqual((await live()).data.terrain,terrain);
   const older=await post(first,emptyRelease());
   assert.deepEqual((await live()).data.terrain,terrain);
   assert.deepEqual((await live()).data.contour,contour);
-  const cleared=await post(older,{...emptyRelease(),terrain:null,contour:null});
+  assert.deepEqual((await live()).data.riverPaint,riverPaint);
+  const cleared=await post(older,{...emptyRelease(),terrain:null,contour:null,riverPaint:null});
   assert.equal((await live()).data.terrain,null);
   assert.equal((await live()).data.contour,null);
+  assert.equal((await live()).data.riverPaint,null);
   assert.equal((await call('/api/rollback',{base:cleared})).status,201);
   assert.deepEqual((await live()).data.terrain,terrain);
   assert.deepEqual((await live()).data.contour,contour);
+  assert.deepEqual((await live()).data.riverPaint,riverPaint);
  }finally{sqlite.close();}
+});
+
+test('owner stages self-contained GLBs; public only sees active assets; rollback retains bytes',async()=>{
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(await readFile('drizzle/0000_release.sql','utf8'));
+ const origin='https://release.example.invalid',email='owner@example.invalid';
+ const models=new Map();
+ const env={PUBLISH_OWNER_EMAIL:email,DB:{prepare(sql){const st=sqlite.prepare(sql);let args=[];return {bind(...v){args=v;return this;},first(){return st.get(...args);},run(){return {meta:{changes:st.run(...args).changes}};}};}},STUDIO_MODELS:{
+  async put(key,bytes){models.set(key,bytes.slice(0));},
+  async head(key){return models.has(key)?{size:models.get(key).byteLength}:null;},
+  async get(key){const b=models.get(key);return b?{size:b.byteLength,body:b.slice(0)}:null;}
+ }};
+ const bytes=await readFile(process.env.STUDIO_TEST_GLB??'../public/models/environment/bridge_user_reference_wood_v2.glb');
+ const body=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+ inspectStudioGlb(body);
+ const hash=await studioGlbHash(body),url='/api/model/'+hash;
+ const call=(path,data,auth=true,when=origin)=>service.fetch(new Request(origin+path,{
+  method:data?'POST':'GET',body:data instanceof ArrayBuffer?data:data?JSON.stringify(data):undefined,
+  headers:{Origin:when,'Content-Type':data instanceof ArrayBuffer?'model/gltf-binary':'application/json',...(auth?{'oai-authenticated-user-id':'123','oai-authenticated-user-email':email}:{})}
+ }),env);
+ const make=(base,data,versionFormat=1)=>({base,data,versionFormat});
+ const layout={x:-28,z:2,yaw:0,scale:1,model:hash,label:'Jembatan bambu'};
+ const prop='prop:0123456789abcdef',data={...emptyRelease(),objects:{well:layout,[prop]:{...layout,height:2}}};
+ assert.equal((await call('/api/live')).status,200);
+ assert.equal((await call(url,body,false)).status,403);
+ assert.equal((await call(url,body,true,'https://wrong.example.invalid')).status,403);
+ assert.equal((await call('/api/model/'+'0'.repeat(64),body)).status,400);
+ assert.equal((await call('/api/publish',make('base',data))).status,400);
+ assert.equal((await call(url,body)).status,201);
+ assert.equal((await call(url,undefined,false)).status,404);
+ const activated=await call('/api/publish',make('base',data));assert.equal(activated.status,201);
+ const active=(await activated.json()).version;
+ const modelResponse=await call(url,undefined,false);
+ assert.equal(modelResponse.headers.get('access-control-allow-origin'),'https://eneft.github.io');
+ assert.equal(await studioGlbHash(await modelResponse.arrayBuffer()),hash);
+ const legacy=await call('/api/publish',{base:active,data:emptyRelease()});assert.equal(legacy.status,201);
+ assert.equal((await call(url,undefined,false)).status,200);
+ const clear=await call('/api/publish',make((await legacy.json()).version,emptyRelease()));
+ assert.equal(clear.status,201);assert.equal((await call(url,undefined,false)).status,404);
+ assert.equal((await call('/api/rollback',{base:(await clear.json()).version})).status,201);
+ assert.equal((await call(url,undefined,false)).status,200);
+ assert.equal((await (await call('/api/live')).json()).data.objects[prop].height,2);
+ sqlite.close();
 });

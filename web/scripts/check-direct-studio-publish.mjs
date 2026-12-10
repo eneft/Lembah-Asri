@@ -9,6 +9,10 @@ const game='https://eneft.github.io/Lembah-Asri/';
 const release='https://lembah-asri-rilis.nutty-mint-8593.chatgpt.site';
 const db=new DatabaseSync(':memory:');db.exec(await readFile('release-service/drizzle/0000_release.sql','utf8'));
 const env={PUBLISH_OWNER_EMAIL:'owner@example.invalid',DB:{prepare(sql){let a=[];const s=db.prepare(sql);return {bind(...params){a=params;return this;},first(){return s.get(...a);},run(){return {meta:{changes:s.run(...a).changes}};}};}}};
+const modelStorage=new Map();env.STUDIO_MODELS={
+ async put(k,b){modelStorage.set(k,b.slice(0));},async head(k){const b=modelStorage.get(k);return b?{size:b.byteLength}:null;},
+ async get(k){const b=modelStorage.get(k);return b?{size:b.byteLength,body:b.slice(0)}:null;}
+};
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN??'/usr/bin/chromium',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 try{
  const context=await browser.newContext({viewport:{width:840,height:660},deviceScaleFactor:.67});
@@ -91,6 +95,27 @@ try{
  await page.waitForFunction(()=>document.querySelector('[data-publish]')?.disabled===false,null,{timeout:120000});
  await page.locator('[data-slot]').selectOption(copyId);assert.equal(await y.inputValue(),'2.5');assert.equal(await probeGround(page),sculptedHeight);
  const copyLabel=await page.locator('[data-slot] option:checked').textContent();
+ const glb='public/models/environment/bridge_user_reference_wood_v1.glb';
+ const layout=page.locator('[data-slot]');
+ await page.getByText('Pustaka aset GLB',{exact:true}).click();
+ await layout.selectOption('bridge');
+ const bridgePose=()=>page.evaluate(()=>{
+  const o=window.releaseTestScenes.find(s=>s.getObjectByName('Studio editing camera')).getObjectByName('Existing bridge — new sole village crossing');
+  return o?.parent?.position.toArray();
+ });
+ const beforeBridge=await bridgePose();assert.equal(beforeBridge?.length,3);
+ await page.locator('[data-file]').setInputFiles(glb);
+ await page.waitForFunction(()=>document.querySelector('[data-note]').textContent.includes('Model siap di pratinjau.'));
+ assert.ok(await x.isDisabled(),'Do not move bridge away from fixed deck collider');
+ await page.locator('[data-prop-file]').setInputFiles(glb);
+ await page.waitForFunction(()=>document.querySelector('[data-slot]').value.startsWith('prop:'));
+ const prop=await layout.inputValue(),propLabel=await page.locator('[data-slot] option:checked').textContent();
+ await page.waitForFunction(id=>window.releaseTestScenes.find(s=>s.getObjectByName('Studio collision guides'))?.getObjectByName('Studio collision guides')?.getObjectByName(id),prop);
+ await page.getByRole('button',{name:'Simpan draf lokal'}).click();await page.waitForFunction(()=>document.querySelector('[data-note]').textContent.includes('Draf disimpan'));
+ await page.reload({waitUntil:'commit'});
+ await page.waitForFunction(()=>document.querySelector('[data-publish]')?.disabled===false,null,{timeout:120000});
+ await layout.selectOption(prop);assert.match(await page.locator('[data-model-info]').textContent(),/Ukuran model/);
+
  const [portal]=await Promise.all([context.waitForEvent('page'),push.click()]);portal.on('dialog',dialog=>dialog.accept());
  const confirm=portal.getByRole('button',{name:'Terbitkan ke game publik'});
  await confirm.click({timeout:60000});
@@ -98,6 +123,13 @@ try{
  let {current_json:stored,version}=db.prepare('SELECT current_json,version FROM studio_release WHERE id=1').get();assert.notEqual(version,'base');assert.equal(JSON.parse(stored).objects.well.x,-25);assert.equal(JSON.parse(stored).objects[copyId].y,2.5);const paint=JSON.parse(stored).terrain;assert.ok(paint?.pixels,'Paint stroke persisted and published');assert.ok(Array.from(atob(paint.pixels),p=>p.charCodeAt(0)).some(v=>v>200));assert.ok(JSON.parse(stored).contour?.pixels);await page.close();
  const publicGame=await context.newPage();await publicGame.goto(game+'?masterplan=1',{waitUntil:'commit',timeout:120000});
  await publicGame.waitForFunction(label=>window.releaseTestScenes?.some(s=>s.getObjectByName('Sumur existing')?.position.x===-25&&s.getObjectByName(label)?.visible),copyLabel,{timeout:120000});
+ const active=JSON.parse(stored);
+ assert.match(active.objects.bridge.model,/^[a-f0-9]{64}$/);
+ assert.equal(active.objects[prop].model,active.objects.bridge.model);
+ assert.equal(modelStorage.size,1,'identical GLBs use one stored asset');
+ await publicGame.waitForFunction(label=>window.releaseTestScenes?.some(s=>s.getObjectByName(label)?.children?.length),propLabel,{timeout:50000});
+ const liveBridge=await publicGame.evaluate(()=>window.releaseTestScenes.some(s=>s.getObjectByName('Existing bridge — new sole village crossing')));
+ assert.equal(liveBridge,false,'bridge uses the imported model');
  const liveCopy=await publicGame.evaluate(label=>window.releaseTestScenes.find(s=>s.getObjectByName(label)).getObjectByName(label).position.x,copyLabel);
  assert.equal(liveCopy,JSON.parse(stored).objects[copyId].x);
  assert.equal(await probeGround(publicGame),sculptedHeight);

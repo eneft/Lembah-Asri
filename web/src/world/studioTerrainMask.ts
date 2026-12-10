@@ -1,5 +1,6 @@
 import {TERRAIN_PAINT_SIZE,type ReleaseTerrainPaint} from './studioReleaseData.ts';
-export type PaintLayer='grass'|'earth'|'erase';
+export type PaintLayer='grass'|'earth'|'wet-earth'|'gravel'|'erase';
+export const isRiverPaint=(layer:PaintLayer)=>layer==='wet-earth'||layer==='gravel';
 export type PaintBounds={minX:number;minZ:number;maxX:number;maxZ:number};
 export type PaintBrush={layer:PaintLayer;radius:number;strength:number;hardness:number};
 export const TERRAIN_NEUTRAL=128;
@@ -29,7 +30,7 @@ export function stampTerrain(mask:Uint8Array,bounds:PaintBounds,x:number,z:numbe
  const N=TERRAIN_PAINT_SIZE;
  const stepX=(bounds.maxX-bounds.minX)/N,stepZ=(bounds.maxZ-bounds.minZ)/N;
  const {radius,hardness,strength}=brush;
- const target=brush.layer==='earth'?255:brush.layer==='grass'?1:TERRAIN_NEUTRAL;
+ const target=brush.layer==='earth'||brush.layer==='gravel'?255:brush.layer==='grass'||brush.layer==='wet-earth'?1:TERRAIN_NEUTRAL;
  const i0=Math.max(0,Math.floor((x-radius-bounds.minX)/stepX)),i1=Math.min(N-1,Math.floor((x+radius-bounds.minX)/stepX));
  const j0=Math.max(0,Math.floor((z-radius-bounds.minZ)/stepZ)),j1=Math.min(N-1,Math.floor((z+radius-bounds.minZ)/stepZ));
  let changed=false;

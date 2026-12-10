@@ -5,7 +5,7 @@ import {studioCopySource} from './studioReleaseData.ts';
 export type StudioFootprint={halfX:number;halfY:number;halfZ:number;cylinder?:boolean};
 export type StudioSlot={
  id:string;label:string;group?:string;anchor:THREE.Group;height:number;footprint?:StudioFootprint;trunk?:boolean;
- instance?:{mesh:THREE.InstancedMesh;index:number};
+ fixedSpan?:{x:number;z:number};instance?:{mesh:THREE.InstancedMesh;index:number};
  preview?:(visible:boolean)=>void;
  settle?:()=>void;
  copyVisual?:()=>THREE.Object3D;

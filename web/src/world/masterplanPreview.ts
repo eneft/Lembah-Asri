@@ -1,7 +1,7 @@
 import {createBanks,chunkBankVegetation} from './masterplanBanks.ts';
 import {loadPlainRockPaint} from './masterplanRockPaint.ts';
 import {studioInstance,type StudioSlot} from './masterplanStudioSlots.ts';
-import {getPublishedRelease,applyReleasedObjects,readReleaseClip} from './studioReleaseClient.ts';
+import {getPublishedRelease,applyReleasedObjects,preparePublishedStudioModels,readReleaseClip} from './studioReleaseClient.ts';
 import type {PlayerClips} from './studioPlayerClips.ts';
 import {addMasterplanRocks} from './masterplanRocks.ts';
 import {CONTROL_MODE_KEY,parseControlPreference,resolveControlMode,type ControlPreference} from '../ui/controlMode.ts';
@@ -80,7 +80,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  g.setAttribute('earthWeight',new THREE.BufferAttribute(weights,1));g.computeVertexNormals();
  const release=await releaseRead;
  const published=release&&release.version!=='base'?release:undefined;
- const terrainPaint=studioMode||published?.data.terrain?createStudioTerrainLayer(PLAN.bounds,published?.data.terrain):undefined;
+ const terrainPaint=studioMode||published?.data.terrain||published?.data.riverPaint?createStudioTerrainLayer(PLAN.bounds,published?.data.terrain,published?.data.riverPaint):undefined;
  const ground=createMasterplanTerrain(renderer,g,grass,earth,terrainPaint);scene.add(ground);
  const contour=studioMode||published?.data.contour?createStudioContourLayer(g):undefined;
  const surface=(x:number,z:number)=>planHeight(x,z)+(contour?.deltaAt(x,z)??0);
@@ -421,17 +421,25 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  window.addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');const k=keymap[e.key.toLowerCase()];if(k)keys.delete(k)});
  window.addEventListener('blur',resetInput);
  let queuedStudioAction:FarmAction|undefined;
+ let studioCamera:{position:THREE.Vector3;target:THREE.Vector3}|undefined;
  walkButton.onclick=()=>{if(!walk)return;
   if(!studio&&published&&!walking&&!walk.canStartStudioWalk()){status.textContent='Versi rilis menutup area mulai. Kembali ke versi sebelumnya di Studio.';return;}
-  if(studio&&!walking){studio.finishTerrainStroke();if(!studio.isReady()){studio.warn('Tunggu draf selesai dimuat.');return}if(!walk.canStartStudioWalk()){studio.warn('Karakter berada di dalam collider. Geser objek dahulu.');return}}
+  if(studio&&!walking){if(!studio.isReady()){studio.warn('Tunggu draf selesai dimuat.');return}studio.returnToDraft();studio.finishTerrainStroke();if(!walk.canStartStudioWalk()){studio.warn('Karakter berada di dalam collider. Geser objek dahulu.');return}studioCamera={position:camera.position.clone(),target:controls.target.clone()};}
   walking=!walking;if(!walking){queuedStudioAction=undefined;walk.cancelStudioFarm();}studio?.setPlaying(walking);if(studioExit)studioExit.hidden=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':studioMode?'Uji jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
   controls.enablePan=!walking;controls.enableZoom=!walking;controls.minDistance=walking?.05:12;controls.maxDistance=walking?10:170;
-  if(walking){cameraY=walk.actor.position.y;cameraDistance=cameraDistances[cameraPreset];controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7).normalize().multiplyScalar(cameraDistance));controls.update();constrainGameplayCamera(0)}else setView(new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
+  if(walking){cameraY=walk.actor.position.y;cameraDistance=cameraDistances[cameraPreset];controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7).normalize().multiplyScalar(cameraDistance));controls.update();constrainGameplayCamera(0)}else if(studioCamera){camera.position.copy(studioCamera.position);controls.target.copy(studioCamera.target);controls.update();studioCamera=undefined;}else setView(new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
- const releaseSlots:StudioSlot[]=[...(wellAnchor?[{id:'well',label:'Sumur',anchor:wellAnchor,height:3}]:[]),...(shedAnchor?[{id:'shed',label:'Gudang',anchor:shedAnchor,height:2.65}]:[]),...editorSlots];
+ let bridgeSlot:StudioSlot|undefined;
+ if(editable&&bridge){
+  const bounds=new THREE.Box3().setFromObject(bridge),base=new THREE.Group();
+  base.position.set(PLAN.bridge.x,bounds.min.y,PLAN.bridge.z);scene.add(base);base.updateMatrixWorld();base.attach(bridge);
+  bridgeSlot={id:'bridge',label:'Jembatan · model saja',anchor:base,height:bounds.max.y-bounds.min.y,fixedSpan:{x:PLAN.bridge.width,z:PLAN.bridge.length}};
+ }
+ const releaseSlots:StudioSlot[]=[...(wellAnchor?[{id:'well',label:'Sumur',anchor:wellAnchor,height:3}]:[]),...(shedAnchor?[{id:'shed',label:'Gudang',anchor:shedAnchor,height:2.65}]:[]),...(bridgeSlot?[bridgeSlot]:[]),...editorSlots];
  if(contour&&published?.data.contour){
   contour.restore(published.data.contour);contour.flush();
   for(const slot of releaseSlots){
+   if(slot.fixedSpan)continue;
    const a=slot.anchor,delta=contour.deltaAt(a.position.x,a.position.z);
    if(delta){a.position.y+=delta;slot.preview?.(true);slot.settle?.();}
   }
@@ -442,9 +450,11 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   if(!walk||!contour||colliderContourRevision===contour.revision)return;
   walk.refreshStudioTerrain();colliderContourRevision=contour.revision;
  }
- const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,surface,published.data,scene,daylight.markCaster):undefined;
+ const releasedModelMixers:THREE.AnimationMixer[]=[];
+ const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,surface,published.data,scene,daylight.markCaster,await preparePublishedStudioModels(published.data),releasedModelMixers):undefined;
  const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,paintBank:bank,paintBankHeight:(x,z)=>meadow.bankAt?.(x,z)?.height,
   onTerrainChanged(){renderer.shadowMap.needsUpdate=true;syncContourPhysics();},
+  testWalk(){if(walkButton.disabled){studio?.warn('Tunggu karakter selesai dimuat.');return;}walkButton.click();},
   testPlayer(slot:PlayerClipSlot){
    walkButton.click();if(!walking)return;
    if(slot==='hoe'||slot==='water'||slot==='sow'||slot==='harvest'){
@@ -466,7 +476,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  renderer.setAnimationLoop(()=>{
   // Keep physics steps bounded, without slowing the action clock on low FPS.
   const rawTime=Math.max(0,clock.getDelta());if(exporting)return;
-  const frameTime=Math.min(.25,rawTime),dt=Math.min(.05,frameTime);elapsed+=frameTime;studio?.update(frameTime);water.material.uniforms.time.value=elapsed;
+  const frameTime=Math.min(.25,rawTime),dt=Math.min(.05,frameTime);elapsed+=frameTime;studio?.update(frameTime);for(const mixer of releasedModelMixers)mixer.update(frameTime);water.material.uniforms.time.value=elapsed;
   if(walking&&walk){const forward=THREE.MathUtils.clamp(Number(keys.has('w'))-Number(keys.has('s'))-touchY,-1,1),side=THREE.MathUtils.clamp(Number(keys.has('d'))-Number(keys.has('a'))+touchX,-1,1);
    const heading=new THREE.Vector3();camera.getWorldDirection(heading);heading.y=0;heading.normalize();
    const right=new THREE.Vector3(-heading.z,0,heading.x),before=walk.actor.position.clone();
