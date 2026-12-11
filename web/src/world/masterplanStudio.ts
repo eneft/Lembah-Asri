@@ -470,10 +470,13 @@ export function mountMasterplanStudio(o:{
  redo.onclick=()=>{void stepHistory('redo');};
  const shortcutHost=o.host;
  window.addEventListener('keydown',event=>{
-  if(!shortcutHost.isConnected||event.defaultPrevented||event.repeat||event.altKey||!(event.ctrlKey||event.metaKey)||busy||playing||liveView)return;
-  if(event.target instanceof HTMLElement&&(event.target.closest('input,textarea,[contenteditable]')))return;
+  if(!shortcutHost.isConnected||event.defaultPrevented||event.repeat||event.altKey||!(event.ctrlKey||event.metaKey)||busy||playerBusy||playing||liveView)return;
+  if(event.target instanceof HTMLElement&&event.target.closest('input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea,[contenteditable]'))return;
   const k=event.key.toLowerCase(),direction=k==='y'||k==='z'&&event.shiftKey?'redo':k==='z'?'undo':undefined;
-  if(direction&&(direction==='undo'?history.canUndo:history.canRedo)){event.preventDefault();void stepHistory(direction);}
+  if(!direction)return;
+  const brush=terrainBrush?.active()?terrainBrush:contourBrush?.active()?contourBrush:undefined;
+  if(brush){event.preventDefault();brush.stepHistory(direction);return;}
+  if(direction==='undo'?history.canUndo:history.canRedo){event.preventDefault();void stepHistory(direction);}
  });
  q('[data-focus]').onclick=()=>o.focus(slotsById.get(slot.value)!.anchor.position);
  place.onclick=()=>{if(busy)return;terrainBrush?.disable();contourBrush?.disable();placing=!placing;syncGizmo();place.textContent=placing?'Batalkan penempatan':'Pilih titik di map';note.textContent=placing?'Ketuk permukaan tanah untuk memindahkan objek.':''};

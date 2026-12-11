@@ -116,7 +116,7 @@ export function mountStudioTerrainBrush(o:{
  }},true);
  o.canvas.addEventListener('pointercancel',e=>{if(e.pointerId===stroke?.id)stop(true);},true);
  o.canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===stroke?.id)stop(true);});
- return {active,stop,disable:()=>toggle(false),restore(data?:ReleaseTerrainPaint|null,river?:ReleaseTerrainPaint|null){
+ return {active,stepHistory(direction:'undo'|'redo'){(direction==='undo'?undo:redo).click();},stop,disable:()=>toggle(false),restore(data?:ReleaseTerrainPaint|null,river?:ReleaseTerrainPaint|null){
   if(data!==undefined){o.terrain.apply(data);edited=true;}
   if(river!==undefined){o.terrain.applyRiver(river);riverEdited=true;}
  },draft:()=>edited?o.terrain.encode():undefined,riverDraft:()=>riverEdited?o.terrain.encodeRiver():undefined};

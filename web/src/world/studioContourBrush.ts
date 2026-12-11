@@ -97,6 +97,6 @@ export function mountStudioContourBrush(o:{
  o.canvas.addEventListener('pointerleave',()=>show());
  o.canvas.addEventListener('pointercancel',e=>{if(e.pointerId===stroke?.id)stop(true);},true);
  o.canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===stroke?.id)stop(true);});
- return {active,disable,stop,restore(data?:ReleaseTerrainPaint|null){if(data!==undefined){edited=true;o.layer.restore(data);sync();}},
+ return {active,stepHistory(direction:'undo'|'redo'){(direction==='undo'?undo:redo).click();},disable,stop,restore(data?:ReleaseTerrainPaint|null){if(data!==undefined){edited=true;o.layer.restore(data);sync();}},
   draft:()=>edited?o.layer.encode():undefined};
 }

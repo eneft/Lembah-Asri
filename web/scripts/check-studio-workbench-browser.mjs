@@ -50,6 +50,18 @@ try{
  assert.equal(await controls.locator('[data-paint-enable]').isChecked(),false);assert.equal(await controls.getByRole('tab',{name:'Animasi'}).getAttribute('aria-selected'),'true');
  await controls.getByRole('tab',{name:'Objek'}).click();
  const x=controls.locator('[data-layout] input').first();await x.fill('-28');await x.press('Tab');
+ // An active brush owns the shortcut, even with empty brush history.
+ const brushChecks=[['Cat tekstur terrain','[data-paint-enable]'],['Bentuk tanah','[data-contour-enabled]']];
+ for(const [label,selector] of brushChecks){
+  await controls.getByRole('tab',{name:'Terrain'}).click();
+  const checkbox=controls.locator(selector);
+  if(!await checkbox.isVisible())await controls.getByText(label,{exact:true}).click();
+  await checkbox.check();
+  await page.keyboard.press('Control+z');
+  assert.equal(await checkbox.isChecked(),true);
+  await controls.getByRole('tab',{name:'Objek'}).click();
+  assert.equal(await x.inputValue(),'-28');
+ }
  await controls.getByText('Sebelum Publish',{exact:true}).click();
  await controls.getByRole('button',{name:'Lihat versi live'}).click();
  await controls.getByRole('button',{name:'Kembali ke draf'}).waitFor();
