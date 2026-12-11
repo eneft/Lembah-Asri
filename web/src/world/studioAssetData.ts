@@ -3,6 +3,8 @@ export const STUDIO_MODEL_BYTES = 8 * 1024 * 1024;
 export const STUDIO_MODEL_LIMIT = 12;
 export const STUDIO_MODEL_TOTAL_BYTES = 32 * 1024 * 1024;
 export const STUDIO_PROP_LIMIT = 40;
+export const STUDIO_SCALE_LIMIT = 5;
+export const STUDIO_GLB_SCALE_LIMIT = 25;
 export const STUDIO_HASH = /^[0-9a-f]{64}$/;
 export const studioPropId = (id: string) => /^prop:[0-9a-f]{16}$/.test(id);
 

@@ -86,9 +86,11 @@ test('owner stages self-contained GLBs; public only sees active assets; rollback
   headers:{Origin:when,'Content-Type':data instanceof ArrayBuffer?'model/gltf-binary':'application/json',...(auth?{'oai-authenticated-user-id':'123','oai-authenticated-user-email':email}:{})}
  }),env);
  const make=(base,data,versionFormat=1)=>({base,data,versionFormat});
- const layout={x:-28,z:2,yaw:0,scale:1,model:hash,label:'Jembatan bambu',materialMode:'hand-painted'};
- const prop='prop:0123456789abcdef',data={...emptyRelease(),objects:{well:layout,[prop]:{...layout,height:2}}};
- assert.equal((await call('/api/live')).status,200);
+ const layout={x:-28,z:2,yaw:0,scale:12,model:hash,label:'Jembatan bambu',materialMode:'hand-painted'};
+ const prop='prop:0123456789abcdef',data={...emptyRelease(),objects:{well:layout,[prop]:{...layout,scale:25,height:.376}}};
+ const initialLive=await call('/api/live');assert.equal(initialLive.status,200);assert.equal((await initialLive.json()).glbScaleMax,25);
+ assert.throws(()=>validateGameRelease({...data,objects:{well:{...layout,scale:26}}}),/Posisi/);
+ assert.throws(()=>validateGameRelease({...data,objects:{well:{...layout,model:undefined,scale:5.1}}}),/Posisi/);
  assert.equal((await call(url,body,false)).status,403);
  assert.equal((await call(url,body,true,'https://wrong.example.invalid')).status,403);
  assert.equal((await call('/api/model/'+'0'.repeat(64),body)).status,400);
@@ -98,7 +100,8 @@ test('owner stages self-contained GLBs; public only sees active assets; rollback
  const activated=await call('/api/publish',make('base',data));assert.equal(activated.status,201);
  const active=(await activated.json()).version;
  const current=await (await call('/api/live')).json();
- assert.equal(current.materialModes,true);assert.equal(current.data.objects.well.materialMode,'hand-painted');
+ assert.equal(current.materialModes,true);assert.equal(current.glbScaleMax,25);
+ assert.equal(current.data.objects.well.scale,12);assert.equal(current.data.objects[prop].scale,25);assert.equal(current.data.objects.well.materialMode,'hand-painted');
  const modelResponse=await call(url,undefined,false);
  assert.equal(modelResponse.headers.get('access-control-allow-origin'),'https://eneft.github.io');
  assert.equal(await studioGlbHash(await modelResponse.arrayBuffer()),hash);
@@ -113,6 +116,7 @@ test('owner stages self-contained GLBs; public only sees active assets; rollback
  assert.equal(clear.status,201);assert.equal((await call(url,undefined,false)).status,404);
  assert.equal((await call('/api/rollback',{base:(await clear.json()).version})).status,201);
  assert.equal((await call(url,undefined,false)).status,200);
- assert.equal((await (await call('/api/live')).json()).data.objects[prop].height,2);
+ const restored=(await (await call('/api/live')).json()).data.objects[prop];
+ assert.equal(restored.height,.376);assert.equal(restored.scale,25);
  sqlite.close();
 });

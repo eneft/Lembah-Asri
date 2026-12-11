@@ -16,7 +16,7 @@ import type {StudioContourLayer} from './studioContourLayer.ts';
 import {studioPaintHit} from './studioTerrainBrushHit.ts';
 import {mountStudioTerrainBrush} from './studioTerrainBrush.ts';
 import type {StudioTerrainLayer} from './studioTerrainLayer.ts';
-import {STUDIO_MODEL_BYTES,STUDIO_PROP_LIMIT,studioGlbHash,studioPropId} from './studioAssetData.ts';
+import {STUDIO_SCALE_LIMIT,STUDIO_GLB_SCALE_LIMIT,STUDIO_MODEL_BYTES,STUDIO_PROP_LIMIT,studioGlbHash,studioPropId} from './studioAssetData.ts';
 import {createStudioPropSlot,fitStudioModel,readStudioModel,type ModelKit,type StudioModel} from './studioModelKit.ts';
 import {applyStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
 type Layout={x:number;y:number;z:number;yaw:number;scale:number};
@@ -86,7 +86,7 @@ export function mountMasterplanStudio(o:{
  if(slot.selectedIndex<0)slot.selectedIndex=0;
 
  const controls=new Map<keyof Layout,HTMLInputElement>();
- for(const [k,label,step] of [['x','X','0.1'],['y','Y (tinggi dari tanah)','0.1'],['z','Z','0.1'],['yaw','Putar °','5'],['scale','Skala','0.1']] as const){
+ for(const [k,label,step] of [['x','X','0.1'],['y','Y (tinggi dari tanah)','0.1'],['z','Z','0.1'],['yaw','Putar °','5'],['scale','Skala (×)','0.1']] as const){
   const l=document.createElement('label'),input=document.createElement('input');
   l.dataset.axis=k;l.textContent=label;input.type='number';input.step=step;l.append(input);q('[data-layout]').append(l);controls.set(k,input);
  }
@@ -240,11 +240,11 @@ export function mountMasterplanStudio(o:{
  }
  const activeClips=new Map<string,string>();
  const mixers=new Map<string,THREE.AnimationMixer>();
- function transform(id:string,values:Layout){
+ function transform(id:string,values:Layout,glb=isGlb(draft[id])){
   const s=slotsById.get(id)!,base=initial.get(id)!;
   if(s.fixedSpan){preview(id);return {x:base.x,y:0,z:base.z,yaw:base.yaw,scale:1};}
   const {minX,maxX,minZ,maxZ}=o.bounds;
-  const x=clamp(values.x,minX,maxX),z=clamp(values.z,minZ,maxZ),yaw=((values.yaw+180)%360+360)%360-180,scale=clamp(values.scale,.1,5);
+  const x=clamp(values.x,minX,maxX),z=clamp(values.z,minZ,maxZ),yaw=((values.yaw+180)%360+360)%360-180,scale=clamp(values.scale,.1,glb?STUDIO_GLB_SCALE_LIMIT:STUDIO_SCALE_LIMIT);
   const y=clamp(values.y??0,-STUDIO_HEIGHT_LIMIT,STUDIO_HEIGHT_LIMIT);
   s.anchor.position.set(x,o.surface(x,z)+base.offset+y,z);s.anchor.rotation.y=THREE.MathUtils.degToRad(yaw);s.anchor.scale.setScalar(scale);
   preview(id);
@@ -269,6 +269,8 @@ export function mountMasterplanStudio(o:{
   file.disabled=deleted||busy;place.disabled=deleted||frozen;duplicate.disabled=deleted||id==='actor'||frozen||busy;
   propFile.disabled=busy;refreshLibrary();refreshHistory();syncGizmo();
   const kit=kits.get(id),entry=draft[id],dims=kit?.footprint;
+  const scaleInput=controls.get('scale')!,scaleMax=isGlb(entry)?STUDIO_GLB_SCALE_LIMIT:STUDIO_SCALE_LIMIT;
+  scaleInput.min='0.1';scaleInput.max=String(scaleMax);scaleInput.title='Skala maksimal '+scaleMax+'×';
   modelInfo.textContent=(frozen?'Jembatan menyesuaikan bentang lama; pijakan/ramp tetap. Cek keselarasan lewat Uji jalan. ':dims?'Ukuran model: '+[dims.halfX,dims.halfY,dims.halfZ].map(n=>(n*2*value.scale).toFixed(2)).join(' × ')+' m (X × Y × Z). ':'')+(entry?.asset?.name??entry?.label??'');
   materialRow.hidden=!entry||!isGlb(entry)||!kit;material.disabled=materialRow.hidden||deleted||busy;material.value=entry?.materialMode??'';
   const clips=kits.get(id)?.clips??[];
@@ -347,7 +349,7 @@ export function mountMasterplanStudio(o:{
   slots.splice(slots.indexOf(removed),1);slotsById.delete(id);initial.delete(id);anchors.delete(removed.anchor);
   options.get(id)?.remove();options.delete(id);delete draft[id];
  }
- const isGlb=(p:Draft[string])=>!!p.model||!!p.asset&&/\.glb$/i.test(p.asset.name);
+ function isGlb(p:Draft[string]|undefined){return !!p?.model||!!p?.asset&&/\.glb$/i.test(p.asset.name);}
  function refreshLibrary(){
   const previous=reuse.value,listed=new Set<string>();
   select(reuse,Object.entries(draft).filter(([,p])=>!p.deleted&&isGlb(p)).flatMap(([id,p])=>{
@@ -362,7 +364,7 @@ export function mountMasterplanStudio(o:{
   const asset=file.files?.[0];file.value='';if(!asset||busy)return;
   finishField();const id=slot.value,before=snapshot(id);busy=true;save.disabled=true;note.textContent='Memuat model…';
   try{await replace(id,asset);const current=draft[id]??initial.get(id)!;
-   draft[id]={...transform(id,current),height:draft[id]?.height,asset,label:asset.name.slice(0,80)};preview(id);commit(id);record(id,before);
+   draft[id]={...transform(id,current,isGlb({...current,asset,model:undefined})),height:draft[id]?.height,asset,label:asset.name.slice(0,80)};preview(id);commit(id);record(id,before);
    note.textContent=/\.glb$/i.test(asset.name)?'Model siap di pratinjau. Cek ukuran dan collision, lalu simpan atau publish.':'FBX siap untuk draf lokal. Gunakan GLB untuk publish.';}
   catch(e){note.textContent='Model gagal dimuat: '+(e instanceof Error?e.message:String(e));}
   finally{busy=false;save.disabled=playerBusy;show();showPlayer();}
@@ -378,7 +380,7 @@ export function mountMasterplanStudio(o:{
    id='prop:'+Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join('');
    height=height??clamp(source.bounds.getSize(new THREE.Vector3()).y,.1,16);
    addProp(id,{...entry,height,label});await replace(id,asset,model,source,materialMode);
-   draft[id]={...transform(id,entry),height,label,asset,model,clip,materialMode};
+   draft[id]={...transform(id,entry,true),height,label,asset,model,clip,materialMode};
    if(clip)play(id,clip);slot.value=id;commit(id);record(id,undefined);o.focus(slotsById.get(id)!.anchor.position);note.textContent='Objek ditambahkan. Seret atau pilih titik di map untuk menempatkannya.';
   }catch(e){if(id)forgetProp(id);note.textContent=e instanceof Error?e.message:String(e);}
   finally{busy=false;save.disabled=playerBusy;show();showPlayer();}
@@ -428,7 +430,7 @@ export function mountMasterplanStudio(o:{
   try{
    const {asset,model,clip,label,materialMode}=draft[from]??{};
    if(asset||model)await replace(id,asset,model,undefined,materialMode);
-   draft[id]={...transform(id,entry),asset,model,clip,label,materialMode};
+   draft[id]={...transform(id,entry,isGlb({...entry,asset,model})),asset,model,clip,label,materialMode};
    if(clip)play(id,clip);
    slot.value=id;commit(id);record(id,undefined);note.textContent='Duplikat dipilih. Seret atau atur posisinya, lalu simpan.';
   }catch{
@@ -645,9 +647,10 @@ export function mountMasterplanStudio(o:{
     const {x,y,z,yaw,scale,deleted,height,label,clip,materialMode}=p;
     const model=deleted?undefined:p.asset?await hashModel(p.asset):p.model;
     if(model&&!o.release.models)throw Error('Layanan publish GLB belum tersedia. Draf bisa disimpan lokal.');
+    if(model&&scale>(o.release.glbScaleMax??STUDIO_SCALE_LIMIT))throw Error('Layanan publish belum mendukung skala GLB ini. Simpan draf lokal dulu.');
     if(model&&materialMode&&!o.release.materialModes)throw Error('Layanan publish material belum tersedia. Simpan draf lokal dulu.');
     if(model&&p.asset)files[model]=p.asset;
-    payload.objects[id]={x,...(y?{y}:{}),z,yaw,scale,deleted,
+    payload.objects[id]={x,...(y?{y}:{}),z,yaw,scale:deleted?Math.min(scale,STUDIO_SCALE_LIMIT):scale,deleted,
      ...(model?{model,label,height,materialMode,...(clip?{clip}:{})}:{})};
    }
    for(const slot of playerClipSlots){const clip=playerClips[slot];if(clip)payload.clips[slot]=serializeReleaseClip(clip);}

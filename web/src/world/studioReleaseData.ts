@@ -1,5 +1,5 @@
 import type {StudioMaterialMode} from './studioMaterial.ts';
-import {STUDIO_HASH,STUDIO_MODEL_LIMIT,STUDIO_PROP_LIMIT,studioPropId} from './studioAssetData.ts';
+import {STUDIO_SCALE_LIMIT,STUDIO_GLB_SCALE_LIMIT,STUDIO_HASH,STUDIO_MODEL_LIMIT,STUDIO_PROP_LIMIT,studioPropId} from './studioAssetData.ts';
 export const PUBLISH_LIMIT=850_000;
 export const PUBLISH_SLOTS=['idle','walk','run','jump','hoe','water','sow','harvest'] as const;
 export const STUDIO_COPY_LIMIT=80;
@@ -40,7 +40,7 @@ export function validateGameRelease(input:unknown):GameRelease{
   if(copy&&++copies>STUDIO_COPY_LIMIT)throw Error('Terlalu banyak duplikat.');
   const prop=studioPropId(id);
   if(prop&&++props>STUDIO_PROP_LIMIT)throw Error('Terlalu banyak objek GLB baru.');
-  if((!idPattern.test(id)&&!copy&&!prop)||!isObject(p)||!finite(p.x,-80,40)||!finite(p.z,-65,45)||(p.y!==undefined&&!finite(p.y,-STUDIO_HEIGHT_LIMIT,STUDIO_HEIGHT_LIMIT))||!finite(p.yaw,-180,180)||!finite(p.scale,.1,5)||(p.deleted!==undefined&&typeof p.deleted!=='boolean'))throw Error('Posisi objek tidak valid.');
+  if((!idPattern.test(id)&&!copy&&!prop)||!isObject(p)||!finite(p.x,-80,40)||!finite(p.z,-65,45)||(p.y!==undefined&&!finite(p.y,-STUDIO_HEIGHT_LIMIT,STUDIO_HEIGHT_LIMIT))||!finite(p.yaw,-180,180)||!finite(p.scale,.1,typeof p.model==='string'?STUDIO_GLB_SCALE_LIMIT:STUDIO_SCALE_LIMIT)||(p.deleted!==undefined&&typeof p.deleted!=='boolean'))throw Error('Posisi objek tidak valid.');
   if(p.model!==undefined&&(typeof p.model!=='string'||!STUDIO_HASH.test(p.model)))throw Error('Identitas aset GLB tidak valid.');
   if(prop&&!p.deleted&&(!p.model||!finite(p.height,.1,16)))throw Error('Objek GLB baru memerlukan model dan tinggi yang valid.');
   if(p.clip!==undefined&&(!p.model||typeof p.clip!=='string'||!/^\d{1,3}$/.test(p.clip)))throw Error('Klip model tidak valid.');

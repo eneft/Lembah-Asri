@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import {validateGameRelease,studioCopySource,type GameRelease,type ReleaseClip} from './studioReleaseData.ts';
 import {copyStudioSlot,type StudioSlot} from './masterplanStudioSlots.ts';
-import {studioPropId} from './studioAssetData.ts';
+import {STUDIO_SCALE_LIMIT,STUDIO_GLB_SCALE_LIMIT,studioPropId} from './studioAssetData.ts';
 import {createStudioPropSlot,fitStudioModel,studioPublishedModels,type StudioModel} from './studioModelKit.ts';
 import {studioSolid} from './masterplanStudioCollision.ts';
 
 // Public reads require no sign-in. Writes happen only in the separate owner portal.
 export const RELEASE_ORIGIN='https://lembah-asri-rilis.nutty-mint-8593.chatgpt.site';
-export type ActiveRelease={version:string;data:GameRelease;models?:boolean;materialModes?:boolean};
+export type ActiveRelease={version:string;data:GameRelease;models?:boolean;materialModes?:boolean;glbScaleMax?:number};
 export async function getPublishedRelease():Promise<ActiveRelease|undefined>{
  try{
   const res=await fetch(RELEASE_ORIGIN+'/api/live',{mode:'cors',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(2400)});
   if(!res.ok)return;
   const json=await res.json();
   if(typeof json.version!=='string')return;
-  return {version:json.version,data:validateGameRelease(json.data),models:json.models===true,materialModes:json.materialModes===true};
+  return {version:json.version,data:validateGameRelease(json.data),models:json.models===true,materialModes:json.materialModes===true,
+   glbScaleMax:Number.isFinite(json.glbScaleMax)?Math.min(STUDIO_GLB_SCALE_LIMIT,Math.max(STUDIO_SCALE_LIMIT,json.glbScaleMax)):STUDIO_SCALE_LIMIT};
  }catch{return;}
 }
 export function readReleaseClip(clip:ReleaseClip){return new THREE.AnimationClip(clip.name,clip.duration,clip.tracks.map(t=>new THREE.QuaternionKeyframeTrack(t.name,t.times,t.values)));}
