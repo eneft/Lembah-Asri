@@ -39,6 +39,7 @@ import {masterplanTreeKind,MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
 import { createHousePainterlyMaterial } from './housePainterlyMaterial.ts';
 import {createMasterplanWalk} from './masterplanWalk.ts';
+import {createMasterplanCat} from './masterplanCat.ts';
 import {masterplanRampGeometry} from './masterplanStructurePhysics.ts';
 
 const MODELS='./models/environment/';
@@ -62,9 +63,9 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,240);
  if(studioMode){camera.name='Studio editing camera';camera.userData.masterplanRuntimeOnly=true;scene.add(camera);}
  const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.47;controls.minDistance=12;controls.maxDistance=170;
- const views={shore:[-42,2.8,23,-30,1,24.5],beds:[-11,8,10,-17,0,2],river:[-42,7,31,-34,0,24],overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10],sky:[-29,3,9,-49,3,-15]} as const;
+ const views={cat:[-32.3,2.5,11.3,-35.5,.40,8],shore:[-42,2.8,23,-30,1,24.5],beds:[-11,8,10,-17,0,2],river:[-42,7,31,-34,0,24],overview:[28,65,83,-25,0,-10],front:[-21,13,32,-31,1,-7],back:[-26,16,-39,-29,0,-23],top:[-20,140,-9,-20,0,-10],sky:[-29,3,9,-49,3,-15]} as const;
  function setView(key:keyof typeof views){const v=views[key];camera.position.set(v[0],v[1],v[2]);controls.target.set(v[3],v[4],v[5]);controls.update()}
- setView(new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
+ setView(new URLSearchParams(location.search).get('camera')==='cat'?'cat':new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  const buttons=document.createElement('div');buttons.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px';
  const status=document.createElement('div');status.textContent='Memuat terrain dan GLB…';banner.replaceChildren(status,buttons);
  for(const [k,label] of [['overview','Keseluruhan'],['beds','Bedengan'],['river','Sungai'],['shore','Tepian'],['front','Depan'],['back','Lahan belakang'],['top','Tampak atas'],['sky','Langit']] as const){const b=document.createElement('button');b.textContent=label;b.style.cssText='padding:6px 9px;border:1px solid #b99a68;background:#fff8e8;color:#513f2b;border-radius:5px;cursor:pointer';b.dataset.cameraPreset=k;b.onclick=()=>setView(k);buttons.append(b)}
@@ -429,7 +430,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   if(studio&&!walking){if(!studio.isReady()){studio.warn('Tunggu draf selesai dimuat.');return}studio.returnToDraft();studio.finishTerrainStroke();if(!walk.canStartStudioWalk()){studio.warn('Karakter berada di dalam collider. Geser objek dahulu.');return}studioCamera={position:camera.position.clone(),target:controls.target.clone()};}
   walking=!walking;if(!walking){queuedStudioAction=undefined;walk.cancelStudioFarm();}studio?.setPlaying(walking);if(studioExit)studioExit.hidden=!walking;resetInput();walk.actor.visible=walking;showPlayerHUD();walk.equip(walking&&equipped==='hoe'&&(!(farm instanceof ChapterFarm)||farm.hasKit));walkButton.textContent=walking?'Keluar mode jalan':studioMode?'Uji jalan':'Jelajah dengan karakter';host.dataset.walkMode=walking?'active':'off';
   controls.enablePan=!walking;controls.enableZoom=!walking;controls.minDistance=walking?.05:12;controls.maxDistance=walking?10:170;
-  if(walking){cameraY=walk.actor.position.y;cameraDistance=cameraDistances[cameraPreset];controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7).normalize().multiplyScalar(cameraDistance));controls.update();constrainGameplayCamera(0)}else if(studioCamera){camera.position.copy(studioCamera.position);controls.target.copy(studioCamera.target);controls.update();studioCamera=undefined;}else setView(new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
+  if(walking){cameraY=walk.actor.position.y;cameraDistance=cameraDistances[cameraPreset];controls.target.copy(walk.actor.position).add(new THREE.Vector3(0,.8,0));camera.position.copy(controls.target).add(new THREE.Vector3(5,4,7).normalize().multiplyScalar(cameraDistance));controls.update();constrainGameplayCamera(0)}else if(studioCamera){camera.position.copy(studioCamera.position);controls.target.copy(studioCamera.target);controls.update();studioCamera=undefined;}else setView(new URLSearchParams(location.search).get('camera')==='cat'?'cat':new URLSearchParams(location.search).get('camera')==='shore'?'shore':new URLSearchParams(location.search).get('camera')==='beds'?'beds':new URLSearchParams(location.search).get('camera')==='river'?'river':'overview');
  };
  let bridgeSlot:StudioSlot|undefined,bridgeOriginY=0,bridgeVisualKey='';
  const crossing=()=>bridgeSlot?{x:bridgeSlot.anchor.position.x,z:bridgeSlot.anchor.position.z,
@@ -468,6 +469,17 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const releasedModelMixers:THREE.AnimationMixer[]=[];
  const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,surface,published.data,scene,daylight.markCaster,await preparePublishedStudioModels(published.data),releasedModelMixers):undefined;
+ let cat:Awaited<ReturnType<typeof createMasterplanCat>>;
+ if(!studioMode&&!missing.length){
+  const scenery=(publicSolids??[]).concat(rockSolids.map(r=>({id:'rock',x:r.x,z:r.z,y:r.base+r.height/2,yaw:0,halfX:r.size*.55,halfY:r.height/2,halfZ:r.size*.55,cylinder:true})));
+  const catDetail=new URLSearchParams(location.search).get('camera')==='cat';
+  if(catDetail){controls.minDistance=3;setView('cat');}
+  host.dataset.catNpc='loading';
+  void createMasterplanCat(scene,sampleGround,scenery,houseAnchor?new THREE.Box3().setFromObject(houseAnchor):undefined).then(result=>{
+   cat=result;host.dataset.catNpc=cat?'ready':'blocked';
+  }).catch(error=>{host.dataset.catNpc='unavailable';console.warn('Optional cat NPC unavailable:',error);});
+ }
+
  const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,viewTools:buttons,lockCamera(locked){controls.enabled=!locked},canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,paintBank:bank,paintBankHeight:(x,z)=>meadow.bankAt?.(x,z)?.height,
   onTerrainChanged(){refreshBridge();renderer.shadowMap.needsUpdate=true;syncContourPhysics();},
    checkPlacement:()=>bridgePlacementProblem(crossing(),surface),
@@ -505,6 +517,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    const delta=walk.actor.position.clone().sub(before);const nextY=followJumpCameraHeight(cameraY,walk.actor.position.y,walk.takeoffY,walk.jumping,frameTime);delta.y=nextY-cameraY;cameraY=nextY;camera.position.add(delta);controls.target.add(delta);
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
   }
+  cat?.update(dt,walking?walk?.actor.position:undefined);
   controls.update();if(walking&&walk)constrainGameplayCamera(frameTime);meadow.update(camera,elapsed);bankVegetation.update(elapsed);daylight.gradeDynamic(farmSurface.crops);daylight.update(camera,controls.target,walk?.actor,frameTime,elapsed);renderer.render(scene,camera);
   if(showFPS){perfSeconds+=rawTime;perfFrames++;if(perfSeconds>=1){perfReading.textContent=Math.round(perfFrames/perfSeconds)+' FPS · '+renderer.info.render.calls+' draw · '+renderer.info.render.triangles.toLocaleString('id-ID')+' tris';perfSeconds=perfFrames=0}}
  });

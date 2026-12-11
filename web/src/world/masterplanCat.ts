@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {createCharacterContactShadow} from './sceneShadows.ts';
+import type {StudioSolid} from './masterplanStudioCollision.ts';
+
+export const CAT_PATROL = [[-35.5,8],[-36.7,9.4],[-36.3,11],[-34.9,10.5]] as const;
+const idleTimes=[2.9,1.7,2.4,1.4] as const;
+const pace=.93;
+type Terrain=(x:number,z:number)=>number;
+
+export function catCanStep(x:number,z:number,y:number,solids:readonly StudioSolid[],house?:THREE.Box3) {
+ if(!Number.isFinite(y))return false;
+ if(house&&x>=house.min.x-.45&&x<=house.max.x+.45&&z>=house.min.z-.45&&z<=house.max.z+.45&&y<house.max.y&&y+.52>house.min.y)return false;
+ for(const s of solids){
+  if(y>=s.y+s.halfY||y+.55<=s.y-s.halfY)continue;
+  const dx=x-s.x,dz=z-s.z;
+  if(s.cylinder){if(Math.hypot(dx,dz)<s.halfX+.26)return false;}
+  else{
+   const c=Math.cos(s.yaw),sn=Math.sin(s.yaw);
+   if(Math.abs(dx*c-dz*sn)<s.halfX+.26&&Math.abs(dx*sn+dz*c)<s.halfZ+.32)return false;
+  }
+ }
+ return true;
+}
+
+export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,solids:readonly StudioSolid[],house?:THREE.Box3){
+ const safe=(x:number,z:number)=>catCanStep(x,z,surface(x,z),solids,house);
+ let previous=CAT_PATROL.findIndex(([x,z])=>safe(x,z));
+ if(previous<0)return;
+ const gltf=await new GLTFLoader().loadAsync('./models/environment/kucing_npc.glb');
+ const standing=gltf.animations.find(c=>c.name==='Cat_Idle'),trotting=gltf.animations.find(c=>c.name==='Cat_Trot');
+ let hasSkin=false;gltf.scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh){hasSkin=true;o.frustumCulled=false;}});
+ if(!hasSkin||!standing||!trotting)throw Error('Rig or animations missing in kucing_npc.glb.');
+ const root=new THREE.Group();root.name='Kucing NPC';root.userData.masterplanRuntimeOnly=true;
+ root.add(gltf.scene);gltf.scene.scale.setScalar(.74);
+ const shadow=createCharacterContactShadow();shadow.name='Cat contact shadow';shadow.scale.setScalar(.39);shadow.material.opacity=.25;shadow.position.y=.018;root.add(shadow);
+ const [x,z]=CAT_PATROL[previous];root.position.set(x,surface(x,z),z);root.rotation.y=.74;
+ const mixer=new THREE.AnimationMixer(gltf.scene),idle=mixer.clipAction(standing),trot=mixer.clipAction(trotting);
+ idle.play();trot.play().setEffectiveWeight(0);
+ let target:number|undefined,wait=idleTimes[previous] as number,blend=0,backoff=0;
+ const clearSegment=(x:number,z:number,tx:number,tz:number)=>{
+  const count=Math.max(1,Math.ceil(Math.hypot(tx-x,tz-z)/.20));
+  let h=surface(x,z);
+  for(let i=1;i<=count;i++){
+   const ax=THREE.MathUtils.lerp(x,tx,i/count),az=THREE.MathUtils.lerp(z,tz,i/count),y=surface(ax,az);
+   if(!catCanStep(ax,az,y,solids,house)||Math.abs(y-h)>.16)return false;
+   h=y;
+  }
+  return true;
+ };
+ scene.add(root);
+ return {root,update(dt:number,player?:THREE.Vector3){
+  const p=root.position;let moving=false;
+  backoff=Math.max(0,backoff-dt);
+  const playerDistance=player?Math.hypot(player.x-p.x,player.z-p.z):Infinity;
+  if(target===undefined&&(wait-=dt)<=0&&backoff<=0){
+   for(let offset=1;offset<CAT_PATROL.length;offset++){
+    const i=(previous+offset)%CAT_PATROL.length,[tx,tz]=CAT_PATROL[i];
+    if(clearSegment(p.x,p.z,tx,tz)){target=i;break;}
+   }
+   if(target===undefined)backoff=1;
+  }
+  if(target!==undefined&&playerDistance>.78){
+   const [tx,tz]=CAT_PATROL[target],vx=tx-p.x,vz=tz-p.z,gap=Math.hypot(vx,vz),heading=Math.atan2(vx,vz);
+   const turn=Math.atan2(Math.sin(heading-root.rotation.y),Math.cos(heading-root.rotation.y));
+   root.rotation.y+=THREE.MathUtils.clamp(turn,-dt*7,dt*7);
+   const stride=pace*dt;
+   if(gap<=Math.max(.012,stride)){
+    p.x=tx;p.z=tz;previous=target;target=undefined;wait=idleTimes[previous];
+   }else if(Math.abs(turn)<.66){
+    p.x+=vx*stride/gap;p.z+=vz*stride/gap;moving=true;
+   }
+  }
+  p.y=surface(p.x,p.z);
+  blend=THREE.MathUtils.damp(blend,moving?1:0,9,dt);idle.setEffectiveWeight(1-blend);trot.setEffectiveWeight(blend);
+  root.userData.catMotion=moving?'trot':'idle';mixer.update(dt);
+ }};
+}
