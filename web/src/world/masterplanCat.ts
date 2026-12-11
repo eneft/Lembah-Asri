@@ -4,12 +4,13 @@ import {readStudioModel,type StudioModel} from './studioModelKit.ts';
 import {applyStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
 import {CAT_MODEL_URL} from './studioCatTexture.ts';
 import type {StudioSlot} from './masterplanStudioSlots.ts';
+import {CAT_STEP_CYCLE,CAT_WALK_SPEED,createCatGait} from './masterplanCatGait.ts';
 import {createCharacterContactShadow} from './sceneShadows.ts';
 import type {StudioSolid} from './masterplanStudioCollision.ts';
 
 export const CAT_PATROL = [[-35.5,8],[-36.7,9.4],[-36.3,11],[-34.9,10.5]] as const;
 const idleTimes=[2.9,1.7,2.4,1.4] as const;
-const pace=.93,CAT_HEIGHT=.555,CAT_SCALE=.74;
+const CAT_HEIGHT=.555,CAT_SCALE=.74;
 let original:Promise<StudioModel>|undefined;
 function loadDefaultCat(){
  return original??=(async()=>{
@@ -57,11 +58,13 @@ export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,soli
  catch(error){if(!appearance?.model)throw error;visual=catVisual(await loadDefaultCat());}
  const root=new THREE.Group();root.name='Kucing NPC';root.userData.masterplanRuntimeOnly=true;
  root.add(visual.root);applyStudioMaterial(visual.root,appearance?.material);
- const shadow=createCharacterContactShadow();shadow.name='Cat contact shadow';shadow.scale.setScalar(.39);shadow.material.opacity=.25;shadow.position.y=.018;root.add(shadow);
+ const shadow=createCharacterContactShadow();shadow.name='Bayangan kontak kucing';
+ shadow.scale.set(.48,.86,1);shadow.material.opacity=.40;shadow.position.set(0,.026,.025);shadow.renderOrder=7;root.add(shadow);
  const [x,z]=CAT_PATROL[previous];root.position.set(x,surface(x,z),z);root.rotation.y=.74;
  const mixer=new THREE.AnimationMixer(visual.root),idle=mixer.clipAction(visual.idle),trot=mixer.clipAction(visual.trot);
- idle.play();trot.play().setEffectiveWeight(0);
- let target:number|undefined,wait=idleTimes[previous] as number,blend=0,backoff=0;
+ const gait=createCatGait(visual.root);
+ idle.play();if(!gait)trot.play().setEffectiveWeight(0);
+ let target:number|undefined,wait=idleTimes[previous] as number,blend=0,backoff=0,distance=0;
  const clearSegment=(x:number,z:number,tx:number,tz:number)=>{
   const count=Math.max(1,Math.ceil(Math.hypot(tx-x,tz-z)/.20));
   let h=surface(x,z);
@@ -73,8 +76,8 @@ export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,soli
   return true;
  };
  scene.add(root);
- return {root,update(dt:number,player?:THREE.Vector3){
-  const p=root.position;let moving=false;
+ return {root,renderable:visual.root,update(dt:number,player?:THREE.Vector3){
+  const p=root.position,oldX=p.x,oldZ=p.z;let moving=false;
   backoff=Math.max(0,backoff-dt);
   const playerDistance=player?Math.hypot(player.x-p.x,player.z-p.z):Infinity;
   if(target===undefined&&(wait-=dt)<=0&&backoff<=0){
@@ -88,15 +91,19 @@ export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,soli
    const [tx,tz]=CAT_PATROL[target],vx=tx-p.x,vz=tz-p.z,gap=Math.hypot(vx,vz),heading=Math.atan2(vx,vz);
    const turn=Math.atan2(Math.sin(heading-root.rotation.y),Math.cos(heading-root.rotation.y));
    root.rotation.y+=THREE.MathUtils.clamp(turn,-dt*7,dt*7);
-   const stride=pace*dt;
+   const stride=CAT_WALK_SPEED*dt;
    if(gap<=Math.max(.012,stride)){
     p.x=tx;p.z=tz;previous=target;target=undefined;wait=idleTimes[previous];
-   }else if(Math.abs(turn)<.66){
+   }else if(Math.abs(turn)<.22){
     p.x+=vx*stride/gap;p.z+=vz*stride/gap;moving=true;
    }
   }
   p.y=surface(p.x,p.z);
-  blend=THREE.MathUtils.damp(blend,moving?1:0,9,dt);idle.setEffectiveWeight(1-blend);trot.setEffectiveWeight(blend);
-  root.userData.catMotion=moving?'trot':'idle';mixer.update(dt);
+  let walked=Math.hypot(p.x-oldX,p.z-oldZ);
+  if(walked>0)distance=(distance+walked)%CAT_STEP_CYCLE;
+  blend=THREE.MathUtils.damp(blend,moving?1:0,moving?12:10,dt);
+  if(!gait){idle.setEffectiveWeight(1-blend);trot.setEffectiveWeight(blend);}
+  root.userData.catMotion=moving?'walk':'idle';
+  mixer.update(dt);gait?.update(distance,blend,surface);
  }};
 }

@@ -484,7 +484,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   void createMasterplanCat(scene,sampleGround,scenery,houseAnchor?new THREE.Box3().setFromObject(houseAnchor):undefined,{
    material:look?.materialMode,model:look?.model?releasedModels?.get(look.model):undefined,
   }).then(result=>{
-   cat=result;host.dataset.catNpc=cat?'ready':'blocked';
+   cat=result;if(cat)daylight.markCaster(cat.renderable);host.dataset.catNpc=cat?'ready':'blocked';
   }).catch(error=>{host.dataset.catNpc='unavailable';console.warn('Optional cat NPC unavailable:',error);});
  }
 
@@ -509,7 +509,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  status.textContent='Lembah Asri — Masterplan 3D v2.7 | '+(missing.length?'Aset belum termuat: '+missing.join(', '):'Aset utama existing dimuat')+' | '+(storyMode?'Bab Pulang':'Mode bebas');
  function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
  window.addEventListener('resize',resize);const clock=new THREE.Clock();
- let elapsed=0;
+ let elapsed=0,catShadowAt=0;
  renderer.setAnimationLoop(()=>{
   // Keep physics steps bounded, without slowing the action clock on low FPS.
   const rawTime=Math.max(0,clock.getDelta());if(exporting)return;
@@ -526,6 +526,11 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
    host.dataset.walkPosition=walk.actor.position.toArray().map(n=>n.toFixed(3)).join(',');
   }
   cat?.update(dt,walking?walk?.actor.position:undefined);
+  // The normal player shadow already refreshes during gameplay. In close-up
+  // preview refresh the cat's silhouette without redrawing shadows map-wide.
+  if(cat&&!walking&&elapsed>=catShadowAt&&camera.position.distanceToSquared(cat.root.position)<22*22){
+   renderer.shadowMap.needsUpdate=true;catShadowAt=elapsed+1/20;
+  }
   controls.update();if(walking&&walk)constrainGameplayCamera(frameTime);meadow.update(camera,elapsed);bankVegetation.update(elapsed);daylight.gradeDynamic(farmSurface.crops);daylight.update(camera,controls.target,walk?.actor,frameTime,elapsed);renderer.render(scene,camera);
   if(showFPS){perfSeconds+=rawTime;perfFrames++;if(perfSeconds>=1){perfReading.textContent=Math.round(perfFrames/perfSeconds)+' FPS · '+renderer.info.render.calls+' draw · '+renderer.info.render.triangles.toLocaleString('id-ID')+' tris';perfSeconds=perfFrames=0}}
  });
