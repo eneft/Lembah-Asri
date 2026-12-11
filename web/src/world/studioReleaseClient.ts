@@ -1,20 +1,20 @@
 import * as THREE from 'three';
 import {validateGameRelease,studioCopySource,type GameRelease,type ReleaseClip} from './studioReleaseData.ts';
-import {copyStudioSlot,type StudioSlot} from './masterplanStudioSlots.ts';
+import {copyStudioSlot,showStudioSlotMaterial,type StudioSlot} from './masterplanStudioSlots.ts';
 import {STUDIO_SCALE_LIMIT,STUDIO_GLB_SCALE_LIMIT,studioPropId} from './studioAssetData.ts';
 import {createStudioPropSlot,fitStudioModel,studioPublishedModels,type StudioModel} from './studioModelKit.ts';
 import {studioSolid} from './masterplanStudioCollision.ts';
 
 // Public reads require no sign-in. Writes happen only in the separate owner portal.
 export const RELEASE_ORIGIN='https://lembah-asri-rilis.nutty-mint-8593.chatgpt.site';
-export type ActiveRelease={version:string;data:GameRelease;models?:boolean;materialModes?:boolean;glbScaleMax?:number;structureMoves?:boolean};
+export type ActiveRelease={version:string;data:GameRelease;models?:boolean;materialModes?:boolean;objectMaterials?:boolean;glbScaleMax?:number;structureMoves?:boolean};
 export async function getPublishedRelease():Promise<ActiveRelease|undefined>{
  try{
   const res=await fetch(RELEASE_ORIGIN+'/api/live',{mode:'cors',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(2400)});
   if(!res.ok)return;
   const json=await res.json();
   if(typeof json.version!=='string')return;
-  return {version:json.version,data:validateGameRelease(json.data),models:json.models===true,materialModes:json.materialModes===true,structureMoves:json.structureMoves===true,
+  return {version:json.version,data:validateGameRelease(json.data),models:json.models===true,materialModes:json.materialModes===true,objectMaterials:json.objectMaterials===true,structureMoves:json.structureMoves===true,
    glbScaleMax:Number.isFinite(json.glbScaleMax)?Math.min(STUDIO_GLB_SCALE_LIMIT,Math.max(STUDIO_SCALE_LIMIT,json.glbScaleMax)):STUDIO_SCALE_LIMIT};
  }catch{return;}
 }
@@ -58,9 +58,11 @@ export function applyReleasedObjects(slots:StudioSlot[],surface:(x:number,z:numb
    const offset=slot.movableSpan?a.position.y:a.position.y-surface(a.position.x,a.position.z);
    a.position.set(p.x,(slot.movableSpan?0:surface(p.x,p.z))+offset+(p.y??0),p.z);
    if(!slot.movableSpan){a.rotation.y=THREE.MathUtils.degToRad(p.yaw);a.scale.setScalar(p.scale);}
-   a.visible=!!slot.essential||!p.deleted;slot.preview?.(a.visible);
+   a.visible=!!slot.essential||!p.deleted;showStudioSlotMaterial(slot,a.visible,!!kit,p.materialMode);
+   if(p.materialMode&&!kit)markCaster?.(a);
    if(slot.settle)settles.add(slot.settle);
   }
+  if(p&&slot.fixedSpan&&!slot.movableSpan&&!kit){showStudioSlotMaterial(slot,a.visible,false,p.materialMode);if(p.materialMode)markCaster?.(a);}
   if(!a.visible)return [];
   if(kit){
    a.clear();a.add(kit.pivot);slot.preview?.(false);markCaster?.(a);
@@ -78,7 +80,7 @@ export function openReleasePortal(data:GameRelease,version:string|undefined,onSt
  const tab=existingTab??window.open(RELEASE_ORIGIN+'/studio-release','lembahAsriRelease');
  if(!tab)throw Error('Izinkan pop-up untuk membuka konfirmasi rilis.');
  const cancel=()=>{window.removeEventListener('message',listen);window.clearTimeout(timer);};
- const send=()=>tab.postMessage({versionFormat:2,type:'la-draft',data:payload,assets,version:version??'base'},RELEASE_ORIGIN);
+ const send=()=>tab.postMessage({versionFormat:3,type:'la-draft',data:payload,assets,version:version??'base'},RELEASE_ORIGIN);
  const listen=(e:MessageEvent)=>{
   if(e.origin!==RELEASE_ORIGIN||e.source!==tab)return;
   if(e.data?.type==='la-ready')send();

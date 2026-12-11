@@ -2,13 +2,13 @@ import {createStudioTransformGizmo,type StudioGizmoMode} from './studioTransform
 import {createStudioDraftGuard} from './studioDraftGuard.ts';
 import {createStudioObjectHistory} from './studioObjectHistory.ts';
 import {createStudioWorkbench} from './studioWorkbench.ts';
-import {emptyRelease,studioCopySource,STUDIO_COPY_LIMIT,STUDIO_HEIGHT_LIMIT,type ReleaseTerrainPaint} from './studioReleaseData.ts';
+import {emptyRelease,isStudioMaterialMode,studioCopySource,STUDIO_COPY_LIMIT,STUDIO_HEIGHT_LIMIT,type ReleaseTerrainPaint} from './studioReleaseData.ts';
 import {getPublishedRelease,loadPublishedStudioModel,openReleasePortal,readReleaseClip,serializeReleaseClip,RELEASE_ORIGIN,type ActiveRelease} from './studioReleaseClient.ts';
 
 import {diffStudioDraft,type CompareDraft,type CompareObject} from './studioCompare.ts';
 import {studioSolid,type StudioSolid} from './masterplanStudioCollision.ts';
 import {PLAYER_CLIP_LABELS,playerClipSlots,readPlayerClips,type PlayerClipSlot,type PlayerClipDraft,type PlayerClips} from './studioPlayerClips.ts';
-import {copyStudioSlot,type StudioSlot} from './masterplanStudioSlots.ts';
+import {canEditStudioSlotMaterial,copyStudioSlot,showStudioSlotMaterial,type StudioSlot} from './masterplanStudioSlots.ts';
 import {projectStudioAxis,studioAxisDistance,type StudioAxis} from './studioDragAxis.ts';
 import * as THREE from 'three';
 import {mountStudioContourBrush} from './studioContourBrush.ts';
@@ -18,7 +18,7 @@ import {mountStudioTerrainBrush} from './studioTerrainBrush.ts';
 import type {StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {STUDIO_SCALE_LIMIT,STUDIO_GLB_SCALE_LIMIT,STUDIO_MODEL_BYTES,STUDIO_PROP_LIMIT,studioGlbHash,studioPropId} from './studioAssetData.ts';
 import {createStudioPropSlot,fitStudioModel,readStudioModel,type ModelKit,type StudioModel} from './studioModelKit.ts';
-import {applyStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
+import {applyStudioMaterial,hasStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
 type Layout={x:number;y:number;z:number;yaw:number;scale:number};
 type Draft=Record<string,Layout & {asset?:File;model?:string;label?:string;height?:number;clip?:string;deleted?:boolean;materialMode?:StudioMaterialMode}>;
 type Kit=ModelKit;
@@ -256,8 +256,8 @@ export function mountMasterplanStudio(o:{
  function preview(id:string){
   const s=slotsById.get(id)!;
   s.anchor.visible=!!s.essential||!draft[id]?.deleted;
-  s.preview?.(s.anchor.visible&&!kits.has(id));
-  if(!s.instance||kits.has(id))o.markCaster(s.anchor);
+  showStudioSlotMaterial(s,s.anchor.visible,kits.has(id),draft[id]?.materialMode);
+  if(!s.instance||kits.has(id)||draft[id]?.materialMode)o.markCaster(s.anchor);
  }
  function commit(id:string){slotsById.get(id)!.settle?.();syncColliders();}
  const displayName=(id:string)=>draft[id]?.label?.trim()||slotsById.get(id)?.label||id;
@@ -280,7 +280,9 @@ export function mountMasterplanStudio(o:{
   const scaleInput=controls.get('scale')!,scaleMax=isGlb(entry)?STUDIO_GLB_SCALE_LIMIT:STUDIO_SCALE_LIMIT;
   scaleInput.min='0.1';scaleInput.max=String(scaleMax);scaleInput.title='Skala maksimal '+scaleMax+'×';
   modelInfo.textContent=(chosen.movableSpan?'Jembatan, ramp, dan pijakan ikut bergeser. Cek lewat Uji jalan. ':frozen?'Bentang tetap. ':dims?'Ukuran model: '+[dims.halfX,dims.halfY,dims.halfZ].map(n=>(n*2*value.scale).toFixed(2)).join(' × ')+' m (X × Y × Z). ':'')+(entry?.asset?.name??entry?.label??'');
-  materialRow.hidden=!entry||!isGlb(entry)||!kit;material.disabled=materialRow.hidden||deleted||busy;material.value=entry?.materialMode??'';
+  materialRow.hidden=id==='actor'||!(kit?hasStudioMaterial(kit.root):canEditStudioSlotMaterial(chosen));
+  material.disabled=materialRow.hidden||deleted||busy||playing||liveView;material.value=entry?.materialMode??'';
+  material.options[0].textContent=kit?'Asli dari file':'Bawaan objek';
   const clips=kits.get(id)?.clips??[];
   select(clip,[['','Diam'],...clips.map((c,i)=>[String(i),c.name||'Klip '+(i+1)] as [string,string])]);clip.value=activeClips.get(id)??'';clip.disabled=deleted||!clips.length;
  }
@@ -329,12 +331,15 @@ export function mountMasterplanStudio(o:{
   note.textContent='Belum disimpan.';
  };
  material.onchange=()=>{
-  const id=slot.value,entry=draft[id],kit=kits.get(id);
-  if(busy||playing||liveView||!entry||entry.deleted||!isGlb(entry)||!kit)return;
-  const before=snapshot(id);
-  entry.materialMode=material.value==='hand-painted'?'hand-painted':undefined;
-  applyStudioMaterial(kit.root,entry.materialMode);o.markCaster(slotsById.get(id)!.anchor);
-  record(id,before);
+  const id=slot.value,kit=kits.get(id),selected=slotsById.get(id);
+  if(material.disabled||busy||playing||liveView||!selected||draft[id]?.deleted)return;
+  finishField();
+  const before=snapshot(id),{x,y=0,z,yaw,scale}=before??initial.get(id)!;
+  const materialMode=isStudioMaterialMode(material.value)?material.value:undefined;
+  if(before?.materialMode===materialMode)return;
+  draft[id]={...before,x,y,z,yaw,scale,materialMode};
+  if(kit)applyStudioMaterial(kit.root,materialMode);
+  preview(id);record(id,before);
   note.textContent='Material diterapkan ke objek ini. Belum disimpan.';
  };
  const hashes=new WeakMap<File,Promise<string>>();
@@ -451,7 +456,7 @@ export function mountMasterplanStudio(o:{
    const {asset,model,clip,label,materialMode}=draft[from]??{};
    if(asset||model)await replace(id,asset,model,undefined,materialMode);
    draft[id]={...transform(id,entry,isGlb({...entry,asset,model})),asset,model,clip,label:label?copyName(label):undefined,materialMode};
-   if(clip)play(id,clip);
+   preview(id);if(clip)play(id,clip);
    slot.value=id;commit(id);record(id,undefined);note.textContent='Duplikat dipilih. Seret atau atur posisinya, lalu simpan.';
   }catch{
    copy.anchor.removeFromParent();slots.splice(slots.indexOf(copy),1);slotsById.delete(id);initial.delete(id);anchors.delete(copy.anchor);
@@ -733,10 +738,10 @@ export function mountMasterplanStudio(o:{
     const model=deleted?undefined:p.asset?await hashModel(p.asset):p.model;
     if(model&&!o.release.models)throw Error('Layanan publish GLB belum tersedia. Draf bisa disimpan lokal.');
     if(model&&scale>(o.release.glbScaleMax??STUDIO_SCALE_LIMIT))throw Error('Layanan publish belum mendukung skala GLB ini. Simpan draf lokal dulu.');
-    if(model&&materialMode&&!o.release.materialModes)throw Error('Layanan publish material belum tersedia. Simpan draf lokal dulu.');
+    if(!deleted&&materialMode&&!(model&&materialMode==='hand-painted'?o.release.materialModes:o.release.objectMaterials))throw Error('Layanan publish material belum tersedia. Simpan draf lokal dulu.');
     if(model&&p.asset)files[model]=p.asset;
     payload.objects[id]={x,...(y?{y}:{}),z,yaw,scale:deleted?Math.min(scale,STUDIO_SCALE_LIMIT):scale,deleted,
-     ...(label?{label}:{}),...(model?{model,height,materialMode,...(clip?{clip}:{})}:{})};
+     ...(label?{label}:{}),...(!deleted&&materialMode?{materialMode}:{}),...(model?{model,height,...(clip?{clip}:{})}:{})};
    }
    for(const slot of playerClipSlots){const clip=playerClips[slot];if(clip)payload.clips[slot]=serializeReleaseClip(clip);}
    openReleasePortal(payload,publishBase,(n,version)=>{if(version){publishBase=version;publishedCopies=new Set(Object.keys(payload.objects).filter(id=>studioCopySource(id)||studioPropId(id)));}note.textContent=n;},files,tab,!!early);
@@ -792,7 +797,7 @@ export function mountMasterplanStudio(o:{
    const s=slotsById.get(id)!;stop(id);s.anchor.clear();s.anchor.add(...state.children);
    if(state.kit)kits.set(id,state.kit);else kits.delete(id);
    s.anchor.position.copy(state.position);s.anchor.quaternion.copy(state.quaternion);s.anchor.scale.copy(state.scale);s.anchor.visible=state.visible;
-   s.preview?.(s.anchor.visible&&!state.kit);play(id,state.clip);if(state.time!==undefined)mixers.get(id)?.setTime(state.time);
+   showStudioSlotMaterial(s,s.anchor.visible,!!state.kit,draft[id]?.materialMode);play(id,state.clip);if(state.time!==undefined)mixers.get(id)?.setTime(state.time);
   }
   liveView=false;boxGroup.visible=before.boxes;refreshVisuals();syncColliders();show();
   workbench.setReviewOnly(false);compareButton.textContent='Lihat versi live';compareButton.setAttribute('aria-pressed','false');
@@ -849,7 +854,7 @@ export function mountMasterplanStudio(o:{
     stop(s.id);activeClips.delete(s.id);kits.delete(s.id);s.anchor.clear();s.anchor.add(...base.original);
     if(!locked(s)){s.anchor.position.set(p.x,slotGround(s.id,p.x,p.z)+base.offset+(p.y??0),p.z);s.anchor.rotation.y=THREE.MathUtils.degToRad(s.movableSpan?base.yaw:p.yaw);s.anchor.scale.setScalar(s.movableSpan?1:p.scale);}
     s.anchor.visible=!!s.fixedSpan||!!s.essential||s.id!=='actor'&&(entry?!entry.deleted:!studioCopySource(s.id)&&!studioPropId(s.id));
-    s.preview?.(s.anchor.visible&&!entry?.model);
+    showStudioSlotMaterial(s,s.anchor.visible,!!entry?.model,entry?.materialMode);if(entry?.materialMode)o.markCaster(s.anchor);
    }
    // Published replacements use Studio's same model loader. Preserve original draft kits
    // above, so a toggle back never reparses or writes the owner's unpublished file.

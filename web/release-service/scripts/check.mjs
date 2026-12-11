@@ -11,9 +11,9 @@ test('public reads do not grant writes; owner can publish and roll back without 
   method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
   headers:{'Content-Type':'application/json',Origin:origin,...(who?{'oai-authenticated-user-id':'123','oai-authenticated-user-email':who}:{})}
  }),env);
- const original=await (await call('/api/live')).json();assert.equal(original.version,'base');assert.equal(original.structureMoves,true);
+ const original=await (await call('/api/live')).json();assert.equal(original.version,'base');assert.equal(original.structureMoves,true);assert.equal(original.objectMaterials,true);
  const data=emptyRelease();data.objects.well={x:-23,z:2,yaw:0,scale:1,label:'Sumur Nenek'};
- data.objects.house={x:-28,z:-10,yaw:25,scale:1};data.objects.bridge={x:-20,z:24.65,y:.12,yaw:0,scale:1};
+ data.objects.house={x:-28,z:-10,yaw:25,scale:1,materialMode:'satin'};data.objects.bridge={x:-20,z:24.65,y:.12,yaw:0,scale:1};
  const copy='copy:0123456789abcdef:well';data.objects[copy]={x:-27,y:2,z:2,yaw:30,scale:1};
  assert.equal((await call('/api/publish',{base:'base',data})).status,403);
  assert.equal((await call('/api/publish',{base:'base',data},'stranger@example.invalid')).status,403);
@@ -22,11 +22,21 @@ test('public reads do not grant writes; owner can publish and roll back without 
  const pushed=await call('/api/publish',{base:'base',data},env.PUBLISH_OWNER_EMAIL);assert.equal(pushed.status,201);
  const {version}=await pushed.json();const live=await call('/api/live');
  assert.equal(live.headers.get('access-control-allow-origin'),'https://eneft.github.io');
- const active=(await live.json()).data;assert.equal(active.objects.well.x,-23);assert.equal(active.objects.house.x,-28);assert.equal(active.objects.bridge.x,-20);assert.equal(active.objects.well.label,'Sumur Nenek');assert.equal(active.objects[copy].y,2);
+ const active=(await live.json()).data;assert.equal(active.objects.well.x,-23);assert.equal(active.objects.house.x,-28);assert.equal(active.objects.bridge.x,-20);assert.equal(active.objects.well.label,'Sumur Nenek');assert.equal(active.objects[copy].y,2);assert.equal(active.objects.house.materialMode,'satin');
  assert.equal((await call('/api/publish',{base:'base',data},env.PUBLISH_OWNER_EMAIL)).status,409);
- assert.equal((await call('/api/rollback',{base:version},env.PUBLISH_OWNER_EMAIL)).status,201);
- assert.deepEqual((await (await call('/api/live')).json()).data,emptyRelease());
+ const plain=structuredClone(data);delete plain.objects.house.materialMode;
+ const oldResp=await call('/api/publish',{base:version,data:plain,versionFormat:2},env.PUBLISH_OWNER_EMAIL);
+ assert.equal(oldResp.status,201);const oldVersion=(await oldResp.json()).version;
+ assert.equal((await (await call('/api/live')).json()).data.objects.house.materialMode,'satin');
+ const newResp=await call('/api/publish',{base:oldVersion,data:plain,versionFormat:3},env.PUBLISH_OWNER_EMAIL);
+ assert.equal(newResp.status,201);const newVersion=(await newResp.json()).version;
+ assert.equal((await (await call('/api/live')).json()).data.objects.house.materialMode,undefined);
+ assert.equal((await call('/api/rollback',{base:newVersion},env.PUBLISH_OWNER_EMAIL)).status,201);
+ assert.equal((await (await call('/api/live')).json()).data.objects.house.materialMode,'satin');
  sqlite.close();
+});
+test('empty baseline remains deterministic',()=>{
+ assert.deepEqual(emptyRelease(),{schema:1,objects:{},clips:{}});
 });
 test('same-rig quaternion data round-trips and unrecognized file payloads are not published',()=>{
  const c={name:'Siram',duration:.5,tracks:['Hip','Arm','Leg'].map(j=>({name:j+'.quaternion',type:'quaternion',times:[0,.5],values:[0,0,0,1,0,0,0,1]}))};

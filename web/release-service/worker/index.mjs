@@ -72,8 +72,8 @@ export default {async fetch(req,env){
  if(path==='/api/live'&&req.method==='GET'){
   try{
    const row=await env.DB.prepare('SELECT version,current_json,changed_at,previous_json IS NOT NULL AS rollback FROM studio_release WHERE id=1').first();
-   if(!row)return json({version:'base',models:!!env.STUDIO_MODELS,materialModes:true,glbScaleMax:STUDIO_GLB_SCALE_LIMIT,structureMoves:true,data:emptyRelease()},200,publicRead);
-   return json({version:row.version,changedAt:row.changed_at,rollback:!!row.rollback,models:!!env.STUDIO_MODELS,materialModes:true,glbScaleMax:STUDIO_GLB_SCALE_LIMIT,structureMoves:true,data:JSON.parse(row.current_json)},200,publicRead);
+   if(!row)return json({version:'base',models:!!env.STUDIO_MODELS,materialModes:true,objectMaterials:true,glbScaleMax:STUDIO_GLB_SCALE_LIMIT,structureMoves:true,data:emptyRelease()},200,publicRead);
+   return json({version:row.version,changedAt:row.changed_at,rollback:!!row.rollback,models:!!env.STUDIO_MODELS,materialModes:true,objectMaterials:true,glbScaleMax:STUDIO_GLB_SCALE_LIMIT,structureMoves:true,data:JSON.parse(row.current_json)},200,publicRead);
   }catch{return json({error:'Data rilis belum tersedia.'},503,publicRead);}
  }
  const model=/^\/api\/model\/([0-9a-f]{64})$/.exec(path);
@@ -118,7 +118,7 @@ export default {async fetch(req,env){
     if(current){
      const previous=JSON.parse(current.current_json);
      for(const key of ['terrain','contour','riverPaint'])if(data[key]===undefined&&previous[key]!==undefined)data[key]=previous[key];
-     if(body.versionFormat!==1&&body.versionFormat!==2){
+     if(body.versionFormat!==1&&body.versionFormat!==2&&body.versionFormat!==3){
       for(const [id,p] of Object.entries(previous.objects??{})){
        if(studioPropId(id)){data.objects[id]=p;continue;}
        if(!p.model)continue;
@@ -127,11 +127,11 @@ export default {async fetch(req,env){
       }
      }
     }
-    if(current&&body.versionFormat!==2){
+    if(current&&body.versionFormat!==3){
      const previous=JSON.parse(current.current_json);
      for(const [id,p] of Object.entries(data.objects)){
       const old=previous.objects?.[id];
-      if(!p.deleted&&p.model&&p.model===old?.model&&p.materialMode===undefined&&old.materialMode)p.materialMode=old.materialMode;
+      if(!p.deleted&&old?.materialMode&&p.model===old.model&&p.materialMode===undefined&&(body.versionFormat!==2||!p.model||old.materialMode!=='hand-painted'))p.materialMode=old.materialMode;
      }
     }
    }

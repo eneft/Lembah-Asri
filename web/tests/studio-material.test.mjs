@@ -34,6 +34,31 @@ test('public snapshot applies mode only to the selected copy and does not change
  assert.deepEqual(getSolids(painted,scene),getSolids(orig,new T.Scene()));
  assert.equal(scene.children[0].children[0].children[0].children[0].material.customProgramCacheKey(),'studio-hand-painted-v1');
  assert.equal(scene.children[1].children[0].children[0].children[0].material,material);
- assert.throws(()=>validateGameRelease({...orig,objects:{well:{...base,model:undefined,materialMode:'hand-painted'}}}),/material/);
+ assert.equal(validateGameRelease({...orig,objects:{well:{...base,model:undefined,materialMode:'satin'}}}).objects.well.materialMode,'satin');
  assert.throws(()=>validateGameRelease({...orig,objects:{well:{...base,materialMode:'bright'}}}),/material/);
+});
+
+test('original house shaders and textures are restored; batch edits only affect the requested instance',async()=>{
+ const {studioInstance,showStudioSlotMaterial,copyStudioSlot}=await import('../src/world/masterplanStudioSlots.ts');
+ const mat=new T.MeshLambertMaterial({map:new T.Texture(),alphaTest:.35,side:T.DoubleSide});
+ const g=new T.BoxGeometry(),house=new T.Group(),mesh=new T.Mesh(g,mat);
+ house.add(mesh);
+ const houseSlot={id:'well',anchor:house,label:'Sumur',height:2};
+ const data={...emptyRelease(),objects:{well:{x:2,z:3,yaw:0,scale:1,materialMode:'glossy'}}};
+ applyReleasedObjects([houseSlot],()=>0,validateGameRelease(data));
+ assert.equal(mesh.material.roughness,.22);assert.equal(mesh.material.map,mat.map);assert.equal(mesh.material.alphaTest,.35);
+ assert.equal(copyStudioSlot('copy:0123456789abcdef:well',houseSlot).anchor.children[0].material,mat);
+ showStudioSlotMaterial(houseSlot,true,false);
+ assert.equal(mesh.material,mat);
+
+ const batch=new T.InstancedMesh(g,mat,2);
+ batch.setMatrixAt(0,new T.Matrix4().makeTranslation(1,2,3));batch.setMatrixAt(1,new T.Matrix4().makeTranslation(4,5,6));
+ const entry=studioInstance(batch,0,{id:'banana:0',label:'Pisang A',height:1});
+ const matrix=new T.Matrix4();
+ showStudioSlotMaterial(entry,true,false,'matte');
+ assert.equal(entry.anchor.children.length,1);assert.equal(entry.anchor.children[0].material.roughness,1);
+ batch.getMatrixAt(0,matrix);assert.equal(matrix.elements[13],-1000);
+ batch.getMatrixAt(1,matrix);assert.deepEqual(matrix.elements.slice(12,15),[4,5,6]);assert.equal(batch.material,mat);
+ showStudioSlotMaterial(entry,true,false);
+ assert.equal(entry.anchor.children.length,0);batch.getMatrixAt(0,matrix);assert.deepEqual(matrix.elements.slice(12,15),[1,2,3]);
 });

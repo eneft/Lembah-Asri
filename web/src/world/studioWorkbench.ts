@@ -66,7 +66,7 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
        <label>Pakai ulang aset <select data-reuse></select></label><button type="button" data-reuse-add>Tambah ke map</button><p data-model-info></p>
       </details>
       <section class="sw-block"><h3>Tampilan dan fisika</h3>
-       <label data-material-row hidden>Material GLB <select data-material><option value="">Asli dari GLB</option><option value="hand-painted">Hand-painted · warna lebih terjaga</option></select></label>
+       <label data-material-row hidden>Material <select data-material aria-label="Material objek"><option value="">Asli dari model</option><option value="hand-painted">Hand-painted · warna lebih terjaga</option><option value="matte">Dof · pantulan minimal</option><option value="satin">Satin · kilap lembut</option><option value="glossy">Glossy · mengilap</option></select></label>
        <label class="sw-check"><input type="checkbox" data-boxes> Lihat area tabrak</label>
        <button type="button" data-reset>Reset ke bawaan</button>
       </section>

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {clone as cloneSkeleton} from 'three/examples/jsm/utils/SkeletonUtils.js';
+import {applyStudioMaterial,hasStudioMaterial,restoreAuthoredStudioMaterials,type StudioMaterialMode} from './studioMaterial.ts';
 import {studioCopySource} from './studioReleaseData.ts';
 
 export type StudioFootprint={halfX:number;halfY:number;halfZ:number;cylinder?:boolean};
@@ -11,6 +12,28 @@ export type StudioSlot={
  settle?:()=>void;
  copyVisual?:()=>THREE.Object3D;
 };
+
+const individualVisual = new WeakMap<StudioSlot,THREE.Object3D>();
+export function canEditStudioSlotMaterial(s:StudioSlot){
+ return hasStudioMaterial(s.instance?.mesh??s.anchor);
+}
+export function showStudioSlotMaterial(s:StudioSlot,visible:boolean,replaced:boolean,mode?:StudioMaterialMode){
+ if(!s.instance){
+  if(!replaced)applyStudioMaterial(s.anchor,mode);
+  s.preview?.(visible&&!replaced);
+  return;
+ }
+ let visual=individualVisual.get(s);
+ if(!replaced&&visible&&mode&&s.copyVisual){
+  if(!visual){visual=s.copyVisual();individualVisual.set(s,visual);}
+  if(visual.parent!==s.anchor)s.anchor.add(visual);
+  applyStudioMaterial(visual,mode);
+  s.preview?.(false);
+ }else{
+  visual?.removeFromParent();
+  s.preview?.(visible&&!replaced);
+ }
+}
 
 // Keep the original mesh batched. An invisible editor anchor holds the editable
 // transform while preserving each instance's authored pitch, roll and nonuniform scale.
@@ -61,5 +84,6 @@ export function copyStudioSlot(id:string,source:StudioSlot,original:THREE.Object
   if(owned)anchor.add(...[...cloneSkeleton(source.anchor).children]);
   else anchor.add(...original.map(child=>cloneSkeleton(child)));
  }
+ restoreAuthoredStudioMaterials(anchor);
  return {id,label,group:'Duplikat',height:source.height,anchor,footprint:source.footprint,trunk:source.trunk};
 }

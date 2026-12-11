@@ -4,6 +4,9 @@ export const PUBLISH_LIMIT=850_000;
 export const PUBLISH_SLOTS=['idle','walk','run','jump','hoe','water','sow','harvest'] as const;
 export const STUDIO_COPY_LIMIT=80;
 export const STUDIO_HEIGHT_LIMIT=30;
+export function isStudioMaterialMode(value:unknown):value is StudioMaterialMode{
+ return value==='hand-painted'||value==='matte'||value==='satin'||value==='glossy';
+}
 export type ReleaseObject={x:number;y?:number;z:number;yaw:number;scale:number;deleted?:boolean;model?:string;clip?:string;label?:string;height?:number;materialMode?:StudioMaterialMode};
 export type ReleaseTrack={name:string;times:number[];values:number[];type:'quaternion'};
 export type ReleaseClip={name:string;duration:number;tracks:ReleaseTrack[]};
@@ -44,7 +47,7 @@ export function validateGameRelease(input:unknown):GameRelease{
   if(p.model!==undefined&&(typeof p.model!=='string'||!STUDIO_HASH.test(p.model)))throw Error('Identitas aset GLB tidak valid.');
   if(prop&&!p.deleted&&(!p.model||!finite(p.height,.1,16)))throw Error('Objek GLB baru memerlukan model dan tinggi yang valid.');
   if(p.clip!==undefined&&(!p.model||typeof p.clip!=='string'||!/^\d{1,3}$/.test(p.clip)))throw Error('Klip model tidak valid.');
-  if(p.materialMode!==undefined&&(!p.model||p.materialMode!=='hand-painted'))throw Error('Mode material GLB tidak valid.');
+  if(p.materialMode!==undefined&&!isStudioMaterialMode(p.materialMode))throw Error('Pilihan material objek tidak valid.');
   if(p.label!==undefined&&(typeof p.label!=='string'||p.label.length>80))throw Error('Nama model tidak valid.');
   if(p.model&&!p.deleted)models.add(p.model);
   if(models.size>STUDIO_MODEL_LIMIT)throw Error('Maksimal '+STUDIO_MODEL_LIMIT+' aset GLB berbeda per rilis.');
