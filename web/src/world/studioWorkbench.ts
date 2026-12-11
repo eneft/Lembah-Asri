@@ -89,6 +89,7 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
      <div class="sw-grid"><button type="button" data-compare-live>Lihat versi live</button><button type="button" data-compare-walk>Uji jalan draf</button></div>
      <p role="status" data-compare-status></p><ul data-compare-diff hidden></ul>
      <a data-publish-history target="_blank" rel="noopener noreferrer">Versi &amp; rollback</a>
+     <button type="button" class="sw-danger" data-discard-draft disabled>Hapus draf lokal &amp; kembali ke live</button>
     </details>
    </div>
   </aside>

@@ -10,7 +10,7 @@ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json
 let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
- const errors=[],writes=[];
+ const errors=[],writes=[];let releaseAvailable=true;
  const page=await browser.newPage({viewport:{width:1360,height:840},deviceScaleFactor:1});
  page.setDefaultTimeout(20000);
  page.on('pageerror',e=>errors.push(e.message));
@@ -25,7 +25,7 @@ try{
    catch{return route.fulfill({status:404});}
   }
   if(url.origin===releaseHost&&url.pathname==='/api/live'&&request.method()==='GET'){
-   return route.fulfill({json:release,headers:{'Access-Control-Allow-Origin':staticHost}});
+   return route.fulfill({status:releaseAvailable?200:503,json:release,headers:{'Access-Control-Allow-Origin':staticHost}});
   }
   if(url.origin===releaseHost)writes.push(request.method()+' '+url.pathname);
   return route.abort();
@@ -66,6 +66,37 @@ try{
   await controls.locator('[data-camera-preset=front]').click();
   await page.screenshot({path:process.env.STUDIO_DESKTOP_CAPTURE,timeout:60000});
  }
+ const discard=controls.getByRole('button',{name:'Hapus draf lokal & kembali ke live'});
+ const draftKeys=['masterplan','player-animation','masterplan-terrain-paint','masterplan-river-paint','masterplan-contour'];
+ const storedKeys=()=>page.evaluate(()=>new Promise((resolve,reject)=>{
+  const open=indexedDB.open('lembah-asri-studio-v1',1);
+  open.onerror=()=>reject(open.error);
+  open.onsuccess=()=>{const db=open.result,tx=db.transaction('draft'),request=tx.objectStore('draft').getAllKeys();
+   tx.oncomplete=()=>{db.close();resolve(request.result.sort());};
+   tx.onerror=()=>{db.close();reject(tx.error);};
+  };
+ }));
+ await page.evaluate(()=>localStorage.setItem('qa-game-save','preserved'));
+ assert.deepEqual(await storedKeys(),[...draftKeys].sort());
+ await x.fill('-27');await x.press('Tab');
+ const dialogs=[];
+ let confirmDiscard=false;
+ page.on('dialog',async dialog=>{dialogs.push(dialog.type());if(confirmDiscard)await dialog.accept();else await dialog.dismiss();});
+ await discard.click();
+ assert.deepEqual(await storedKeys(),[...draftKeys].sort());
+ assert.equal(await x.inputValue(),'-27');
+ confirmDiscard=true;releaseAvailable=false;
+ await discard.click();
+ await controls.getByText('Versi live tidak dapat diperiksa. Draf tetap utuh; coba lagi.').waitFor();
+ assert.deepEqual(await storedKeys(),[...draftKeys].sort());
+ assert.equal(await x.inputValue(),'-27');
+ releaseAvailable=true;
+ await Promise.all([page.waitForEvent('framenavigated'),discard.click()]);
+ await controls.locator('[data-save]:enabled').waitFor({timeout:150000});
+ await objects.selectOption('well');assert.equal(await x.inputValue(),'-30');
+ assert.deepEqual(await storedKeys(),[]);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('qa-game-save')),'preserved');
+ assert.deepEqual(dialogs,['confirm','confirm','confirm']);
  await page.setViewportSize({width:390,height:800});
  await controls.locator('[data-dock=outliner]').waitFor({state:'hidden'});
  assert.equal(await outliner.isVisible(),false);assert.equal(await inspector.isVisible(),false);
@@ -75,5 +106,5 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  if(process.env.STUDIO_MOBILE_CAPTURE)await page.screenshot({path:process.env.STUDIO_MOBILE_CAPTURE,timeout:60000});
  assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
- console.log('Studio Workbench: live viewport surface, searchable outliner, property tabs, draft/live isolation, save, camera and narrow layout passed.');
+ console.log('Studio Workbench: live viewport surface, searchable outliner, property tabs, draft/live isolation, save, reset with confirmation/offline checks, camera and narrow layout passed.');
 }finally{await browser?.close();}

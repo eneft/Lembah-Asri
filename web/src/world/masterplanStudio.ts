@@ -24,7 +24,7 @@ type Draft=Record<string,Layout & {asset?:File;model?:string;label?:string;heigh
 type Kit=ModelKit;
 const ID='lembah-asri-studio-v1';
 type StoredDraft={objects:Draft;player:PlayerClipDraft;terrain?:ReleaseTerrainPaint|null;riverPaint?:ReleaseTerrainPaint|null;contour?:ReleaseTerrainPaint|null};
-function storage(write?:StoredDraft):Promise<StoredDraft>{
+function storage(write?:StoredDraft|'discard'):Promise<StoredDraft>{
  return new Promise((resolve,reject)=>{
   const open=indexedDB.open(ID,1);
   open.onupgradeneeded=()=>open.result.createObjectStore('draft');
@@ -32,14 +32,19 @@ function storage(write?:StoredDraft):Promise<StoredDraft>{
   open.onsuccess=()=>{
    const db=open.result,tx=db.transaction('draft',write?'readwrite':'readonly');
    const store=tx.objectStore('draft');
+   tx.onerror=tx.onabort=()=>{db.close();reject(tx.error)};
+   if(write==='discard'){
+    // Remove overrides instead of saving null terrain layers, which mask live layers.
+    tx.oncomplete=()=>{db.close();resolve({objects:{},player:{}})};
+    for(const key of ['masterplan','player-animation','masterplan-terrain-paint','masterplan-river-paint','masterplan-contour'])store.delete(key);
+    return;
+   }
    const entry=write?store.put(write.objects,'masterplan'):store.get('masterplan');
    const player=write?store.put(write.player,'player-animation'):store.get('player-animation');
    const paint=write?store.put(write.terrain,'masterplan-terrain-paint'):store.get('masterplan-terrain-paint');
    const riverPaint=write?store.put(write.riverPaint,'masterplan-river-paint'):store.get('masterplan-river-paint');
    const contour=write?store.put(write.contour,'masterplan-contour'):store.get('masterplan-contour');
    tx.oncomplete=()=>{db.close();resolve(write??{objects:entry.result??{},player:player.result??{},terrain:paint.result,riverPaint:riverPaint.result,contour:contour.result})};
-
-   tx.onerror=tx.onabort=()=>{db.close();reject(tx.error)};
   };
  });
 }
@@ -55,6 +60,7 @@ export function mountMasterplanStudio(o:{
  const slot=q<HTMLSelectElement>('[data-slot]'),clip=q<HTMLSelectElement>('[data-clip]'),file=q<HTMLInputElement>('[data-file]'),note=q('[data-note]'),place=q<HTMLButtonElement>('[data-place]');
  const modelInfo=q('[data-model-info]'),propFile=q<HTMLInputElement>('[data-prop-file]'),reuse=q<HTMLSelectElement>('[data-reuse]'),reuseAdd=q<HTMLButtonElement>('[data-reuse-add]');
  const material=q<HTMLSelectElement>('[data-material]'),materialRow=q('[data-material-row]');
+ const discardDraft=q<HTMLButtonElement>('[data-discard-draft]');
  const save=q<HTMLButtonElement>('[data-save]'),remove=q<HTMLButtonElement>('[data-delete]'),dragEnabled=q<HTMLInputElement>('[data-drag]');
  const axisField=q<HTMLSelectElement>('[data-axis]'),duplicate=q<HTMLButtonElement>('[data-duplicate]');
  const dummy=new THREE.Group();dummy.position.set(-25,o.surface(-25,4),4);o.scene.add(dummy);
@@ -156,6 +162,7 @@ export function mountMasterplanStudio(o:{
  function showPlayer(){
   const key=selectedPlayerSlot(),entry=playerDraft[key],current=playerClips[key];
   publish.disabled=!o.release||busy||playerBusy||!playerConnection;
+  discardDraft.disabled=busy||playerBusy;
   playerControls.disabled=!playerConnection||playerBusy;
   playerTest.disabled=playerReset.disabled=!current;
   const hint=key==='walk'?' · Gerakkan karakter untuk uji.':key==='run'?' · Tahan Shift atau nyalakan Run, lalu gerakkan karakter.':key==='jump'?' · Tekan Spasi atau Jump untuk uji.':'';
@@ -588,6 +595,27 @@ export function mountMasterplanStudio(o:{
   try{await storage({objects:Object.fromEntries(Object.entries(draft).filter(([id,entry])=>(!studioCopySource(id)&&!studioPropId(id))||!entry.deleted||publishedCopies.has(id))),player:playerDraft,terrain:terrainBrush?.draft(),riverPaint:terrainBrush?.riverDraft(),contour:contourBrush?.draft()});guard.markSaved(savedRevision);note.textContent='Draf disimpan di browser ini.'}
   catch{note.textContent='Browser gagal menyimpan draf. Periksa ruang penyimpanan.'}
   finally{busy=false;save.disabled=playerBusy}
+ };
+ discardDraft.onclick=async()=>{
+  if(busy||playerBusy||playing)return;
+  if(!window.confirm('Hapus semua draf Studio di browser ini, termasuk perubahan yang belum disimpan? Versi publik dan progres bermain tidak berubah.'))return;
+  finishField();release();terrainBrush?.disable();contourBrush?.disable();
+  busy=true;panel.inert=true;showPlayer();syncGizmo();
+  note.textContent='Memeriksa versi live…';
+  let discarded=false;
+  try{
+   const live=await (o.loadRelease??getPublishedRelease)();
+   if(!live)throw Error('Versi live tidak dapat diperiksa. Draf tetap utuh; coba lagi.');
+   await storage('discard');discarded=true;
+   // The discard was confirmed and committed. Do not ask about unsaved edits again.
+   guard.dispose();
+   window.location.reload();
+  }catch(e){
+   note.textContent=discarded?'Draf sudah dihapus. Muat ulang halaman untuk membuka versi live.':
+    e instanceof Error?e.message:'Draf gagal dihapus. Coba lagi.';
+  }finally{
+   if(!discarded){busy=false;panel.inert=false;show();showPlayer();discardDraft.focus();}
+  }
  };
  publish.onclick=async()=>{
   if(!o.release||busy||playerBusy||!playerConnection||liveView)return;
