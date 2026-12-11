@@ -1,6 +1,6 @@
 import {inspectStudioGlb,STUDIO_MODEL_BYTES} from './studioAssetData.ts';
 
-export const CAT_MODEL_URL='./models/environment/kucing_npc.glb';
+export const CAT_MODEL_URL='./models/environment/kucing_npc.glb?v=rear-weights-1';
 export const CAT_TEXTURE_LIMIT=4*1024*1024;
 export const CAT_TEXTURE_SIDE=2048;
 const JSON_CHUNK=0x4e4f534a,BIN_CHUNK=0x004e4942;
