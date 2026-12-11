@@ -12,7 +12,7 @@ test('public reads do not grant writes; owner can publish and roll back without 
   headers:{'Content-Type':'application/json',Origin:origin,...(who?{'oai-authenticated-user-id':'123','oai-authenticated-user-email':who}:{})}
  }),env);
  const original=await (await call('/api/live')).json();assert.equal(original.version,'base');
- const data=emptyRelease();data.objects.well={x:-23,z:2,yaw:0,scale:1};
+ const data=emptyRelease();data.objects.well={x:-23,z:2,yaw:0,scale:1,label:'Sumur Nenek'};
  const copy='copy:0123456789abcdef:well';data.objects[copy]={x:-27,y:2,z:2,yaw:30,scale:1};
  assert.equal((await call('/api/publish',{base:'base',data})).status,403);
  assert.equal((await call('/api/publish',{base:'base',data},'stranger@example.invalid')).status,403);
@@ -21,7 +21,7 @@ test('public reads do not grant writes; owner can publish and roll back without 
  const pushed=await call('/api/publish',{base:'base',data},env.PUBLISH_OWNER_EMAIL);assert.equal(pushed.status,201);
  const {version}=await pushed.json();const live=await call('/api/live');
  assert.equal(live.headers.get('access-control-allow-origin'),'https://eneft.github.io');
- const active=(await live.json()).data;assert.equal(active.objects.well.x,-23);assert.equal(active.objects[copy].y,2);
+ const active=(await live.json()).data;assert.equal(active.objects.well.x,-23);assert.equal(active.objects.well.label,'Sumur Nenek');assert.equal(active.objects[copy].y,2);
  assert.equal((await call('/api/publish',{base:'base',data},env.PUBLISH_OWNER_EMAIL)).status,409);
  assert.equal((await call('/api/rollback',{base:version},env.PUBLISH_OWNER_EMAIL)).status,201);
  assert.deepEqual((await (await call('/api/live')).json()).data,emptyRelease());

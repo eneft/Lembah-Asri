@@ -109,6 +109,24 @@ try{
  assert.deepEqual(await storedKeys(),[]);
  assert.equal(await page.evaluate(()=>localStorage.getItem('qa-game-save')),'preserved');
  assert.deepEqual(dialogs,['confirm','confirm','confirm']);
+ const rename=controls.locator('[data-rename]');
+ await objects.focus();await page.keyboard.press('F2');
+ assert.equal(await rename.evaluate(e=>e===document.activeElement),true);
+ await rename.fill('Sumur Nenek');await rename.press('Enter');
+ assert.equal(await selected.textContent(),'Sumur Nenek');
+ await rename.press('Delete');assert.equal(await selected.textContent(),'Sumur Nenek');
+ await objects.focus();await page.keyboard.press('Shift+d');
+ await page.waitForFunction(()=>document.querySelector('[data-slot]').value.startsWith('copy:'));
+ await page.keyboard.press('Delete');assert.match(await selected.textContent(),/dihapus/);
+ await page.keyboard.press('Control+z');
+ await page.waitForFunction(()=>!document.querySelector('[data-selected-name]').textContent.includes('dihapus'));
+ const point={x:680,y:420};
+ await page.mouse.click(point.x,point.y,{button:'right'});
+ await controls.locator('[data-quick-menu]').waitFor();
+ assert.equal(await controls.getByRole('button',{name:'Tambah GLB',exact:true}).isVisible(),true);
+ await page.keyboard.press('Escape');
+ assert.equal(await controls.locator('[data-quick-menu]').isVisible(),false);
+
  await page.setViewportSize({width:390,height:800});
  await controls.locator('[data-dock=outliner]').waitFor({state:'hidden'});
  assert.equal(await outliner.isVisible(),false);assert.equal(await inspector.isVisible(),false);

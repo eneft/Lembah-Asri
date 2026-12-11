@@ -49,6 +49,7 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
      </div>
      <div class="sw-inspector-content" data-property-panel="object" id="studio-panel-object" role="tabpanel" aria-labelledby="studio-tab-object">
       <div class="sw-selected">${box}<strong data-selected-name>Objek terpilih</strong></div>
+      <form class="sw-rename" data-rename-form><label>Nama objek <input type="text" data-rename maxlength="80" autocomplete="off" spellcheck="false"></label><button type="submit" data-rename-submit>Ubah nama</button></form>
       <section class="sw-block"><h3>Transform</h3>
        <div class="sw-gizmo-modes" aria-label="Alat viewport">
         <button type="button" data-gizmo-mode="translate" aria-pressed="true" title="Geser lewat panah XYZ">Geser XYZ</button>
@@ -57,7 +58,7 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
        </div><div class="sw-transforms" data-layout></div>
        <label class="sw-check"><input type="checkbox" data-drag checked> Seret objek di map</label>
        <label>Kunci drag <select data-axis><option value="xz">XZ · ikuti tanah</option><option value="x">X saja</option><option value="y">Y saja · tinggi</option><option value="z">Z saja</option></select></label>
-       <div class="sw-grid"><button type="button" data-focus>Lihat objek</button><button type="button" data-place>Pilih titik di map</button><button type="button" data-duplicate>Duplikat objek</button><button class="sw-danger" type="button" data-delete>Hapus objek</button></div>
+       <div class="sw-grid"><button type="button" data-focus>Lihat objek</button><button type="button" data-place>Pilih titik di map</button><button type="button" data-duplicate title="Duplikat objek (Shift+D)">Duplikat objek</button><button class="sw-danger" type="button" data-delete title="Hapus objek (Delete)">Hapus objek</button></div>
       </section>
       <details class="sw-block" data-model-library><summary>Pustaka aset GLB</summary><p>GLB mandiri, maks. 8 MiB per file. FBX hanya untuk draf lokal.</p>
        <label>Ganti model terpilih <input data-file type="file" accept=".glb,.fbx"></label>
@@ -93,6 +94,14 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
     </details>
    </div>
   </aside>
+  <input type="file" accept=".glb" data-quick-file hidden>
+  <input type="file" accept=".glb" data-quick-replace-file hidden>
+  <div class="sw-quick-menu" data-quick-menu role="group" aria-label="Aksi GLB" hidden>
+   <button type="button" data-quick-add>Tambah GLB</button>
+   <button type="button" data-quick-replace>Ganti GLB terpilih</button>
+   <button type="button" data-quick-duplicate>Duplikat objek <kbd>Shift+D</kbd></button>
+   <button type="button" data-quick-delete class="sw-danger">Hapus objek <kbd>Delete</kbd></button>
+  </div>
   <div class="sw-live" aria-live="polite" hidden>VERSI LIVE · HANYA LIHAT</div>
   <footer class="sw-status"><span class="sw-mode"><i></i> <span data-workbench-mode>Mode edit</span></span>
    <span class="sw-view-hint">Seret tanah untuk orbit · Gulir untuk zoom</span><p role="status" data-note></p>
@@ -154,6 +163,7 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
  host.append(panel);host.dataset.studioWorkbench='true';
  return {
   panel,
+  openObjectProperties(){setDock('inspector',true);if(compact.matches)setDock('outliner',false);selectTab(tabs[0]);},
   setTool(label:string){q('[data-workbench-mode]').textContent=label;},
   showSelection(name:string,group:string){q('[data-selected-name]').textContent=name;q('[data-object-group]').textContent=group;filterList();},
   setReviewOnly(active:boolean){

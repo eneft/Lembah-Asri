@@ -61,6 +61,7 @@ export function mountMasterplanStudio(o:{
  const modelInfo=q('[data-model-info]'),propFile=q<HTMLInputElement>('[data-prop-file]'),reuse=q<HTMLSelectElement>('[data-reuse]'),reuseAdd=q<HTMLButtonElement>('[data-reuse-add]');
  const material=q<HTMLSelectElement>('[data-material]'),materialRow=q('[data-material-row]');
  const discardDraft=q<HTMLButtonElement>('[data-discard-draft]');
+ const rename=q<HTMLInputElement>('[data-rename]'),renameForm=q<HTMLFormElement>('[data-rename-form]'),renameSubmit=q<HTMLButtonElement>('[data-rename-submit]');
  const save=q<HTMLButtonElement>('[data-save]'),remove=q<HTMLButtonElement>('[data-delete]'),dragEnabled=q<HTMLInputElement>('[data-drag]');
  const axisField=q<HTMLSelectElement>('[data-axis]'),duplicate=q<HTMLButtonElement>('[data-duplicate]');
  const dummy=new THREE.Group();dummy.position.set(-25,o.surface(-25,4),4);o.scene.add(dummy);
@@ -257,14 +258,18 @@ export function mountMasterplanStudio(o:{
   if(!s.instance||kits.has(id))o.markCaster(s.anchor);
  }
  function commit(id:string){slotsById.get(id)!.settle?.();syncColliders();}
+ const displayName=(id:string)=>draft[id]?.label?.trim()||slotsById.get(id)?.label||id;
  function show(){
   if(slot.selectedIndex<0)slot.selectedIndex=0;
   const id=slot.value,value=draft[id]??initial.get(id)!;
   const chosen=slotsById.get(id)!;
   const frozen=!!chosen.fixedSpan;
   const deleted=Boolean(draft[id]?.deleted);remove.disabled=id==='actor'||frozen;remove.textContent=deleted?'Urungkan hapus':'Hapus objek';
-  options.get(id)!.textContent=chosen.label+(deleted?' (dihapus)':'');
-  workbench.showSelection(options.get(id)!.textContent??chosen.label,chosen.group??'Objek utama');
+  options.get(id)!.textContent=displayName(id)+(deleted?' (dihapus)':'');
+  workbench.showSelection(options.get(id)!.textContent??displayName(id),chosen.group??'Objek utama');
+  rename.disabled=renameSubmit.disabled=id==='actor'||deleted||busy||playing||liveView;
+  if(rename.dataset.object!==id||document.activeElement!==rename)rename.value=displayName(id);
+  rename.dataset.object=id;
   for(const [key,input] of controls){input.value=String(Math.round(value[key]*100)/100);input.disabled=deleted||frozen}
   file.disabled=deleted||busy;place.disabled=deleted||frozen;duplicate.disabled=deleted||id==='actor'||frozen||busy;
   propFile.disabled=busy;refreshLibrary();refreshHistory();syncGizmo();
@@ -276,6 +281,16 @@ export function mountMasterplanStudio(o:{
   const clips=kits.get(id)?.clips??[];
   select(clip,[['','Diam'],...clips.map((c,i)=>[String(i),c.name||'Klip '+(i+1)] as [string,string])]);clip.value=activeClips.get(id)??'';clip.disabled=deleted||!clips.length;
  }
+ renameForm.onsubmit=event=>{
+  event.preventDefault();
+  const id=slot.value,label=rename.value.trim();
+  if(rename.disabled||busy||playerBusy||playing||liveView||!label||label===displayName(id))return;
+  finishField();const before=snapshot(id),current=before??initial.get(id)!;
+  const {x,y=0,z,yaw,scale}=current;
+  draft[id]={...before,x,y,z,yaw,scale,label:label.slice(0,80)};
+  record(id,before);show();note.textContent='Nama objek diubah. Belum disimpan.';
+ };
+ rename.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();rename.value=displayName(slot.value);rename.blur();}};
  function change(patch:Partial<Layout>,refresh=true){
   if(busy||playing||liveView||draft[slot.value]?.deleted||slotsById.get(slot.value)?.fixedSpan)return;
   const id=slot.value,before=snapshot(id),current=before??initial.get(id)!;
@@ -360,15 +375,16 @@ export function mountMasterplanStudio(o:{
   if(Array.from(reuse.options).some(o=>o.value===previous))reuse.value=previous;
   reuseAdd.disabled=busy||!reuse.value;
  }
- file.onchange=async()=>{
-  const asset=file.files?.[0];file.value='';if(!asset||busy)return;
-  finishField();const id=slot.value,before=snapshot(id);busy=true;save.disabled=true;note.textContent='Memuat model…';
+ async function replaceFromFile(asset:File,id:string){
+  if(busy||playerBusy||playing||liveView||draft[id]?.deleted||id==='actor'||!slotsById.has(id))return;
+  finishField();const before=snapshot(id);busy=true;save.disabled=true;note.textContent='Memuat model…';
   try{await replace(id,asset);const current=draft[id]??initial.get(id)!;
-   draft[id]={...transform(id,current,isGlb({...current,asset,model:undefined})),height:draft[id]?.height,asset,label:asset.name.slice(0,80)};preview(id);commit(id);record(id,before);
+   draft[id]={...transform(id,current,isGlb({...current,asset,model:undefined})),height:draft[id]?.height,asset,label:before?.label??asset.name.slice(0,80)};preview(id);commit(id);record(id,before);
    note.textContent=/\.glb$/i.test(asset.name)?'Model siap di pratinjau. Cek ukuran dan collision, lalu simpan atau publish.':'FBX siap untuk draf lokal. Gunakan GLB untuk publish.';}
   catch(e){note.textContent='Model gagal dimuat: '+(e instanceof Error?e.message:String(e));}
   finally{busy=false;save.disabled=playerBusy;show();showPlayer();}
- };
+ }
+ file.onchange=()=>{const asset=file.files?.[0];file.value='';if(asset)void replaceFromFile(asset,slot.value);};
  async function insertProp(asset?:File,model?:string,label?:string,at?:Layout,height?:number,clip?:string,materialMode?:StudioMaterialMode){
   if(busy||(!asset&&!model))return;
   if(Object.entries(draft).filter(([id,p])=>studioPropId(id)&&!p.deleted).length>=STUDIO_PROP_LIMIT){note.textContent='Batas '+STUDIO_PROP_LIMIT+' objek GLB aktif.';return;}
@@ -424,13 +440,14 @@ export function mountMasterplanStudio(o:{
    .sort((a,b)=>Math.hypot(clamp(b[0],minX,maxX)-current.x,clamp(b[1],minZ,maxZ)-current.z)-Math.hypot(clamp(a[0],minX,maxX)-current.x,clamp(a[1],minZ,maxZ)-current.z))[0];
   const id='copy:'+Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,'0')).join('')+':'+sourceId;
   const entry={x:clamp(next[0],minX,maxX),y:current.y??0,z:clamp(next[1],minZ,maxZ),yaw:current.yaw,scale:current.scale};
-  if(studioPropId(from)){const p=draft[from];if(p)await insertProp(p.asset,p.model,p.label,entry,p.height,p.clip,p.materialMode);return;}
+  const copyName=(name:string)=>name.slice(0,69)+' · Salinan';
+  if(studioPropId(from)){const p=draft[from];if(p)await insertProp(p.asset,p.model,copyName(displayName(from)),entry,p.height,p.clip,p.materialMode);return;}
   const copy=addCopy(id,entry);if(!copy)return;
   busy=true;save.disabled=true;duplicate.disabled=true;placing=false;place.textContent='Pilih titik di map';
   try{
    const {asset,model,clip,label,materialMode}=draft[from]??{};
    if(asset||model)await replace(id,asset,model,undefined,materialMode);
-   draft[id]={...transform(id,entry,isGlb({...entry,asset,model})),asset,model,clip,label,materialMode};
+   draft[id]={...transform(id,entry,isGlb({...entry,asset,model})),asset,model,clip,label:label?copyName(label):undefined,materialMode};
    if(clip)play(id,clip);
    slot.value=id;commit(id);record(id,undefined);note.textContent='Duplikat dipilih. Seret atau atur posisinya, lalu simpan.';
   }catch{
@@ -471,9 +488,23 @@ export function mountMasterplanStudio(o:{
  undo.onclick=()=>{void stepHistory('undo');};
  redo.onclick=()=>{void stepHistory('redo');};
  const shortcutHost=o.host;
+ const quickMenu=q('[data-quick-menu]'),quickAdd=q<HTMLButtonElement>('[data-quick-add]'),quickReplace=q<HTMLButtonElement>('[data-quick-replace]');
+ let contextSlot:string|undefined,contextAt:Layout|undefined,quickFileAt:Layout|undefined,quickReplaceId:string|undefined;
+ const quickFile=q<HTMLInputElement>('[data-quick-file]'),quickReplaceFile=q<HTMLInputElement>('[data-quick-replace-file]');
+ const quickDuplicate=q<HTMLButtonElement>('[data-quick-duplicate]'),quickDelete=q<HTMLButtonElement>('[data-quick-delete]');
+ function closeQuickMenu(){quickMenu.hidden=true;contextSlot=undefined;contextAt=undefined;}
+ const canQuickEdit=()=>shortcutHost.isConnected&&!busy&&!playerBusy&&!playing&&!liveView&&!placing&&!gizmo.active()&&!terrainBrush?.active()&&!contourBrush?.active();
  window.addEventListener('keydown',event=>{
-  if(!shortcutHost.isConnected||event.defaultPrevented||event.repeat||event.altKey||!(event.ctrlKey||event.metaKey)||busy||playerBusy||playing||liveView)return;
+  if(!shortcutHost.isConnected||event.defaultPrevented||event.repeat||event.altKey||busy||playerBusy||playing||liveView)return;
+  if(event.key==='Escape'&&!quickMenu.hidden){event.preventDefault();closeQuickMenu();return;}
   if(event.target instanceof HTMLElement&&event.target.closest('input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea,[contenteditable]'))return;
+  if(!event.ctrlKey&&!event.metaKey){
+   if(!canQuickEdit()||!quickMenu.hidden||event.target instanceof Element&&event.target.closest('select:not([data-slot])'))return;
+   if(event.key==='F2'&&!event.shiftKey&&!rename.disabled){event.preventDefault();workbench.openObjectProperties();rename.focus();rename.select();}
+   else if(propertyTab==='object'&&event.shiftKey&&event.key.toLowerCase()==='d'&&!duplicate.disabled){event.preventDefault();duplicate.click();}
+   else if(propertyTab==='object'&&!event.shiftKey&&event.key==='Delete'&&!remove.disabled&&!draft[slot.value]?.deleted){event.preventDefault();remove.click();}
+   return;
+  }
   const k=event.key.toLowerCase(),direction=k==='y'||k==='z'&&event.shiftKey?'redo':k==='z'?'undo':undefined;
   if(!direction)return;
   const brush=terrainBrush?.active()?terrainBrush:contourBrush?.active()?contourBrush:undefined;
@@ -500,6 +531,53 @@ export function mountMasterplanStudio(o:{
      &&!(target.instance?.mesh===hit.object&&kits.has(target.id)))return target;
   }
  }
+ // Tap the secondary button to open actions; right-drag stays camera pan.
+ let contextPress:{pointer:number;x:number;y:number;moved:boolean}|undefined;
+ o.canvas.addEventListener('pointerdown',event=>{
+  if(event.button===2&&canQuickEdit())contextPress={pointer:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+ },true);
+ window.addEventListener('pointermove',event=>{
+  if(contextPress&&event.pointerId===contextPress.pointer&&Math.hypot(event.clientX-contextPress.x,event.clientY-contextPress.y)>5)contextPress.moved=true;
+ },true);
+ window.addEventListener('pointerup',event=>{
+  if(!contextPress||event.pointerId!==contextPress.pointer||event.button!==2)return;
+  const start=contextPress;contextPress=undefined;
+  if(start.moved||Math.hypot(event.clientX-start.x,event.clientY-start.y)>5||!canQuickEdit())return;
+  const b=o.canvas.getBoundingClientRect();
+  if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)return;
+  const target=pick(event),hit=groundHit();finishField();
+  const {minX,maxX,minZ,maxZ}=o.bounds;
+  contextAt=hit?{x:clamp(hit.point.x,minX,maxX),y:0,z:clamp(hit.point.z,minZ,maxZ),yaw:0,scale:1}:undefined;
+  contextSlot=target&&target.id!=='actor'?target.id:undefined;
+  if(contextSlot){slot.value=contextSlot;show();}
+  quickReplace.hidden=quickDuplicate.hidden=quickDelete.hidden=!contextSlot;
+  quickDuplicate.disabled=duplicate.disabled;quickDelete.disabled=remove.disabled;
+  const lock=!!target?.fixedSpan;
+  quickDuplicate.title=quickDelete.title=lock?'Posisi dan collision jembatan bawaan terkunci.':'';
+  quickMenu.hidden=false;
+  const pad=6;quickMenu.style.left=Math.max(pad,Math.min(event.clientX,innerWidth-quickMenu.offsetWidth-pad))+'px';
+  quickMenu.style.top=Math.max(pad,Math.min(event.clientY,innerHeight-quickMenu.offsetHeight-pad))+'px';
+  quickAdd.focus({preventScroll:true});
+ },true);
+ window.addEventListener('pointercancel',event=>{if(contextPress?.pointer===event.pointerId)contextPress=undefined;},true);
+ window.addEventListener('pointerdown',event=>{if(!(event.target instanceof Node&&quickMenu.contains(event.target)))closeQuickMenu();},true);
+ o.canvas.addEventListener('contextmenu',event=>{if(canQuickEdit())event.preventDefault();});
+ quickAdd.onclick=()=>{if(!canQuickEdit())return;quickFileAt=contextAt;closeQuickMenu();quickFile.click();};
+ quickFile.onchange=()=>{const f=quickFile.files?.[0],at=quickFileAt;quickFile.value='';quickFileAt=undefined;
+  if(f&&/\.glb$/i.test(f.name)&&canQuickEdit())void insertProp(f,undefined,f.name.slice(0,80),at);
+ };
+ quickFile.addEventListener('cancel',()=>{quickFileAt=undefined;});
+ quickReplace.onclick=()=>{
+  const id=contextSlot;if(!id||!canQuickEdit()||draft[id]?.deleted)return;
+  quickReplaceId=id;closeQuickMenu();quickReplaceFile.click();
+ };
+ quickReplaceFile.onchange=()=>{
+  const f=quickReplaceFile.files?.[0],id=quickReplaceId;quickReplaceFile.value='';quickReplaceId=undefined;
+  if(f&&id&&/\.glb$/i.test(f.name))void replaceFromFile(f,id);
+ };
+ quickReplaceFile.addEventListener('cancel',()=>{quickReplaceId=undefined;});
+ quickDuplicate.onclick=()=>{if(contextSlot&&canQuickEdit()&&!quickDuplicate.disabled){slot.value=contextSlot;closeQuickMenu();duplicate.click();}};
+ quickDelete.onclick=()=>{if(contextSlot&&canQuickEdit()&&!quickDelete.disabled&&!draft[contextSlot]?.deleted){slot.value=contextSlot;closeQuickMenu();remove.click();}};
  const brushPanel=q<HTMLDetailsElement>('[data-terrain-paint]');
  const terrainBrush=o.terrainPaint?mountStudioTerrainBrush({container:brushPanel,canvas:o.canvas,scene:o.scene,surface:(x,z)=>Math.max(o.surface(x,z),o.paintBankHeight?.(x,z)??-Infinity),terrain:o.terrainPaint,onDirty:()=>guard.markDirty(),
   hit:(event,bankOnly)=>{o.camera.updateMatrixWorld();aim(event);return studioPaintHit(ray,o.ground,o.paintBank,bankOnly);},canEdit:()=>!busy&&!playing&&!liveView,
@@ -525,7 +603,7 @@ export function mountMasterplanStudio(o:{
  contourPanel.hidden=!contourBrush;
  const syncTool=()=>{workbench.setTool(terrainBrush?.active()?'Kuas tekstur':contourBrush?.active()?'Kuas kontur':'Mode edit');syncGizmo();};
  panel.addEventListener('studio-property-tab',event=>{
-  finishField();propertyTab=(event as CustomEvent<string>).detail;
+  closeQuickMenu();finishField();propertyTab=(event as CustomEvent<string>).detail;
   if(propertyTab!=='terrain'){terrainBrush?.disable();contourBrush?.disable();}
   else {release();placing=false;place.textContent='Pilih titik di map';}
   syncTool();
@@ -651,7 +729,7 @@ export function mountMasterplanStudio(o:{
     if(model&&materialMode&&!o.release.materialModes)throw Error('Layanan publish material belum tersedia. Simpan draf lokal dulu.');
     if(model&&p.asset)files[model]=p.asset;
     payload.objects[id]={x,...(y?{y}:{}),z,yaw,scale:deleted?Math.min(scale,STUDIO_SCALE_LIMIT):scale,deleted,
-     ...(model?{model,label,height,materialMode,...(clip?{clip}:{})}:{})};
+     ...(label?{label}:{}),...(model?{model,height,materialMode,...(clip?{clip}:{})}:{})};
    }
    for(const slot of playerClipSlots){const clip=playerClips[slot];if(clip)payload.clips[slot]=serializeReleaseClip(clip);}
    openReleasePortal(payload,publishBase,(n,version)=>{if(version){publishBase=version;publishedCopies=new Set(Object.keys(payload.objects).filter(id=>studioCopySource(id)||studioPropId(id)));}note.textContent=n;},files,tab,!!early);
@@ -666,7 +744,7 @@ export function mountMasterplanStudio(o:{
    try{draft[id]=entry;if(entry.asset||entry.model)await replace(id,entry.asset,entry.model,undefined,entry.materialMode);draft[id]={...entry,...transform(id,entry)};slotsById.get(id)!.settle?.();if(entry.clip)play(id,entry.clip);}
    catch{failed=true;}
   }}catch{failed=true;}
-  finally{busy=false;save.disabled=playerBusy;for(const [id,opt] of options)if(draft[id]?.deleted)opt.textContent=slotsById.get(id)!.label+' (dihapus)';syncColliders();show();showPlayer();if(failed)note.textContent='Sebagian draf lokal tidak dapat dipulihkan.';}
+  finally{busy=false;save.disabled=playerBusy;for(const [id,opt] of options)opt.textContent=displayName(id)+(draft[id]?.deleted?' (dihapus)':'');syncColliders();show();showPlayer();if(failed)note.textContent='Sebagian draf lokal tidak dapat dipulihkan.';}
  })();
  const compareButton=q<HTMLButtonElement>('[data-compare-live]'),compareWalk=q<HTMLButtonElement>('[data-compare-walk]');
  const compareStatus=q('[data-compare-status]'),compareDiff=q('[data-compare-diff]');
@@ -740,7 +818,7 @@ export function mountMasterplanStudio(o:{
  compareButton.onclick=async()=>{
   if(busy||playerBusy||playing)return;
   if(liveView){returnToDraft();return;}
-  finishField();release();terrainBrush?.disable();contourBrush?.disable();placing=false;place.textContent='Pilih titik di map';
+  closeQuickMenu();finishField();release();terrainBrush?.disable();contourBrush?.disable();placing=false;place.textContent='Pilih titik di map';
   busy=true;syncGizmo();workbench.setReviewOnly(true);compareButton.disabled=compareWalk.disabled=true;compareDiff.hidden=true;
   compareStatus.textContent='Membaca versi live…';
   try{
@@ -784,6 +862,6 @@ export function mountMasterplanStudio(o:{
   }finally{busy=false;compareButton.disabled=compareWalk.disabled=false;save.disabled=playerBusy;show();showPlayer();}
  };
  return {colliders,connectPlayer,returnToDraft,finishTerrainStroke(){contourBrush?.stop();},isReady:()=>!busy&&!playerBusy,setPlaying(active:boolean){
-  finishField();release();terrainBrush?.disable();contourBrush?.disable();playing=active;panel.hidden=active;placing=false;place.textContent='Pilih titik di map';syncGizmo();
+  closeQuickMenu();finishField();release();terrainBrush?.disable();contourBrush?.disable();playing=active;panel.hidden=active;placing=false;place.textContent='Pilih titik di map';syncGizmo();
  },warn(message:string){note.textContent=message},update(dt:number){for(const mixer of mixers.values())mixer.update(dt)}};
 }

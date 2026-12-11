@@ -176,3 +176,14 @@
  .studio-workbench .sw-save-actions {gap:3px}
  .studio-workbench .sw-draft-badge {max-width:65px;white-space:normal;line-height:1.1}
 }
+
+.studio-workbench .sw-rename {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px;margin:8px 0}
+.studio-workbench .sw-rename input {display:block;width:100%;padding:6px;margin-top:3px;min-height:32px}
+.studio-workbench .sw-quick-menu {
+  position:fixed;display:grid;gap:3px;pointer-events:auto;z-index:25;min-width:170px;
+  background:var(--sw-frame);border:1px solid var(--sw-border);border-radius:6px;
+  padding:5px;box-shadow:0 6px 16px #0009;
+}
+.studio-workbench .sw-quick-menu button {justify-content:flex-start;text-align:left}
+@media(max-width:850px){.studio-workbench .sw-rename input {font-size:16px}}
+.studio-workbench .sw-quick-menu kbd {margin-inline-start:auto;font-size:.84em;color:var(--sw-muted)}
