@@ -39,7 +39,7 @@ import {masterplanTreeKind,MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts
 import { applyHandPaintedMaterials } from './handPaintedMaterials.ts';
 import { createHousePainterlyMaterial } from './housePainterlyMaterial.ts';
 import {createMasterplanWalk} from './masterplanWalk.ts';
-import {createMasterplanCat} from './masterplanCat.ts';
+import {createMasterplanCat,createStudioCat} from './masterplanCat.ts';
 import {masterplanRampGeometry} from './masterplanStructurePhysics.ts';
 
 const MODELS='./models/environment/';
@@ -468,19 +468,27 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   walk.refreshStudioTerrain();colliderContourRevision=contour.revision;
  }
  const releasedModelMixers:THREE.AnimationMixer[]=[];
- const publicSolids=!studioMode&&published&&editable?applyReleasedObjects(releaseSlots,surface,published.data,scene,daylight.markCaster,await preparePublishedStudioModels(published.data),releasedModelMixers):undefined;
+ const releasedModels=!studioMode&&published&&editable?await preparePublishedStudioModels(published.data):undefined;
+ const publicSolids=published&&releasedModels?applyReleasedObjects(releaseSlots,surface,published.data,scene,daylight.markCaster,releasedModels,releasedModelMixers):undefined;
+ const catDetail=new URLSearchParams(location.search).get('camera')==='cat';
+ if(catDetail){controls.minDistance=3;setView('cat');}
+ if(studioMode&&!missing.length){
+  try{const slot=await createStudioCat(scene,sampleGround);releaseSlots.push(slot);daylight.markCaster(slot.anchor);}
+  catch(error){console.warn('Optional Studio cat unavailable:',error);}
+ }
  let cat:Awaited<ReturnType<typeof createMasterplanCat>>;
  if(!studioMode&&!missing.length){
   const scenery=(publicSolids??[]).concat(rockSolids.map(r=>({id:'rock',x:r.x,z:r.z,y:r.base+r.height/2,yaw:0,halfX:r.size*.55,halfY:r.height/2,halfZ:r.size*.55,cylinder:true})));
-  const catDetail=new URLSearchParams(location.search).get('camera')==='cat';
-  if(catDetail){controls.minDistance=3;setView('cat');}
   host.dataset.catNpc='loading';
-  void createMasterplanCat(scene,sampleGround,scenery,houseAnchor?new THREE.Box3().setFromObject(houseAnchor):undefined).then(result=>{
+  const look=published?.data.objects.cat;
+  void createMasterplanCat(scene,sampleGround,scenery,houseAnchor?new THREE.Box3().setFromObject(houseAnchor):undefined,{
+   material:look?.materialMode,model:look?.model?releasedModels?.get(look.model):undefined,
+  }).then(result=>{
    cat=result;host.dataset.catNpc=cat?'ready':'blocked';
   }).catch(error=>{host.dataset.catNpc='unavailable';console.warn('Optional cat NPC unavailable:',error);});
  }
 
- const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,viewTools:buttons,lockCamera(locked){controls.enabled=!locked},canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,release,terrainPaint,contour,paintBank:bank,paintBankHeight:(x,z)=>meadow.bankAt?.(x,z)?.height,
+ const studio=studioMode?(await import('./masterplanStudio.ts')).mountMasterplanStudio({host,viewTools:buttons,lockCamera(locked){controls.enabled=!locked},canvas:renderer.domElement,camera,ground,scene,surface,bounds:PLAN.bounds,slots:releaseSlots,initialSelection:catDetail?'cat':undefined,release,terrainPaint,contour,paintBank:bank,paintBankHeight:(x,z)=>meadow.bankAt?.(x,z)?.height,
   onTerrainChanged(){refreshBridge();renderer.shadowMap.needsUpdate=true;syncContourPhysics();},
    checkPlacement:()=>bridgePlacementProblem(crossing(),surface),
   testWalk(){if(walkButton.disabled){studio?.warn('Tunggu karakter selesai dimuat.');return;}walkButton.click();},
@@ -492,7 +500,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
     walk?.equip(slot==='hoe');
    }
   },
-  focus(p){controls.target.copy(p).add(new THREE.Vector3(0,1,0));camera.position.copy(controls.target).add(new THREE.Vector3(9,7,11));controls.update();camera.updateMatrixWorld()},markCaster(o){daylight.markCaster(o)},onCollidersChanged(spec){refreshBridge();walk?.setStudioColliders(spec)}
+  focus(p,close){controls.minDistance=close?2:12;controls.target.copy(p).add(new THREE.Vector3(0,close?.30:1,0));camera.position.copy(controls.target).add(close?new THREE.Vector3(1.4,.75,2.0):new THREE.Vector3(9,7,11));controls.update();camera.updateMatrixWorld()},markCaster(o){daylight.markCaster(o)},onCollidersChanged(spec){refreshBridge();walk?.setStudioColliders(spec)}
  }):undefined;
  if(!missing.length&&houseAnchor){
   createMasterplanWalk(scene,g,gardenG,houseAnchor,ramp,4,importedPlacements,rockSolids,(studio?.colliders()??publicSolids),contour?.deltaAt,crossing).then(result=>{walk=result;if(studio){syncContourPhysics();walk.setStudioColliders(studio.colliders());void studio.connectPlayer(walk);}else if(published){const clips:PlayerClips={};for(const [name,clip] of Object.entries(published.data.clips)){try{clips[name as keyof PlayerClips]=walk.bindStudioPlayerClip(readReleaseClip(clip));}catch(error){console.warn('Published clip incompatible:',name,error);}}walk.setStudioClips(clips);}daylight.markCaster(walk.actor);host.dataset.walkReady='true';walkButton.disabled=false;walkButton.textContent=studioMode?'Uji jalan':'Jelajah dengan karakter';if(autoPlay&&!studioMode)walkButton.click()}).catch(e=>{console.error('Masterplan walk failed',e);host.dataset.walkReady='false';walkButton.textContent='Mode jalan gagal dimuat'});

@@ -67,6 +67,11 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
       </details>
       <section class="sw-block"><h3>Tampilan dan fisika</h3>
        <label data-material-row hidden>Material <select data-material aria-label="Material objek"><option value="">Asli dari model</option><option value="hand-painted">Hand-painted · warna lebih terjaga</option><option value="matte">Dof · pantulan minimal</option><option value="satin">Satin · kilap lembut</option><option value="glossy">Glossy · mengilap</option></select></label>
+       <div data-cat-texture-row hidden>
+        <label>Tekstur kucing <input data-cat-texture type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label>
+        <p>PNG/JPG, maks. 4 MiB dan 2048 × 2048. Pakai susunan UV tekstur kucing yang sama.</p>
+        <button type="button" data-cat-restore-texture>Kembalikan tekstur asli</button>
+       </div>
        <label class="sw-check"><input type="checkbox" data-boxes> Lihat area tabrak</label>
        <button type="button" data-reset>Reset ke bawaan</button>
       </section>

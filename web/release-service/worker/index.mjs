@@ -72,8 +72,8 @@ export default {async fetch(req,env){
  if(path==='/api/live'&&req.method==='GET'){
   try{
    const row=await env.DB.prepare('SELECT version,current_json,changed_at,previous_json IS NOT NULL AS rollback FROM studio_release WHERE id=1').first();
-   if(!row)return json({version:'base',models:!!env.STUDIO_MODELS,materialModes:true,objectMaterials:true,glbScaleMax:STUDIO_GLB_SCALE_LIMIT,structureMoves:true,data:emptyRelease()},200,publicRead);
-   return json({version:row.version,changedAt:row.changed_at,rollback:!!row.rollback,models:!!env.STUDIO_MODELS,materialModes:true,objectMaterials:true,glbScaleMax:STUDIO_GLB_SCALE_LIMIT,structureMoves:true,data:JSON.parse(row.current_json)},200,publicRead);
+   if(!row)return json({version:'base',models:!!env.STUDIO_MODELS,materialModes:true,objectMaterials:true,catAppearance:true,glbScaleMax:STUDIO_GLB_SCALE_LIMIT,structureMoves:true,data:emptyRelease()},200,publicRead);
+   return json({version:row.version,changedAt:row.changed_at,rollback:!!row.rollback,models:!!env.STUDIO_MODELS,materialModes:true,objectMaterials:true,catAppearance:true,glbScaleMax:STUDIO_GLB_SCALE_LIMIT,structureMoves:true,data:JSON.parse(row.current_json)},200,publicRead);
   }catch{return json({error:'Data rilis belum tersedia.'},503,publicRead);}
  }
  const model=/^\/api\/model\/([0-9a-f]{64})$/.exec(path);

@@ -1,11 +1,36 @@
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {clone} from 'three/examples/jsm/utils/SkeletonUtils.js';
+import {readStudioModel,type StudioModel} from './studioModelKit.ts';
+import {applyStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
+import {CAT_MODEL_URL} from './studioCatTexture.ts';
+import type {StudioSlot} from './masterplanStudioSlots.ts';
 import {createCharacterContactShadow} from './sceneShadows.ts';
 import type {StudioSolid} from './masterplanStudioCollision.ts';
 
 export const CAT_PATROL = [[-35.5,8],[-36.7,9.4],[-36.3,11],[-34.9,10.5]] as const;
 const idleTimes=[2.9,1.7,2.4,1.4] as const;
-const pace=.93;
+const pace=.93,CAT_HEIGHT=.555,CAT_SCALE=.74;
+let original:Promise<StudioModel>|undefined;
+function loadDefaultCat(){
+ return original??=(async()=>{
+  const r=await fetch(CAT_MODEL_URL);if(!r.ok)throw Error('Cat model unavailable.');
+  return readStudioModel(await r.arrayBuffer(),'kucing_npc.glb');
+ })().catch(e=>{original=undefined;throw e;});
+}
+function catVisual(source:StudioModel){
+ const root=clone(source.root),idle=source.clips.find(c=>c.name==='Cat_Idle'),trot=source.clips.find(c=>c.name==='Cat_Trot');
+ let hasSkin=false;root.traverse(o=>{if(o instanceof THREE.SkinnedMesh){hasSkin=true;o.frustumCulled=false;}});
+ if(!hasSkin||!idle||!trot)throw Error('Rig or animations missing in kucing_npc.glb.');
+ root.scale.setScalar(CAT_SCALE);
+ return {root,idle,trot};
+}
+export async function createStudioCat(scene:THREE.Scene,surface:Terrain):Promise<StudioSlot>{
+ const [x,z]=CAT_PATROL[0],anchor=new THREE.Group();
+ anchor.position.set(x,surface(x,z),z);anchor.rotation.y=.74;
+ anchor.name='Kucing NPC Studio';anchor.userData.masterplanRuntimeOnly=true;
+ anchor.add(catVisual(await loadDefaultCat()).root);scene.add(anchor);
+ return {id:'cat',label:'Kucing NPC',group:'NPC',anchor,height:CAT_HEIGHT,essential:true,appearanceOnly:true};
+}
 type Terrain=(x:number,z:number)=>number;
 
 export function catCanStep(x:number,z:number,y:number,solids:readonly StudioSolid[],house?:THREE.Box3) {
@@ -23,19 +48,18 @@ export function catCanStep(x:number,z:number,y:number,solids:readonly StudioSoli
  return true;
 }
 
-export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,solids:readonly StudioSolid[],house?:THREE.Box3){
+export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,solids:readonly StudioSolid[],house?:THREE.Box3,appearance?:{material?:StudioMaterialMode;model?:StudioModel}){
  const safe=(x:number,z:number)=>catCanStep(x,z,surface(x,z),solids,house);
  let previous=CAT_PATROL.findIndex(([x,z])=>safe(x,z));
  if(previous<0)return;
- const gltf=await new GLTFLoader().loadAsync('./models/environment/kucing_npc.glb');
- const standing=gltf.animations.find(c=>c.name==='Cat_Idle'),trotting=gltf.animations.find(c=>c.name==='Cat_Trot');
- let hasSkin=false;gltf.scene.traverse(o=>{if(o instanceof THREE.SkinnedMesh){hasSkin=true;o.frustumCulled=false;}});
- if(!hasSkin||!standing||!trotting)throw Error('Rig or animations missing in kucing_npc.glb.');
+ let visual:ReturnType<typeof catVisual>;
+ try{visual=catVisual(appearance?.model??await loadDefaultCat());}
+ catch(error){if(!appearance?.model)throw error;visual=catVisual(await loadDefaultCat());}
  const root=new THREE.Group();root.name='Kucing NPC';root.userData.masterplanRuntimeOnly=true;
- root.add(gltf.scene);gltf.scene.scale.setScalar(.74);
+ root.add(visual.root);applyStudioMaterial(visual.root,appearance?.material);
  const shadow=createCharacterContactShadow();shadow.name='Cat contact shadow';shadow.scale.setScalar(.39);shadow.material.opacity=.25;shadow.position.y=.018;root.add(shadow);
  const [x,z]=CAT_PATROL[previous];root.position.set(x,surface(x,z),z);root.rotation.y=.74;
- const mixer=new THREE.AnimationMixer(gltf.scene),idle=mixer.clipAction(standing),trot=mixer.clipAction(trotting);
+ const mixer=new THREE.AnimationMixer(visual.root),idle=mixer.clipAction(visual.idle),trot=mixer.clipAction(visual.trot);
  idle.play();trot.play().setEffectiveWeight(0);
  let target:number|undefined,wait=idleTimes[previous] as number,blend=0,backoff=0;
  const clearSegment=(x:number,z:number,tx:number,tz:number)=>{

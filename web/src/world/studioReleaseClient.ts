@@ -7,14 +7,14 @@ import {studioSolid} from './masterplanStudioCollision.ts';
 
 // Public reads require no sign-in. Writes happen only in the separate owner portal.
 export const RELEASE_ORIGIN='https://lembah-asri-rilis.nutty-mint-8593.chatgpt.site';
-export type ActiveRelease={version:string;data:GameRelease;models?:boolean;materialModes?:boolean;objectMaterials?:boolean;glbScaleMax?:number;structureMoves?:boolean};
+export type ActiveRelease={version:string;data:GameRelease;models?:boolean;materialModes?:boolean;objectMaterials?:boolean;catAppearance?:boolean;glbScaleMax?:number;structureMoves?:boolean};
 export async function getPublishedRelease():Promise<ActiveRelease|undefined>{
  try{
   const res=await fetch(RELEASE_ORIGIN+'/api/live',{mode:'cors',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(2400)});
   if(!res.ok)return;
   const json=await res.json();
   if(typeof json.version!=='string')return;
-  return {version:json.version,data:validateGameRelease(json.data),models:json.models===true,materialModes:json.materialModes===true,objectMaterials:json.objectMaterials===true,structureMoves:json.structureMoves===true,
+  return {version:json.version,data:validateGameRelease(json.data),models:json.models===true,materialModes:json.materialModes===true,objectMaterials:json.objectMaterials===true,catAppearance:json.catAppearance===true,structureMoves:json.structureMoves===true,
    glbScaleMax:Number.isFinite(json.glbScaleMax)?Math.min(STUDIO_GLB_SCALE_LIMIT,Math.max(STUDIO_SCALE_LIMIT,json.glbScaleMax)):STUDIO_SCALE_LIMIT};
  }catch{return;}
 }
