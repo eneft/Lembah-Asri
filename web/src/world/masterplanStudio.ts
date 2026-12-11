@@ -52,7 +52,7 @@ export function mountMasterplanStudio(o:{
  host:HTMLElement;viewTools?:HTMLElement;lockCamera?:(locked:boolean)=>void;canvas:HTMLCanvasElement;camera:THREE.Camera;ground:THREE.Mesh;
  scene:THREE.Scene;surface:(x:number,z:number)=>number;
  bounds:{minX:number;maxX:number;minZ:number;maxZ:number};
- slots:StudioSlot[];release?:ActiveRelease;terrainPaint?:StudioTerrainLayer;paintBank?:THREE.Mesh;paintBankHeight?:(x:number,z:number)=>number|undefined;contour?:StudioContourLayer;onTerrainChanged?:()=>void;testPlayer:(slot:PlayerClipSlot)=>void;testWalk?:()=>void;loadRelease?:()=>Promise<ActiveRelease|undefined>;focus:(p:THREE.Vector3)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;
+ slots:StudioSlot[];release?:ActiveRelease;terrainPaint?:StudioTerrainLayer;paintBank?:THREE.Mesh;paintBankHeight?:(x:number,z:number)=>number|undefined;contour?:StudioContourLayer;onTerrainChanged?:()=>void;testPlayer:(slot:PlayerClipSlot)=>void;testWalk?:()=>void;loadRelease?:()=>Promise<ActiveRelease|undefined>;focus:(p:THREE.Vector3)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;checkPlacement?:()=>string|undefined;
 }){
  const workbench=createStudioWorkbench(o.host,o.viewTools),panel=workbench.panel;
  o.host.dataset.studioView='draft';
@@ -72,7 +72,9 @@ export function mountMasterplanStudio(o:{
  const select=(s:HTMLSelectElement,options:[string,string][])=>s.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
  const options=new Map<string,HTMLOptionElement>(),groups=new Map<string,HTMLOptGroupElement>();
  const anchors=new Map<THREE.Object3D,StudioSlot>(),batches=new Map<THREE.Object3D,Map<number,StudioSlot>>();
- function register(s:StudioSlot,override?:Layout,offset=s.anchor.position.y-o.surface(s.anchor.position.x,s.anchor.position.z)){
+ const locked=(s:StudioSlot|undefined)=>!!s?.fixedSpan&&!s.movableSpan;
+ const slotGround=(id:string,x:number,z:number)=>slotsById.get(id)?.movableSpan?0:o.surface(x,z);
+ function register(s:StudioSlot,override?:Layout,offset=s.anchor.position.y-(s.movableSpan?0:o.surface(s.anchor.position.x,s.anchor.position.z))){
   slotsById.set(s.id,s);
   initial.set(s.id,{...(override??{x:s.anchor.position.x,y:0,z:s.anchor.position.z,yaw:THREE.MathUtils.radToDeg(s.anchor.rotation.y),scale:1}),offset,original:[...s.anchor.children]});
   const group=s.group??'Objek utama';let target=groups.get(group);
@@ -102,10 +104,10 @@ export function mountMasterplanStudio(o:{
    const edit=gizmoEdit;if(!edit||edit.id!==slot.value)return;
    const base=initial.get(edit.id)!;
    if(pose.mode==='rotate')change({yaw:pose.yaw},false);
-   else if(pose.axis==='y')change({y:pose.y-o.surface(pose.x,pose.z)-base.offset},false);
+   else if(pose.axis==='y')change({y:pose.y-slotGround(edit.id,pose.x,pose.z)-base.offset},false);
    else {
     const {minX,maxX,minZ,maxZ}=o.bounds,x=clamp(pose.x,minX,maxX),z=clamp(pose.z,minZ,maxZ);
-    const y=pose.y-o.surface(x,z)-base.offset;
+    const y=pose.y-slotGround(edit.id,x,z)-base.offset;
     if(Math.abs(y)<=STUDIO_HEIGHT_LIMIT)change({x,y,z},false);
    }
    const state=draft[edit.id]??base;
@@ -123,9 +125,9 @@ export function mountMasterplanStudio(o:{
   }
  });
  function syncGizmo(){
-  const s=slotsById.get(slot.value),enabled=!!s&&!s.fixedSpan&&s.id!=='actor'&&!draft[s.id]?.deleted&&!busy&&!playing&&!liveView;
-  for(const b of gizmoModes){b.disabled=!enabled;b.setAttribute('aria-pressed',String(b.dataset.gizmoMode===gizmoMode));}
-  const visible=enabled&&propertyTab==='object'&&gizmoMode!=='off'&&!placing&&!terrainBrush?.active()&&!contourBrush?.active();
+  const s=slotsById.get(slot.value),enabled=!!s&&!locked(s)&&s.id!=='actor'&&!draft[s.id]?.deleted&&!busy&&!playing&&!liveView;
+  for(const b of gizmoModes){b.disabled=!enabled||!!s?.movableSpan&&b.dataset.gizmoMode==='rotate';b.setAttribute('aria-pressed',String(b.dataset.gizmoMode===gizmoMode));}
+  const visible=enabled&&propertyTab==='object'&&gizmoMode!=='off'&&!(s.movableSpan&&gizmoMode==='rotate')&&!placing&&!terrainBrush?.active()&&!contourBrush?.active();
   gizmo.setTarget(visible?s.anchor.position:null,visible?(draft[s.id]?.yaw??initial.get(s.id)!.yaw):0);
  }
  for(const b of gizmoModes)b.onclick=()=>{
@@ -243,17 +245,17 @@ export function mountMasterplanStudio(o:{
  const mixers=new Map<string,THREE.AnimationMixer>();
  function transform(id:string,values:Layout,glb=isGlb(draft[id])){
   const s=slotsById.get(id)!,base=initial.get(id)!;
-  if(s.fixedSpan){preview(id);return {x:base.x,y:0,z:base.z,yaw:base.yaw,scale:1};}
+  if(locked(s)){preview(id);return {x:base.x,y:0,z:base.z,yaw:base.yaw,scale:1};}
   const {minX,maxX,minZ,maxZ}=o.bounds;
-  const x=clamp(values.x,minX,maxX),z=clamp(values.z,minZ,maxZ),yaw=((values.yaw+180)%360+360)%360-180,scale=clamp(values.scale,.1,glb?STUDIO_GLB_SCALE_LIMIT:STUDIO_SCALE_LIMIT);
+  const x=clamp(values.x,minX,maxX),z=clamp(values.z,minZ,maxZ),yaw=s.movableSpan?base.yaw:((values.yaw+180)%360+360)%360-180,scale=s.movableSpan?1:clamp(values.scale,.1,glb?STUDIO_GLB_SCALE_LIMIT:STUDIO_SCALE_LIMIT);
   const y=clamp(values.y??0,-STUDIO_HEIGHT_LIMIT,STUDIO_HEIGHT_LIMIT);
-  s.anchor.position.set(x,o.surface(x,z)+base.offset+y,z);s.anchor.rotation.y=THREE.MathUtils.degToRad(yaw);s.anchor.scale.setScalar(scale);
+  s.anchor.position.set(x,slotGround(id,x,z)+base.offset+y,z);s.anchor.rotation.y=THREE.MathUtils.degToRad(yaw);s.anchor.scale.setScalar(scale);
   preview(id);
   return {x,y,z,yaw,scale};
  }
  function preview(id:string){
   const s=slotsById.get(id)!;
-  s.anchor.visible=!draft[id]?.deleted;
+  s.anchor.visible=!!s.essential||!draft[id]?.deleted;
   s.preview?.(s.anchor.visible&&!kits.has(id));
   if(!s.instance||kits.has(id))o.markCaster(s.anchor);
  }
@@ -263,20 +265,21 @@ export function mountMasterplanStudio(o:{
   if(slot.selectedIndex<0)slot.selectedIndex=0;
   const id=slot.value,value=draft[id]??initial.get(id)!;
   const chosen=slotsById.get(id)!;
-  const frozen=!!chosen.fixedSpan;
-  const deleted=Boolean(draft[id]?.deleted);remove.disabled=id==='actor'||frozen;remove.textContent=deleted?'Urungkan hapus':'Hapus objek';
+  if(chosen.movableSpan&&gizmoMode==='rotate')gizmoMode='translate';
+  const frozen=locked(chosen);
+  const deleted=Boolean(draft[id]?.deleted);remove.disabled=id==='actor'||frozen||!!chosen.essential;remove.textContent=deleted?'Urungkan hapus':'Hapus objek';
   options.get(id)!.textContent=displayName(id)+(deleted?' (dihapus)':'');
   workbench.showSelection(options.get(id)!.textContent??displayName(id),chosen.group??'Objek utama');
   rename.disabled=renameSubmit.disabled=id==='actor'||deleted||busy||playing||liveView;
   if(rename.dataset.object!==id||document.activeElement!==rename)rename.value=displayName(id);
   rename.dataset.object=id;
-  for(const [key,input] of controls){input.value=String(Math.round(value[key]*100)/100);input.disabled=deleted||frozen}
-  file.disabled=deleted||busy;place.disabled=deleted||frozen;duplicate.disabled=deleted||id==='actor'||frozen||busy;
+  for(const [key,input] of controls){input.value=String(Math.round(value[key]*100)/100);input.disabled=deleted||frozen||!!chosen.movableSpan&&(key==='yaw'||key==='scale')}
+  file.disabled=deleted||busy;place.disabled=deleted||frozen;duplicate.disabled=deleted||id==='actor'||frozen||!!chosen.essential||busy;
   propFile.disabled=busy;refreshLibrary();refreshHistory();syncGizmo();
   const kit=kits.get(id),entry=draft[id],dims=kit?.footprint;
   const scaleInput=controls.get('scale')!,scaleMax=isGlb(entry)?STUDIO_GLB_SCALE_LIMIT:STUDIO_SCALE_LIMIT;
   scaleInput.min='0.1';scaleInput.max=String(scaleMax);scaleInput.title='Skala maksimal '+scaleMax+'×';
-  modelInfo.textContent=(frozen?'Jembatan menyesuaikan bentang lama; pijakan/ramp tetap. Cek keselarasan lewat Uji jalan. ':dims?'Ukuran model: '+[dims.halfX,dims.halfY,dims.halfZ].map(n=>(n*2*value.scale).toFixed(2)).join(' × ')+' m (X × Y × Z). ':'')+(entry?.asset?.name??entry?.label??'');
+  modelInfo.textContent=(chosen.movableSpan?'Jembatan, ramp, dan pijakan ikut bergeser. Cek lewat Uji jalan. ':frozen?'Bentang tetap. ':dims?'Ukuran model: '+[dims.halfX,dims.halfY,dims.halfZ].map(n=>(n*2*value.scale).toFixed(2)).join(' × ')+' m (X × Y × Z). ':'')+(entry?.asset?.name??entry?.label??'');
   materialRow.hidden=!entry||!isGlb(entry)||!kit;material.disabled=materialRow.hidden||deleted||busy;material.value=entry?.materialMode??'';
   const clips=kits.get(id)?.clips??[];
   select(clip,[['','Diam'],...clips.map((c,i)=>[String(i),c.name||'Klip '+(i+1)] as [string,string])]);clip.value=activeClips.get(id)??'';clip.disabled=deleted||!clips.length;
@@ -292,7 +295,7 @@ export function mountMasterplanStudio(o:{
  };
  rename.onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();rename.value=displayName(slot.value);rename.blur();}};
  function change(patch:Partial<Layout>,refresh=true){
-  if(busy||playing||liveView||draft[slot.value]?.deleted||slotsById.get(slot.value)?.fixedSpan)return;
+  if(busy||playing||liveView||draft[slot.value]?.deleted||locked(slotsById.get(slot.value)))return;
   const id=slot.value,before=snapshot(id),current=before??initial.get(id)!;
   const next=transform(id,{...current,...patch});
   if(next.x===current.x&&next.y===(current.y??0)&&next.z===current.z&&next.yaw===current.yaw&&next.scale===current.scale)return;
@@ -410,7 +413,7 @@ export function mountMasterplanStudio(o:{
   stop(id);activeClips.delete(id);kits.delete(id);s.anchor.clear();s.anchor.add(...base.original);if(studioCopySource(id))draft[id]=transform(id,base);else{delete draft[id];transform(id,base);}commit(id);record(id,before);show();note.textContent='Objek dikembalikan. Simpan untuk menyimpan perubahan.';
  };
  remove.onclick=()=>{
-  const id=slot.value;if(busy||id==='actor'||slotsById.get(id)?.fixedSpan)return;
+  const id=slot.value;if(busy||id==='actor'||slotsById.get(id)?.fixedSpan||slotsById.get(id)?.essential)return;
   finishField();const before=snapshot(id),entry=draft[id]??initial.get(id)!;
   draft[id]={...draft[id],x:entry.x,y:entry.y??0,z:entry.z,yaw:entry.yaw,scale:entry.scale,deleted:!draft[id]?.deleted};
   placing=false;place.textContent='Pilih titik di map';preview(id);commit(id);record(id,before);show();
@@ -418,7 +421,7 @@ export function mountMasterplanStudio(o:{
  };
  function addCopy(id:string,entry:Layout){
   const sourceId=studioCopySource(id),source=sourceId&&slotsById.get(sourceId);
-  if(!source)return;
+  if(!source||source.essential)return;
   const base=initial.get(source.id)!;
   const clone=copyStudioSlot(id,source,base.original);
   o.scene.add(clone.anchor);slots.push(clone);
@@ -427,7 +430,7 @@ export function mountMasterplanStudio(o:{
  }
  duplicate.onclick=async()=>{
   const from=slot.value,sourceId=studioCopySource(from)??from,source=slotsById.get(sourceId),s=slotsById.get(from);
-  if(!source||!s||busy||from==='actor'||s.fixedSpan||draft[from]?.deleted)return;
+  if(!source||!s||busy||from==='actor'||s.fixedSpan||s.essential||draft[from]?.deleted)return;
   const copyCount=slots.filter(slot=>studioCopySource(slot.id)).length;
   if(copyCount>=STUDIO_COPY_LIMIT*2||Object.keys(draft).filter(id=>studioCopySource(id)&&!draft[id].deleted).length>=STUDIO_COPY_LIMIT){
    note.textContent='Batas 80 duplikat aktif. Hapus salinan yang tidak diperlukan, lalu simpan dan muat ulang bila perlu.';return;
@@ -552,8 +555,8 @@ export function mountMasterplanStudio(o:{
   if(contextSlot){slot.value=contextSlot;show();}
   quickReplace.hidden=quickDuplicate.hidden=quickDelete.hidden=!contextSlot;
   quickDuplicate.disabled=duplicate.disabled;quickDelete.disabled=remove.disabled;
-  const lock=!!target?.fixedSpan;
-  quickDuplicate.title=quickDelete.title=lock?'Posisi dan collision jembatan bawaan terkunci.':'';
+  const lock=!!target?.essential||locked(target);
+  quickDuplicate.title=quickDelete.title=lock?'Objek utama tidak bisa dihapus atau diduplikat.':'';
   quickMenu.hidden=false;
   const pad=6;quickMenu.style.left=Math.max(pad,Math.min(event.clientX,innerWidth-quickMenu.offsetWidth-pad))+'px';
   quickMenu.style.top=Math.max(pad,Math.min(event.clientY,innerHeight-quickMenu.offsetHeight-pad))+'px';
@@ -624,7 +627,7 @@ export function mountMasterplanStudio(o:{
   if(contourBrush?.active()||terrainBrush?.active()||placing||busy||playing||liveView||event.button!==0||!event.isPrimary)return;
   if(gizmo.willHandle(event))return;
   const s=pick(event);if(!s)return;
-  slot.value=s.id;show();if(s.fixedSpan||!dragEnabled.checked)return;
+  slot.value=s.id;show();if(locked(s)||!dragEnabled.checked)return;
   const axis=axisField.value as StudioAxis,origin=s.anchor.position.clone(),rect=o.canvas.getBoundingClientRect();
   dragPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0,1,0),origin);
   const startHit=axis==='xz'?ray.ray.intersectPlane(dragPlane,new THREE.Vector3())??undefined:undefined;
@@ -654,7 +657,7 @@ export function mountMasterplanStudio(o:{
     const {minX,maxX,minZ,maxZ}=o.bounds;
     const x=axis==='x'?clamp(origin.x+delta,minX,maxX):origin.x,z=axis==='z'?clamp(origin.z+delta,minZ,maxZ):origin.z;
     // On a single horizontal axis, keep actual world Y fixed even across a slope.
-    const y=origin.y-o.surface(x,z)-base.offset;
+    const y=origin.y-slotGround(id,x,z)-base.offset;
     if(Math.abs(y)>STUDIO_HEIGHT_LIMIT)return;
     patch={x,y,z};
    }
@@ -711,9 +714,13 @@ export function mountMasterplanStudio(o:{
   window.addEventListener('message',capture);
   busy=true;save.disabled=true;showPlayer();
   try{
+   const placementIssue=o.checkPlacement?.();if(placementIssue)throw Error(placementIssue);
    if(!playerConnection.canPublishStudioSpawn())throw Error('Area mulai pemain tertutup objek. Geser objek sebelum Publish.');
    terrainBrush?.stop();contourBrush?.stop();
    const files:Record<string,File>={};
+   const crossing=draft.bridge,bridgeBase=initial.get('bridge');
+   if(!o.release.structureMoves&&(draft.house||crossing&&bridgeBase&&(crossing.x!==bridgeBase.x||crossing.z!==bridgeBase.z||!!crossing.y)))
+    throw Error('Layanan rilis posisi rumah dan jembatan belum siap. Simpan draf lokal dulu.');
    const payload=emptyRelease(),paint=terrainBrush?.draft(),contour=contourBrush?.draft();
    if(contour!==undefined)payload.contour=contour;
    if(paint!==undefined)payload.terrain=paint;
@@ -840,8 +847,8 @@ export function mountMasterplanStudio(o:{
    for(const s of slots){
     const base=initial.get(s.id)!,entry=live.objects[s.id],p=entry??base;
     stop(s.id);activeClips.delete(s.id);kits.delete(s.id);s.anchor.clear();s.anchor.add(...base.original);
-    if(!s.fixedSpan){s.anchor.position.set(p.x,o.surface(p.x,p.z)+base.offset+(p.y??0),p.z);s.anchor.rotation.y=THREE.MathUtils.degToRad(p.yaw);s.anchor.scale.setScalar(p.scale);}
-    s.anchor.visible=!!s.fixedSpan||s.id!=='actor'&&(entry?!entry.deleted:!studioCopySource(s.id)&&!studioPropId(s.id));
+    if(!locked(s)){s.anchor.position.set(p.x,slotGround(s.id,p.x,p.z)+base.offset+(p.y??0),p.z);s.anchor.rotation.y=THREE.MathUtils.degToRad(s.movableSpan?base.yaw:p.yaw);s.anchor.scale.setScalar(s.movableSpan?1:p.scale);}
+    s.anchor.visible=!!s.fixedSpan||!!s.essential||s.id!=='actor'&&(entry?!entry.deleted:!studioCopySource(s.id)&&!studioPropId(s.id));
     s.preview?.(s.anchor.visible&&!entry?.model);
    }
    // Published replacements use Studio's same model loader. Preserve original draft kits

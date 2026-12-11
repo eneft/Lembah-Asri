@@ -100,25 +100,40 @@ export function grassZone(x:number,z:number){
 
 /** Shared crossing and walkable approach surfaces. All dimensions in metres. */
 export const PLAN_WALK=Object.freeze({radius:.28,halfHeight:.56,deckTop:.323,ramp:1.35});
-export function bridgeHeight(x:number,z:number){
- const b=PLAN.bridge,w=PLAN_WALK,dz=Math.abs(z-b.z),edge=b.length/2;
- if(Math.abs(x-b.x)>b.width/2||dz>edge+w.ramp)return undefined;
- if(dz<=edge)return w.deckTop;
+export type BridgePlacement={x:number;z:number;deckTop:number};
+export const DEFAULT_BRIDGE:Readonly<BridgePlacement>={x:PLAN.bridge.x,z:PLAN.bridge.z,deckTop:PLAN_WALK.deckTop};
+export function bridgeHeight(x:number,z:number,placement:Readonly<BridgePlacement>=DEFAULT_BRIDGE,surface=planHeight){
+ const b={...PLAN.bridge,...placement},w=PLAN_WALK,dz=Math.abs(z-b.z),edge=b.length/2;
+ if(Math.abs(x-b.x)>b.width/2+1e-8||dz>edge+w.ramp+1e-8)return undefined;
+ if(dz<=edge)return b.deckTop;
  const endZ=b.z+Math.sign(z-b.z)*(edge+w.ramp);
- const t=(dz-edge)/w.ramp;
- return w.deckTop*(1-t)+planHeight(x,endZ)*t;
+ const t=Math.min(1,(dz-edge)/w.ramp);
+ return b.deckTop*(1-t)+surface(x,endZ)*t;
 }
-export function walkForbidden(x:number,z:number){
- const b=PLAN.bounds,r=PLAN_WALK.radius,bridge=PLAN.bridge;
+export function walkForbidden(x:number,z:number,placement:Readonly<BridgePlacement>=DEFAULT_BRIDGE){
+ const b=PLAN.bounds,r=PLAN_WALK.radius,bridge={...PLAN.bridge,...placement};
  if(x<b.minX+r||x>b.maxX-r||z<b.minZ+r||z>b.maxZ-r)return true;
  const channel=riverAt(x,z);
  const crossing=Math.abs(x-bridge.x)<=bridge.width/2-r && Math.abs(z-bridge.z)<=bridge.length/2+PLAN_WALK.ramp;
  return channel.distance<channel.half+r&&!crossing;
 }
 /** Swept check prevents stepping across a narrow stream or escaping at the map edge. */
-export function guardWalk(from:Point,to:Point):Point{
+export function guardWalk(from:Point,to:Point,placement:Readonly<BridgePlacement>=DEFAULT_BRIDGE):Point{
  const dx=to[0]-from[0],dz=to[1]-from[1],n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.08));
  let last:Point=from;
- for(let i=1;i<=n;i++){const next:Point=[from[0]+dx*i/n,from[1]+dz*i/n];if(walkForbidden(...next))return last;last=next}
+ for(let i=1;i<=n;i++){const next:Point=[from[0]+dx*i/n,from[1]+dz*i/n];if(walkForbidden(...next,placement))return last;last=next}
  return last;
+}
+
+export function bridgePlacementProblem(p:Readonly<BridgePlacement>,surface=planHeight){
+ const {length,width}=PLAN.bridge,{ramp}=PLAN_WALK,b=PLAN.bounds;
+ if(Math.abs(p.x-DEFAULT_BRIDGE.x)+Math.abs(p.z-DEFAULT_BRIDGE.z)+Math.abs(p.deckTop-DEFAULT_BRIDGE.deckTop)<1e-5)return;
+ const middle=riverAt(p.x,p.z);
+ if(middle.distance>middle.half||p.deckTop<middle.water+.13)return 'Pindahkan jembatan melintasi sungai, dengan dek di atas air.';
+ for(const side of [-1,1])for(const dx of [-width/2,0,width/2]){
+  const x=p.x+dx,z=p.z+side*(length/2+ramp),bank=riverAt(x,z);
+  if(x<b.minX+.3||x>b.maxX-.3||z<b.minZ+.3||z>b.maxZ-.3||bank.distance<bank.half+.28)
+   return 'Ujung ramp jembatan harus sampai ke daratan di kedua sisi.';
+  if(Math.abs(surface(x,z)-p.deckTop)>ramp*.95)return 'Ramp jembatan terlalu curam. Sesuaikan posisi atau tinggi jembatan.';
+ }
 }

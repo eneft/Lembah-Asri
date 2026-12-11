@@ -12,7 +12,7 @@ const builtIn:Record<string,Footprint>={
 export function studioSolid(id:string,pose:{x:number;y:number;z:number;yaw:number;scale:number},fitted?:Footprint,custom?:Footprint,trunk=false):StudioSolid|undefined{
  const baseId=studioCopySource(id)??id;
  const base=custom??builtIn[baseId];
- if(baseId==='bridge'||(!base&&!fitted))return;
+ if(baseId==='bridge'||baseId==='house'||(!base&&!fitted))return;
  // Trees collide at the trunk, not the canopy. Fitted replacements for
  // structures use a simple box rather than a costly arbitrary triangle mesh.
  const shape=trunk||baseId==='front-tree'?(base??fitted!):(fitted??base!);

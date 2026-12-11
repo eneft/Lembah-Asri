@@ -106,7 +106,7 @@ try{
  const beforeBridge=await bridgePose();assert.equal(beforeBridge?.length,3);
  await page.locator('[data-file]').setInputFiles(glb);
  await page.waitForFunction(()=>document.querySelector('[data-note]').textContent.includes('Model siap di pratinjau.'));
- assert.ok(await x.isDisabled(),'Do not move bridge away from fixed deck collider');
+ assert.equal(await x.isEnabled(),true,'Move the bridge with its deck collider');
  await page.locator('[data-prop-file]').setInputFiles(glb);
  await page.waitForFunction(()=>document.querySelector('[data-slot]').value.startsWith('prop:'));
  const prop=await layout.inputValue(),propLabel=await page.locator('[data-slot] option:checked').textContent();

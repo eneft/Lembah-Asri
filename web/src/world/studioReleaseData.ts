@@ -14,10 +14,10 @@ export type GameRelease={schema:1;terrain?:ReleaseTerrainPaint|null;riverPaint?:
 export const emptyRelease=():GameRelease=>({schema:1,objects:{},clips:{}});
 const isObject=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const finite=(x:unknown,min:number,max:number):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
-const idPattern=/^(well|shed|bridge|front-tree|(?:tree|imported-tree|banana):\d{1,3}|fence:\d{1,3}:\d{1,3}:\d{1,3}|(?:rock|shore):-?\d{1,3}\.\d{5}:-?\d{1,3}\.\d{5})$/;
+const idPattern=/^(well|shed|house|bridge|front-tree|(?:tree|imported-tree|banana):\d{1,3}|fence:\d{1,3}:\d{1,3}:\d{1,3}|(?:rock|shore):-?\d{1,3}\.\d{5}:-?\d{1,3}\.\d{5})$/;
 export function studioCopySource(id:string):string|undefined{
  const match=/^copy:[0-9a-f]{16}:(.+)$/.exec(id);
- return match&&idPattern.test(match[1])&&match[1]!=='bridge'?match[1]:undefined;
+ return match&&idPattern.test(match[1])&&match[1]!=='bridge'&&match[1]!=='house'?match[1]:undefined;
 }
 export function validateTerrainPaint(input:unknown,size=TERRAIN_PAINT_SIZE):ReleaseTerrainPaint{
  const cell=(v:unknown,min:number,max:number):v is number=>finite(v,min,max)&&Number.isInteger(v);

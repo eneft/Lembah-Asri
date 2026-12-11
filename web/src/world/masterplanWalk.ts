@@ -19,31 +19,21 @@ import {bindStudioPlayerClip,playerMotionSlots,type PlayerClips} from './studioP
 import {createStudioFarmPlayback} from './studioFarmPlayback.ts';
 import type {FarmAction} from './farmPlots.ts';
 import {loadNativeHoe} from './nativeHoe.ts';
-import {makeHouseCollisionMesh} from './houseCollision.ts';
+import {createMasterplanStructurePhysics} from './masterplanStructurePhysics.ts';
 import {importedTreeRadius,type ImportedTreePlacement} from './importedTreeLayout.ts';
 import {MASTERPLAN_BANANAS} from './masterplanMeadowLayout.ts';
-import {PLAN,PLAN_WALK,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk,riverAt} from './masterplanLayout.ts';
+import {PLAN,PLAN_WALK,DEFAULT_BRIDGE,FENCE_RUNS,TREES,planHeight,bridgeHeight,guardWalk,riverAt,type BridgePlacement} from './masterplanLayout.ts';
 import {masterplanFarmHeight} from './masterplanFarm.ts';
-export function masterplanRampGeometry(){
- const b=PLAN.bridge,w=PLAN_WALK;
- const vertices:number[]=[],indices:number[]=[];
- for(const dz of [-b.length/2-w.ramp,-b.length/2,b.length/2,b.length/2+w.ramp]){
-  for(const dx of [-b.width/2,b.width/2]){const x=b.x+dx,z=b.z+dz;vertices.push(x,bridgeHeight(x,z)!,z)}
- }
- for(let i=0;i<3;i++){const a=i*2,c=a+2;indices.push(a,c,a+1,a+1,c,c+1)}
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();return g;
-}
-export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number,importedTrees:readonly ImportedTreePlacement[]=[],rocks:readonly {x:number,z:number,size:number,base:number,height:number}[]=[],studioSolids?:readonly StudioSolid[],surfaceOffset:(x:number,z:number)=>number=()=>0){
+export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.BufferGeometry,garden:THREE.BufferGeometry,house:THREE.Object3D,ramp:THREE.BufferGeometry,anisotropy:number,importedTrees:readonly ImportedTreePlacement[]=[],rocks:readonly {x:number,z:number,size:number,base:number,height:number}[]=[],studioSolids?:readonly StudioSolid[],surfaceOffset:(x:number,z:number)=>number=()=>0,bridgePlacement:()=>Readonly<BridgePlacement>=()=>DEFAULT_BRIDGE){
  await RAPIER.init();
  const world=new RAPIER.World({x:0,y:-9.81,z:0});
  const fixed=world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
  const mesh=(g:THREE.BufferGeometry)=>world.createCollider(RAPIER.ColliderDesc.trimesh(
   new Float32Array(g.getAttribute('position').array),new Uint32Array(g.index!.array),RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
- const terrain=createMasterplanGroundCollider(RAPIER,world,fixed,ground);mesh(garden);mesh(ramp);
+ const terrain=createMasterplanGroundCollider(RAPIER,world,fixed,ground);mesh(garden);
  const bank=scene.getObjectByName(BANK_NAME);if(bank instanceof THREE.Mesh)mesh(bank.geometry);
  if(!studioSolids)for(const p of rocks)world.createCollider(RAPIER.ColliderDesc.cylinder(p.height/2,p.size*.39).setTranslation(p.x,p.base+p.height/2,p.z),fixed);
- const houseMesh=makeHouseCollisionMesh(house);
- world.createCollider(RAPIER.ColliderDesc.trimesh(houseMesh.vertices,houseMesh.indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
+
  function solid(x:number,z:number,halfX:number,halfZ:number,h:number,yaw=0){
   const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
   world.createCollider(RAPIER.ColliderDesc.cuboid(halfX,h/2,halfZ).setTranslation(x,planHeight(x,z)+h/2,z).setRotation(q),fixed);
@@ -58,10 +48,8 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  if(studioLayer&&studioSolids)studioLayer.replace(studioSolids);
  if(!studioLayer)for(const p of importedTrees)solid(p.x,p.z,importedTreeRadius(p.height),importedTreeRadius(p.height),2,p.yaw);
  if(!studioLayer)for(const p of MASTERPLAN_BANANAS)solid(p.x,p.z,.36*p.scale,.34*p.scale,1.4*p.scale,p.yaw);
- // Collision on the two rail sides, never across the walking surface.
- const b=PLAN.bridge;for(const side of [-1,1]){
-  world.createCollider(RAPIER.ColliderDesc.cuboid(.11,.65,b.length/2).setTranslation(b.x+side*b.width/2,PLAN_WALK.deckTop+.65,b.z),fixed);
- }
+ const structures=createMasterplanStructurePhysics(RAPIER,world,fixed,house,ramp,bridgePlacement);
+ structures.refresh();
  const height=PLAN_WALK.radius+PLAN_WALK.halfHeight;
  const p=PLAN.spawn;const body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x,planHeight(p.x,p.z)+height+.02,p.z));
  const shape=world.createCollider(RAPIER.ColliderDesc.capsule(PLAN_WALK.halfHeight,PLAN_WALK.radius),body);
@@ -90,7 +78,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  const nativeHoe=await loadNativeHoe(actor,model,anisotropy,{mixer,resume:()=>{active=activateCharacterMotion(actions,undefined,'idle',0)}});
  if(nativeHoe)for(const skin of nativeHoe.skins)skeletons.add(skin.skeleton);
  actor.userData.nativeHoeAsset=!!nativeHoe;
- const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe,await loadPaintedHoe(),model,(x,z)=>{const river=riverAt(x,z);return bridgeHeight(x,z)!==undefined||river.distance<river.half?undefined:masterplanFarmHeight(x,z)+surfaceOffset(x,z)}),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
+ const hoe=new HoeSwing(actor,clips.jump,true,nativeHoe,await loadPaintedHoe(),model,(x,z)=>{const river=riverAt(x,z);return bridgeHeight(x,z,bridgePlacement())!==undefined||river.distance<river.half?undefined:masterplanFarmHeight(x,z)+surfaceOffset(x,z)}),jumpVfx=new JumpVfx(scene),runVfx=new RunVfx(scene);let equipped=false;
  let grounded=false,jumping=false,leftGround=false,requested=false,vy=0,vx=0,vz=0,airTime=0,landing=-1,takeoffY=0,jumpPeak=0,jumpCount=0;
  const farmMotion=createStudioFarmPlayback(mixer);
  const watering=await loadWateringClip();if(watering)removeBakedHipTravel(watering,'idle');
@@ -157,7 +145,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
     const sweep=jumpSweep(vy,step);vy=sweep.vy;mx=vx*step;mz=vz*step;my=sweep.dy;airTime+=step;
    }
    controller.computeColliderMovement(shape,{x:mx,y:my,z:mz});
-   const m=controller.computedMovement(),safe=guardWalk([p.x,p.z],[p.x+m.x,p.z+m.z]);
+   const m=controller.computedMovement(),safe=guardWalk([p.x,p.z],[p.x+m.x,p.z+m.z],bridgePlacement());
    body.setNextKinematicTranslation({x:safe[0],y:p.y+m.y,z:safe[1]});world.timestep=step;world.step();
    const n=body.translation();current.set(n.x,n.y,n.z);grounded=controller.computedGrounded();
    if(flight){
@@ -203,7 +191,7 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
  return {actor,move,body,world,equip,swing,requestJump,playStudioFarm,cancelStudioFarm,
   bindStudioPlayerClip(clip:THREE.AnimationClip){return bindStudioPlayerClip(clip,model);},
   setStudioClips(clips:PlayerClips){pendingStudioClips=clips;},
-  setStudioColliders(specs:readonly StudioSolid[]){studioLayer?.replace(specs)},
+  setStudioColliders(specs:readonly StudioSolid[]){const changed=structures.refresh();studioLayer?.replace(specs);if(changed)world.step();},
   refreshStudioTerrain(){
    // An editor may change the ground beneath the last player position. Re-seat
    // at the protected spawn before the next walk test instead of trapping them.
@@ -212,8 +200,8 @@ export async function createMasterplanWalk(scene:THREE.Scene,ground:THREE.Buffer
    current.set(spawn.x,spawn.y,spawn.z);previous.copy(current);
    actor.position.set(spawn.x,spawn.y-height,spawn.z);
    accumulator=0;grounded=jumping=leftGround=requested=false;vy=vx=vz=airTime=0;landing=-1;
-   controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);terrain.refresh();
+   controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);terrain.refresh();if(structures.refresh())world.step();
   },
-  canPublishStudioSpawn(){return !studioLayer||!world.intersectionWithShape({x:p.x,y:planHeight(p.x,p.z)+height+.02,z:p.z},body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c));},
-  canStartStudioWalk(){return !studioLayer||!world.intersectionWithShape(body.translation(),body.rotation(),shape.shape,undefined,undefined,shape,body,c=>studioLayer.has(c))},get canWater(){return !!(studioClips.water??watering)},get swinging(){return actionBusy()},get grounded(){return grounded},get jumping(){return jumping},get motion(){return farmMotion.slot??active??'idle'},get studioActiveClip(){return (farmMotion.slot&&(studioClips[farmMotion.slot]??(farmMotion.slot==='water'?watering:undefined)))||(active&&studioClips[active])||undefined},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
+  canPublishStudioSpawn(){return !studioLayer||!world.intersectionWithShape({x:p.x,y:planHeight(p.x,p.z)+height+.02,z:p.z},body.rotation(),shape.shape,undefined,undefined,shape,body,c=>structures.has(c)||studioLayer.has(c));},
+  canStartStudioWalk(){return !studioLayer||!world.intersectionWithShape(body.translation(),body.rotation(),shape.shape,undefined,undefined,shape,body,c=>structures.has(c)||studioLayer.has(c))},get canWater(){return !!(studioClips.water??watering)},get swinging(){return actionBusy()},get grounded(){return grounded},get jumping(){return jumping},get motion(){return farmMotion.slot??active??'idle'},get studioActiveClip(){return (farmMotion.slot&&(studioClips[farmMotion.slot]??(farmMotion.slot==='water'?watering:undefined)))||(active&&studioClips[active])||undefined},get takeoffY(){return takeoffY},get jumpPeak(){return jumpPeak},get jumpCount(){return jumpCount}};
 }

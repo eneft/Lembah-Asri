@@ -7,14 +7,14 @@ import {studioSolid} from './masterplanStudioCollision.ts';
 
 // Public reads require no sign-in. Writes happen only in the separate owner portal.
 export const RELEASE_ORIGIN='https://lembah-asri-rilis.nutty-mint-8593.chatgpt.site';
-export type ActiveRelease={version:string;data:GameRelease;models?:boolean;materialModes?:boolean;glbScaleMax?:number};
+export type ActiveRelease={version:string;data:GameRelease;models?:boolean;materialModes?:boolean;glbScaleMax?:number;structureMoves?:boolean};
 export async function getPublishedRelease():Promise<ActiveRelease|undefined>{
  try{
   const res=await fetch(RELEASE_ORIGIN+'/api/live',{mode:'cors',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(2400)});
   if(!res.ok)return;
   const json=await res.json();
   if(typeof json.version!=='string')return;
-  return {version:json.version,data:validateGameRelease(json.data),models:json.models===true,materialModes:json.materialModes===true,
+  return {version:json.version,data:validateGameRelease(json.data),models:json.models===true,materialModes:json.materialModes===true,structureMoves:json.structureMoves===true,
    glbScaleMax:Number.isFinite(json.glbScaleMax)?Math.min(STUDIO_GLB_SCALE_LIMIT,Math.max(STUDIO_SCALE_LIMIT,json.glbScaleMax)):STUDIO_SCALE_LIMIT};
  }catch{return;}
 }
@@ -43,7 +43,7 @@ export function applyReleasedObjects(slots:StudioSlot[],surface:(x:number,z:numb
  const sourceById=new Map(slots.map(s=>[s.id,s]));
  const copies=scene?Object.entries(data.objects).flatMap(([id,entry])=>{
   const key=studioCopySource(id),source=key&&sourceById.get(key);
-  if(!source||entry.deleted)return [];
+  if(!source||source.essential||entry.deleted)return [];
   const copy=copyStudioSlot(id,source);scene.add(copy.anchor);markCaster?.(copy.anchor);return [copy];
  }):[];
  const props=scene?Object.entries(data.objects).flatMap(([id,p])=>{
@@ -54,10 +54,11 @@ export function applyReleasedObjects(slots:StudioSlot[],surface:(x:number,z:numb
  const specs=[...slots,...copies,...props].flatMap(slot=>{
   const a=slot.anchor,p=data.objects[slot.id];
   const model=p?.model&&!p.deleted?models?.get(p.model):undefined, kit=model?fitStudioModel(model,slot,p.materialMode):undefined;
-  if(p&&!slot.fixedSpan){
-   const offset=a.position.y-surface(a.position.x,a.position.z);
-   a.position.set(p.x,surface(p.x,p.z)+offset+(p.y??0),p.z);a.rotation.y=THREE.MathUtils.degToRad(p.yaw);a.scale.setScalar(p.scale);
-   a.visible=!p.deleted;slot.preview?.(a.visible);
+  if(p&&(!slot.fixedSpan||slot.movableSpan)){
+   const offset=slot.movableSpan?a.position.y:a.position.y-surface(a.position.x,a.position.z);
+   a.position.set(p.x,(slot.movableSpan?0:surface(p.x,p.z))+offset+(p.y??0),p.z);
+   if(!slot.movableSpan){a.rotation.y=THREE.MathUtils.degToRad(p.yaw);a.scale.setScalar(p.scale);}
+   a.visible=!!slot.essential||!p.deleted;slot.preview?.(a.visible);
    if(slot.settle)settles.add(slot.settle);
   }
   if(!a.visible)return [];
