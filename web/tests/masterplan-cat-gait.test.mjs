@@ -53,3 +53,23 @@ test('the actual 26-bone cat rig follows four phases with measured stance hold a
  }
  gait.update(0,0,()=>0);assert.ok(Math.abs(model.position.y)<1e-8);
 });
+
+test('relaxed patrol accelerates gently, slows before arrival, and waits for a tight turn',async()=>{
+ const {CAT_WALK_SPEED,catPatrolMotion}=await import('../src/world/masterplanCatGait.ts');
+ assert.ok(CAT_WALK_SPEED/CAT_STEP_CYCLE<1.4,'less than 1.4 gait cycles per second');
+ const dt=1/60;
+ const turn=catPatrolMotion(0,1,Math.PI/2,dt);
+ assert.ok(turn.yaw>0&&turn.yaw<.046);
+ assert.equal(turn.stride,0);
+ let travelled=0,speed=0,peak=0,beforeArrival;
+ for(let i=0;i<600&&travelled<1.5-1e-7;i++){
+  const gap=1.5-travelled,motion=catPatrolMotion(speed,gap,0,dt);
+  assert.ok(motion.speed-speed<=.58*dt+1e-9,'no sudden acceleration');
+  assert.ok(speed-motion.speed<=.76*dt+1e-9,'no abrupt braking');
+  travelled+=motion.stride;speed=motion.speed;peak=Math.max(speed,peak);
+  beforeArrival=speed;
+ }
+ assert.ok(peak>=.37&&peak<=.38);
+ assert.ok(travelled>=1.5-1e-7&&travelled<=1.5);
+ assert.ok(beforeArrival<.17,'slows before the waypoint');
+});

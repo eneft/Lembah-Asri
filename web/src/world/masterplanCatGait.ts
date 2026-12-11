@@ -1,10 +1,21 @@
 import * as THREE from 'three';
 
-export const CAT_WALK_SPEED=.62;
+export const CAT_WALK_SPEED=.38;
+const CAT_ACCEL=.58,CAT_BRAKE=.76,CAT_TURN_SPEED=2.65;
 export const CAT_STEP_CYCLE=.278;
 export const CAT_STANCE=.60;
 const TAU=Math.PI*2;
-const clamp=THREE.MathUtils.clamp;
+const {clamp,smoothstep}=THREE.MathUtils;
+
+/** Slow approach into each stop and ease rotation before taking a step. */
+export function catPatrolMotion(speed:number,gap:number,turn:number,dt:number){
+ const yaw=clamp(turn*(1-Math.exp(-5*dt)),-CAT_TURN_SPEED*dt,CAT_TURN_SPEED*dt);
+ const alignment=1-smoothstep(Math.abs(turn-yaw),.08,.40);
+ const goal=Math.min(CAT_WALK_SPEED,Math.sqrt(2*CAT_BRAKE*Math.max(0,gap)))*alignment;
+ const rate=goal<speed?CAT_BRAKE:CAT_ACCEL;
+ const next=speed+clamp(goal-speed,-rate*dt,rate*dt);
+ return {yaw,speed:next,stride:Math.min(gap,dt*next*alignment)};
+}
 
 /** Offsets in world metres. In stance the foot moves backwards exactly as fast
  * as the body moves forwards. A four-beat offset leaves multiple paws planted. */
@@ -68,7 +79,7 @@ export function createCatGait(model:THREE.Object3D){
  }
  return {update(distance:number,weight:number,surface:(x:number,z:number)=>number){
   const active=weight>1e-4;
-  const bodyDrop=weight*(.031-.002*Math.cos(TAU*2*distance/CAT_STEP_CYCLE));
+  const bodyDrop=weight*(.031-.0015*Math.cos(TAU*2*distance/CAT_STEP_CYCLE));
   model.position.y=rootY-bodyDrop;
   for(const l of resolved){
    l.upper.quaternion.copy(l.rest[0]);l.lower.quaternion.copy(l.rest[1]);l.end.quaternion.copy(l.rest[2]);
