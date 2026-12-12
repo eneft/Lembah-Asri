@@ -162,7 +162,7 @@ test('live paint and the baked atlas use the same authored pigment function', as
   ground.material.onBeforeCompile(shader, {});
   assert.ok(shader.fragmentShader.includes(WORLD_PIGMENT_GLSL));
   assert.equal(WORLD_ALBEDO_FILES.grass,'./textures/terrain/spring_meadow_ground.webp');
-  assert.equal(WORLD_ALBEDO_FILES.dirt,'./textures/terrain/spring_earth_ground.webp');
+  assert.equal(WORLD_ALBEDO_FILES.dirt,'./textures/terrain/garden_footway_33ae152.webp');
   assert.equal(HOME_REFERENCE_TERRAIN.grassTileMetres,4);
   assert.equal(HOME_REFERENCE_TERRAIN.dirtTileMetres,2.5);
   assert.match(WORLD_PIGMENT_GLSL,/xz \* \.25/);
