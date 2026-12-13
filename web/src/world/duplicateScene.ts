@@ -73,6 +73,22 @@ function shadowBlob(){
  const m=new T.Mesh(new T.PlaneGeometry(1.27,1.27).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:new T.CanvasTexture(cn),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}));
  return m;
 }
+const islandAtlasModels=new Set(['Pohon_Besar','Pohon_Pisang_Tanpa_Buah','Kelompok_Pohon_Jauh','Semak','Rumpun_Rumput','Bunga_Liar']);
+function islandKitLoader(){
+ const manager=new T.LoadingManager(),source=new T.TextureLoader(manager),decoded=new Map<string,Promise<T.Texture>>();
+ class SharedAtlasLoader extends T.TextureLoader {
+  override load(url:string,onLoad?:(texture:T.Texture)=>void,_onProgress?:(e:ProgressEvent)=>void,onError?:(e:unknown)=>void){
+   let atlas=decoded.get(url);
+   if(!atlas){atlas=source.loadAsync(url);decoded.set(url,atlas);}
+   const texture=new T.Texture();
+   // GLTFLoader adjusts sampler/color space per material; keep shared decoded pixels, not mutable settings.
+   void atlas.then(image=>{texture.copy(image);onLoad?.(texture);},onError);
+   return texture;
+  }
+ }
+ manager.addHandler(/^atlas-[0-9a-f]{16}\.png$/,new SharedAtlasLoader(manager));
+ return new GLTFLoader(manager);
+}
 export async function mountDuplicateScene(root:HTMLElement){
  const query=new URLSearchParams(location.search),classic=query.get('map')==='konsep-lama';
  const fullIsland=classic&&query.get('stage')!=='2-4';
@@ -134,23 +150,25 @@ export async function mountDuplicateScene(root:HTMLElement){
   }
   const conceptHits=classic?mountDuplicateConceptDressing(scene,fullIsland):[];
   if(island)conceptHits.push(...island.hit);
-  const bases=new Map<string,T.Group>(),loader=new GLTFLoader();
+  const bases=new Map<string,T.Group>(),loader=fullIsland&&!import.meta.env.DEV?islandKitLoader():new GLTFLoader();
   const anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
   const waterMaps=new Set<T.Texture>();const clouds:{m:T.Object3D;x:number}[]=[];
   if(duplicateAssetNames.length!==30)throw Error('Daftar Duplicate Scene tidak lengkap.');
-  await Promise.all(duplicateAssetNames.map(async name=>{
-   const {scene:model}=await loader.loadAsync('./models/duplicate-scene/'+name+'.glb');
-   let geometry=0;
+  const assetNames=fullIsland?[...new Set(placements.map(p=>p.asset))]:duplicateAssetNames;
+  await Promise.all(assetNames.map(async name=>{
+   const shared=fullIsland&&!import.meta.env.DEV&&islandAtlasModels.has(name);
+   const {scene:model}=await loader.loadAsync('./models/'+(shared?'island-vegetation-v1/':'duplicate-scene/')+name+'.glb');
+   let geometry=0,cutout=false;
    model.traverse(m=>{
     if(!(m instanceof T.Mesh))return;geometry++;m.castShadow=!/Awan|Permukaan_Air|Lumut|Jalan_Tanah|Rumput_Padang|Bukit_Latar|Lahan_Kebun/.test(name);m.receiveShadow=name!=='Awan'&&name!=='Permukaan_Air';
     for(const mat of Array.isArray(m.material)?m.material:[m.material]){
      if(!(mat instanceof T.MeshStandardMaterial))continue;
-     if(mat.map)mat.map.anisotropy=anisotropy;
+     if(mat.map){mat.map.anisotropy=anisotropy;if(mat.alphaTest>0)cutout=true;}
      if(name==='Permukaan_Air'&&mat.map){mat.side=T.DoubleSide;mat.roughness=.8;mat.map.wrapS=T.RepeatWrapping;mat.map.wrapT=T.RepeatWrapping;if(classic){mat.map.repeat.set(2.25,2.1);mat.color.set('#9ce0df');mat.roughness=.46;softMap(mat,.65);}mat.map.needsUpdate=true;waterMaps.add(mat.map);}
     }
    });
-   if(!geometry)throw Error('Mesh kosong: '+name);
-   bases.set(name,model);dbg.loaded++;notice.textContent='Memuat aset baru… '+dbg.loaded+'/'+duplicateAssetNames.length;
+   if(!geometry||shared&&!cutout)throw Error('Aset atau tekstur tidak lengkap: '+name);
+   bases.set(name,model);dbg.loaded++;notice.textContent='Memuat aset baru… '+dbg.loaded+'/'+assetNames.length;
   }));
   const tinyDecor=new Set(['Rumpun_Rumput','Bunga_Liar','Semak']);
   const clustered=new Map<string,typeof placements[number][]>();

@@ -45,18 +45,48 @@ export function mountIslandWatershed(scene:T.Scene){
  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:0,transparent:true,depthWrite:false});
  material.onBeforeCompile=shader=>{
   shader.uniforms.watershedT=time;
-  shader.vertexShader='varying vec2 vWatershed; varying float vWaterX;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWatershed = uv; vWaterX = position.x;');
-  shader.fragmentShader='uniform float watershedT; varying vec2 vWatershed; varying float vWaterX;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  shader.vertexShader='varying vec2 vWatershed; varying vec3 vWaterPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWatershed = uv; vWaterPoint = position;');
+  shader.fragmentShader='uniform float watershedT; varying vec2 vWatershed; varying vec3 vWaterPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    float wPhase=vWatershed.x*5.4-watershedT*2.75;
    float wRidge=pow(max(0.0,sin(wPhase+sin(vWatershed.y*17.0+vWatershed.x*.55))),9.0);
-   float estuary=smoothstep(25.5,37.0,vWaterX);
+   float estuary=smoothstep(25.5,37.0,vWaterPoint.x);
    float wMask=0.35+0.65*pow(max(0.0,sin(vWatershed.y*26.5+vWatershed.x*.61)),2.0);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.89,.84),wRidge*wMask*.20*(1.0-estuary));
    float shoreFade=1.0-smoothstep(.73,1.0,abs(vWatershed.y*2.0-1.0));
-   diffuseColor.a *= (1.0-estuary)*mix(1.0,shoreFade,smoothstep(27.0,32.0,vWaterX));
+   diffuseColor.a *= (1.0-estuary)*mix(1.0,shoreFade,smoothstep(27.0,32.0,vWaterPoint.x));
+   // Vertical strands break up the flat curtain while keeping the original silhouette.
+   vec3 p=vWaterPoint;
+   float face=smoothstep(-20.72,-20.39,p.z)*(1.0-smoothstep(-19.17,-18.96,p.z));
+   face *= smoothstep(1.12,1.60,p.y)*(1.0-smoothstep(5.43,5.83,p.y));
+   float strand=sin(vWatershed.y*51.0+1.2*sin(vWatershed.x*1.65-watershedT*1.9));
+   float filaments=pow(max(0.0,strand),3.0);
+   float drops=0.42+0.58*pow(max(0.0,sin(vWatershed.x*12.0-watershedT*8.3+vWatershed.y*27.0)),5.0);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.68,.65),face*(1.0-filaments)*.21);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.99,.94),face*filaments*drops*.48);
+
+   // Impact foam is concentrated below the fall, breaking into broken arcs downstream.
+   vec2 impact=vec2((p.x+22.48)*1.22,(p.z+18.98)*1.55);
+   float r=length(impact);
+   float pool=(1.0-smoothstep(1.18,1.86,r))*(1.0-smoothstep(1.25,1.48,p.y));
+   float cells=sin(impact.x*23.7+sin(impact.y*15.0-watershedT*2.0)*1.8)*
+    sin(impact.y*24.5-watershedT*3.2+sin(impact.x*12.0));
+   float foamCore=(1.0-smoothstep(.31,1.02,r))*(.46+.54*smoothstep(-.38,.52,cells));
+   float rings=pow(max(0.0,sin(r*20.0-watershedT*4.9)),7.0)*smoothstep(-.46,.31,cells);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.97,.91),pool*clamp(foamCore*.82+rings*.48,0.0,1.0));
+
+   // Small wakes instead of a uniform repeating wave across rocks near the river banks.
+   float wakes=0.0;
+   for(int i=0;i<8;i++){
+    float k=float(i);
+    vec2 q=p.xz-vec2(-15.8+k*2.3,mod(k,2.0)<.5?6.95:4.03);
+    float tail=smoothstep(-.26,.07,q.x)*(1.0-smoothstep(.32,1.25,q.x));
+    float rim=1.0-smoothstep(.027,.12,abs(abs(q.y)-(.16+max(0.0,q.x)*.19)));
+    wakes=max(wakes,tail*rim*(.38+.62*pow(max(0.0,sin(q.x*22.0-watershedT*5.0+k)),3.0)));
+   }
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.82,.94,.88),wakes*.39*(1.0-estuary));
   `);
  };
- material.customProgramCacheKey=()=> 'continuous-island-watershed-v1';
+ material.customProgramCacheKey=()=> 'island-watershed-impact-foam-v2';
  const stream=new T.Mesh(watershedGeometry(),material);stream.name='Hulu, air terjun, sungai dan muara timur';scene.add(stream);
  // Two additional springs feed the upper pool, before a single widened outlet.
  const upper=new T.Group();upper.name='Kolam hulu tiga aliran';scene.add(upper);
@@ -115,9 +145,9 @@ export function mountIslandWatershed(scene:T.Scene){
   if(k%2===0)rocks.add(leaf,x+.14,y+.25,z+.13,size*.77,.27,size*.66,r*6,k%3===0?'#7d9c56':'#6d894b');
  }
  const p=ISLAND_WATER_PATH.reduce((a,b)=>Math.abs(b.z+18.20)<Math.abs(a.z+18.20)?b:a);
- for(let k=0;k<18;k++){
+ for(let k=0;k<10;k++){
   const v=random(k+90),u=random(k+172);
-  rocks.add(leaf,p.x+(v-.5)*2.16,p.y+.025,p.z+(u-.44)*.93,.064+v*.15,.012,.048+u*.09,v*8,k%3===0?'#d7e9de':'#a4d2c6');
+  rocks.add(leaf,p.x+(v-.5)*2.16,p.y+.025,p.z+(u-.44)*.93,.064+v*.15,.012,.048+u*.09,v*8,k%3===0?'#e0efe5':'#b0d7c9');
  }
  rocks.flush('Batu lembap dan buih kolam terjun');
  return (seconds:number)=>{time.value=seconds;};
