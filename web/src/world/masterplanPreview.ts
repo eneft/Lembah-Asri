@@ -72,6 +72,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  const storyLink=document.createElement('a');storyLink.href=autoPlay?(chapterMode()?'?':'?bab=pulang'):'?masterplan=1'+(chapterMode()?'':'&bab=pulang');storyLink.textContent=chapterMode()?'Mode bebas':'Bab Pulang';storyLink.style.cssText='padding:6px;color:#513f2b';buttons.append(storyLink);
  const link=document.createElement('a');link.href=previousWorldURL(storyModeQuery());link.textContent='Game sebelumnya';link.style.cssText='padding:6px;color:#513f2b';buttons.append(link);
  const moodLink=document.createElement('a');moodLink.href=skyMoodURL(location.search,night?'morning':'night');moodLink.textContent=night?'Kembali ke pagi':'Preview malam';moodLink.style.cssText='padding:6px;color:#513f2b';buttons.append(moodLink);
+ if(!studioMode){const duplicate=document.createElement('a');duplicate.href='?scene=duplicate';duplicate.textContent='Duplicate Scene';duplicate.style.cssText='padding:6px;color:#513f2b';buttons.append(duplicate);}
  function storyModeQuery(){const q=new URLSearchParams(location.search);q.delete('masterplan');return q.toString()}
  const textureLoader=new THREE.TextureLoader();
  async function tile(name:string){const t=await textureLoader.loadAsync(TEX+name);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
@@ -339,6 +340,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   camera.lookAt(controls.target);
   host.dataset.cameraPreset=cameraPreset;host.dataset.cameraDistance=camera.position.distanceTo(controls.target).toFixed(2);
  }
+ const duplicateLink=document.createElement('a');duplicateLink.href='?scene=duplicate';duplicateLink.textContent='Duplicate Scene';settingsPanel.append(duplicateLink);
  const oldLink=document.createElement('a');oldLink.href=previousWorldURL(storyModeQuery());oldLink.textContent='Game sebelumnya';settingsPanel.append(oldLink);
  const skyLink=moodLink.cloneNode(true) as HTMLAnchorElement;skyLink.removeAttribute('style');settingsPanel.append(skyLink);
  const overviewButton=document.createElement('button');overviewButton.textContent='Lihat masterplan';overviewButton.onclick=()=>walkButton.click();settingsPanel.append(overviewButton);

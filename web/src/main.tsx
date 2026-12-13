@@ -6,7 +6,11 @@ import {resolveWorldRoute,previousWorldURL} from './world/worldRoute.ts';
 
 const root=document.getElementById('root')!;
 const route=resolveWorldRoute(location.search);
-if(route==='previous'){
+if(route==='duplicate'){
+ import('./world/duplicateScene.ts').then(({mountDuplicateScene})=>mountDuplicateScene(root)).catch(error=>{
+  console.error(error);const a=document.createElement('a');a.href='?masterplan=1';a.textContent='Kembali ke map utama';root.replaceChildren(a);
+ });
+}else if(route==='previous'){
  ReactDOM.createRoot(root).render(<React.StrictMode><App /></React.StrictMode>);
 }else{
  import('./world/masterplanPreview.ts').then(({mountMasterplan})=>mountMasterplan(root,route==='masterplan-play')).catch(error=>{

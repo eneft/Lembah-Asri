@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "units": "metres",
+  "axis": "glTF +Y up, +Z front",
+  "usage": "Import primitive colliders explicitly; not automatically consumed by current Studio.",
+  "assets": {
+    "Rumah_Limasan": [
+      {
+        "type": "box",
+        "center": [
+          0,
+          0.268,
+          -0.1
+        ],
+        "halfExtents": [
+          3.36,
+          0.268,
+          2.64
+        ]
+      },
+      {
+        "type": "box",
+        "center": [
+          0,
+          1.85,
+          -0.8
+        ],
+        "halfExtents": [
+          3.155,
+          1.35,
+          1.8
+        ]
+      },
+      {
+        "type": "box",
+        "center": [
+          0,
+          0.21451113338526043,
+          3.0599078071431993
+        ],
+        "halfExtents": [
+          0.78,
+          0.047,
+          0.6526415555264619
+        ],
+        "rotation": [
+          0.2190679819011893,
+          0,
+          0,
+          0.9757095978341815
+        ],
+        "role": "approach_ramp"
+      }
+    ],
+    "Gudang_Kebun": [
+      {
+        "type": "box",
+        "center": [
+          0,
+          1,
+          0
+        ],
+        "halfExtents": [
+          0.93,
+          1.0,
+          0.745
+        ]
+      }
+    ],
+    "Rumah_Desa_Latar": [
+      {
+        "type": "box",
+        "center": [
+          0,
+          1.15,
+          0
+        ],
+        "halfExtents": [
+          1.84,
+          1.15,
+          1.46
+        ]
+      }
+    ],
+    "Jembatan_Bambu": [
+      {
+        "type": "box",
+        "center": [
+          0,
+          0.273,
+          0
+        ],
+        "halfExtents": [
+          1.195,
+          0.05,
+          3.2
+        ]
+      },
+      {
+        "type": "box",
+        "center": [
+          -1.11,
+          0.793,
+          0
+        ],
+        "halfExtents": [
+          0.09,
+          0.47,
+          3.055
+        ]
+      },
+      {
+        "type": "box",
+        "center": [
+          1.11,
+          0.793,
+          0
+        ],
+        "halfExtents": [
+          0.09,
+          0.47,
+          3.055
+        ]
+      },
+      {
+        "type": "box",
+        "center": [
+          0,
+          0.10422383796130678,
+          -3.6042322647433633
+        ],
+        "halfExtents": [
+          1.105,
+          0.047,
+          0.5201444510902719
+        ],
+        "rotation": [
+          -0.17022631873000751,
+          0,
+          0,
+          0.9854049930925
+        ],
+        "role": "approach_ramp"
+      },
+      {
+        "type": "box",
+        "center": [
+          0,
+          0.10422383796130678,
+          3.6042322647433633
+        ],
+        "halfExtents": [
+          1.105,
+          0.047,
+          0.5201444510902719
+        ],
+        "rotation": [
+          0.17022631873000763,
+          0,
+          0,
+          0.9854049930925
+        ],
+        "role": "approach_ramp"
+      }
+    ],
+    "Pagar_Bambu": [
+      {
+        "type": "box",
+        "center": [
+          0,
+          0.47,
+          0
+        ],
+        "halfExtents": [
+          1.71,
+          0.47,
+          0.09
+        ]
+      }
+    ],
+    "Sumur": [
+      {
+        "type": "cylinder",
+        "center": [
+          0,
+          0.358,
+          0
+        ],
+        "radius": 0.65,
+        "height": 0.716
+      }
+    ]
+  }
+}
