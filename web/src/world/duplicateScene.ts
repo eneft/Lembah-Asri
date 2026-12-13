@@ -9,7 +9,7 @@ import {removeBakedHipTravel} from './characterAnimation.ts';
 import shapes from './duplicateSceneColliders.json';
 import hill from './duplicateSceneHill.json';
 import {duplicateAssetNames,duplicatePlacements,DUPLICATE_RIVER,DUPLICATE_SPAWN,DUPLICATE_WORLD} from './duplicateSceneLayout.ts';
-import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_HOUSE} from './duplicateConceptLayout.ts';
+import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LANES} from './duplicateConceptLayout.ts';
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
 import './duplicateScene.css';
 
@@ -43,7 +43,7 @@ function softMap(mat:T.MeshStandardMaterial,strength:number){
  mat.customProgramCacheKey=()=>`concept-map-${strength}`;
 }
 /** The sculpted tile GLBs carry center detail. This color layer joins their edges. */
-function paintedTrail(scene:T.Scene,pts:[number,number][],width:number){
+function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.011){
  const curves=new T.CatmullRomCurve3(pts.map(([x,z])=>new T.Vector3(x,0,z)));
  const pos:number[]=[],indices:number[]=[],colors:number[]=[];const steps=pts.length*8;
  const edges=[-1,-.70,-.31,.28,.68,1];const grass=new T.Color('#8a9651'),earth=new T.Color('#b89765');
@@ -52,7 +52,7 @@ function paintedTrail(scene:T.Scene,pts:[number,number][],width:number){
   const span=width*(.91+.09*Math.sin(i*.63)+.037*Math.cos(i*1.13));
   for(const u of edges){
    const p=c.clone().addScaledVector(new T.Vector3(-d.z,0,d.x),span*u);
-   pos.push(p.x,.011,p.z);
+   pos.push(p.x,level,p.z);
    const hue=grass.clone().lerp(earth,Math.min(1,Math.max(0,(1-Math.abs(u))/.53)));
    hue.multiplyScalar(.97+.031*Math.sin(i*.72+u*7));colors.push(hue.r,hue.g,hue.b);
   }
@@ -74,12 +74,12 @@ export async function mountDuplicateScene(root:HTMLElement){
  const query=new URLSearchParams(location.search),classic=query.get('map')==='konsep-lama';
  const placements=classic?classicPlacements:duplicatePlacements;
  const spawnPt=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
- const overviewAt=classic?new T.Vector3(1.4,1.0,8.8):overviewTarget;
- const overviewView=classic?new T.Vector3(5.15,12.4,27.6):overviewOffset;
+ const overviewAt=classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
+ const overviewView=classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=classic?'?scene=duplicate&map=konsep-lama':href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
  host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden><div class="dup-dpad"><button class="dup-up" data-key="KeyW" aria-label="Maju">▲</button><button class="dup-left" data-key="KeyA" aria-label="Kiri">◀</button><button class="dup-down" data-key="KeyS" aria-label="Mundur">▼</button><button class="dup-right" data-key="KeyD" aria-label="Kanan">▶</button></div><button class="dup-jump" aria-label="Lompat">Lompat</button></div>';
- if(classic){host.querySelector('h1')!.textContent='Konsep Lama';host.querySelector('.dup-title small')!.textContent='LEMBAH ASRI · DUPLICATE SCENE';}
+ if(classic){host.querySelector('h1')!.textContent='Konsep Lama';host.querySelector('.dup-title small')!.textContent='LEMBAH ASRI · PULAU · AREA 2–4';}
  const mapSwitch=document.createElement('a');mapSwitch.href=classic?href:'?scene=duplicate&map=konsep-lama';
  mapSwitch.textContent=classic?'Duplicate Scene':'Konsep Lama';
  host.querySelector('nav')!.prepend(mapSwitch);
@@ -110,11 +110,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   islandFloor(scene,0,limits.maxZ+7,classic?94:87,14,'#829157',lawn);
   for(const side of [-1,1])islandFloor(scene,side*(xlim+7),-.05,14,limits.maxZ-limits.minZ,'#869554',lawn);
   if(classic){
-   const H=CONCEPT_HOUSE;
-   paintedTrail(scene,[[7,8.49],[6.98,10.72],[6.89,12.4],[5.5,14.7],[1.2,15.2],[-2.6,15.4],[-6.35,15.07],[H.x,H.z+3.59]],1.38);
-   paintedTrail(scene,[[-2.63,15.39],[-3.3,17.25],[-3.25,20.59],[-2.79,22.8]],.99);
-   paintedTrail(scene,[[7,2.52],[7,1.14],[8.8,1.12],[13.2,1.02],[17.7,.97],[20.1,1.43]],1.37);
-   paintedTrail(scene,[[8.8,1.08],[7.7,-2.1],[7,-4.72],[4.9,-6.2],[2,-8],[-2.6,-12.26],[-5.9,-14],[-11.68,-14.8]],1.06);
+   for(const {points,width,level} of CONCEPT_LANES)paintedTrail(scene,points,width,level);
   }else{
    paintedTrail(scene,[[4,8.5],[4,12],[4,16],[4.1,21]],1.30);
    paintedTrail(scene,[[4,2.5],[4,.8],[1.6,-.46],[-1.3,-.54],[-4,-.50],[-4,-1.48]],1.13);

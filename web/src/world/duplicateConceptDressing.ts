@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {CONCEPT_MARKET} from './duplicateConceptLayout.ts';
+import {CONCEPT_BRIDGE_X,CONCEPT_MARKET,CONCEPT_MOSQUE,CONCEPT_PEN} from './duplicateConceptLayout.ts';
 
 type HitBox={x:number;y:number;z:number;hx:number;hy:number;hz:number;yaw:number};
 function hash(i:number){const v=Math.sin(31.879*i+.89)*28119.813;return v-Math.floor(v);}
@@ -37,7 +37,7 @@ function topCloth(span:number,depth:number,sag:number){
  }
  g.computeVertexNormals();return g;
 }
-const clay=['#ba654b','#a95c48','#ba684e','#b44c36'];
+
 export function mountDuplicateConceptDressing(scene:T.Scene):HitBox[]{
  const hit:HitBox[]=[];
  const stat=batch(scene),light=batch(scene,false),plants=batch(scene,false);
@@ -50,25 +50,47 @@ export function mountDuplicateConceptDressing(scene:T.Scene):HitBox[]{
   }
   if(i%2===0)light.add(rock,x,-.018,z+(z<5?-.205:.204),.69,.17,.49,hash(i)*6,palette.stone[(i+2)%6]);
  }
- for(const [X,Z,W,L] of [[6.95,1.32,1.0,1.1],[10.4,1.14,2.25,.98],[15,1.0,2.43,1.02],[-7.5,14.20,1.36,.55],[.6,14.95,2.0,.56],[5.45,13.52,.77,1.02]]){
+ for(const [X,Z,W,L] of [[6.95,.68,1.09,.58],[3.75,-2.39,1.15,.48],[10.3,-2.39,1.15,.48],[-7.5,14.20,1.36,.55],[.6,14.95,2.0,.56],[5.45,13.52,.77,1.02],[7,9.90,1.09,.55],[7,-5.8,1.22,.62],[7,-10.55,1.86,.89]]){
   for(let a=-W;a<=W;a+=.43)for(let b=-L;b<=L;b+=.36){
    const k=Math.round((a+W)*100+(b+L)*33+X*13);
    if(hash(k+25)<.08)continue;
    light.add(box,X+a+(hash(k)-.5)*.10,.019,Z+b+(hash(k+90)-.5)*.08,.32+hash(k+4)*.10,.046,.27+hash(k+13)*.10,(hash(k+65)-.5)*.17,palette.stone[Math.floor(hash(k)*6)]);
   }
  }
- // Empty livestock enclosure: low trough, hay and a little lean-to, no animals.
- const penX=11.5,penZ=13.0;
- for(const [x,z] of [[10.5,12.85],[11.0,12.55],[12,12.24],[12.46,12.66]]){
-  stat.add(box,x,.31,z,.99,.61,.73,.06,'#bc944d',.04);
-  for(let k=0;k<8;k++){const shift=(k-3.5)*.065;light.add(box,x+shift,.625,z,.025,.016,.66,.08,k%2?'#caad62':'#a97f41');}
-  hit.push({x,y:.30,z,hx:.46,hy:.30,hz:.34,yaw:.06});
+ // Two raised stone abutments frame the bamboo deck without narrowing its ramp.
+ for(const z of [2.43,8.56])for(const side of [-1,1]){
+  const x=CONCEPT_BRIDGE_X+side*1.49;
+  stat.add(box,x,-.22,z,.62,.74,.95,0,'#928b7d');
+  for(let i=0;i<3;i++)light.add(rock,x+(i-1)*.14,.12,z+(i-1)*.29,.49,.20,.42,hash(i)*6,palette.stone[(i+4)%6]);
+  stat.add(reed,x,.55,z,.135,.94,.135,0,'#a87b42');
+  for(let i=0;i<3;i++)stat.add(reed,x,.81+i*.055,z,.165,.025,.165,0,'#6f5035');
+  hit.push({x,y:.44,z,hx:.25,hy:.44,hz:.39,yaw:0});
  }
- for(const x of [penX-1,penX+1])for(const z of [penZ-1.4,penZ-2.4])stat.add(box,x,.94,z,.103,1.88,.105,0,'#865c38');
- for(let i=0;i<11;i++)stat.add(box,penX+(i-5)*.206,1.72,penZ-1.92,.219,.08,1.32,0,clay[i%4],0,-.25);
- for(let i=0;i<4;i++)stat.add(box,penX+1.15,.12+i*.095,penZ+1,.85,i===0?.19:.045,.15,0,palette.wood[i%4]);
- stat.add(box,penX+1.15,.112,penZ+.8,.87,.15,.56,0,'#684d36');
- hit.push({x:penX+1.15,y:.22,z:penZ+.8,hx:.45,hy:.22,hz:.28,yaw:0});
+ // Simple unlatched gateway into the empty livestock yard.
+ for(const z of [13.17,15.54]){
+  stat.add(box,8.08,.61,z,.17,1.22,.18,0,'#9c7044');
+  stat.add(box,8.08,1.24,z,.24,.14,.24,0,'#825533');
+  hit.push({x:8.08,y:.6,z,hx:.095,hy:.60,hz:.1,yaw:0});
+ }
+ const {x:penX,z:penZ}=CONCEPT_PEN;
+ for(const [x,z] of [[13.46,14.81],[13.57,15.64],[13.57,16.47]]){
+  stat.add(box,x,.30,z,.89,.60,.74,.06,'#bc944d',.04);
+  for(let k=0;k<8;k++)light.add(box,x+(k-3.5)*.065,.605,z,.023,.018,.70,.08,k%2?'#d1b573':'#a17a41');
+  hit.push({x,y:.30,z,hx:.43,hy:.30,hz:.35,yaw:.06});
+ }
+ for(const x of [penX-.92,penX+.92]){
+  stat.add(box,x,.14,penZ+2.7,.109,.29,.29,0,'#6f5035');
+  stat.add(box,x,.413,penZ+2.7,.105,.33,.34,0,'#aa7844');
+ }
+ for(const z of [penZ+2.50,penZ+2.90])stat.add(box,penX,.43,z,1.94,.29,.10,0,'#a67945');
+ stat.add(box,penX,.32,penZ+2.7,1.94,.09,.39,0,'#6b5136');
+ hit.push({x:penX,y:.26,z:penZ+2.7,hx:.96,hy:.26,hz:.25,yaw:0});
+ // The lane between garden and pen stays clear of fences, posts and props.
+ for(const [x,z] of [[5.55,14.98],[5.55,12.92]]){
+  stat.add(box,x,.47,z,.13,.94,.13,0,'#ab8150');
+  stat.add(box,x,.96,z,.18,.078,.18,0,'#785234');
+  hit.push({x,y:.47,z,hx:.075,hy:.47,hz:.075,yaw:0});
+ }
  // Market awnings, raised boards, produce crates and fabric-valance silhouette.
  for(let n=0;n<CONCEPT_MARKET.length;n++){
   const p=CONCEPT_MARKET[n],g=new T.Group();g.name='Los pasar '+(n+1);g.position.set(p.x,0,p.z);g.rotation.y=p.yaw;scene.add(g);
@@ -107,24 +129,49 @@ export function mountDuplicateConceptDressing(scene:T.Scene):HitBox[]{
    }
   }
  }
- // Roof, prayer dome, and slim tower top establish the village silhouette in the distance.
- const mosque=new T.Group();mosque.name='Siluet masjid desa';mosque.position.set(2.3,-.04,-19.1);scene.add(mosque);
+ // Kampung focal point: a Javanese tiered prayer hall around a shared forecourt.
+ const {x:mx,z:mz}=CONCEPT_MOSQUE;
+ const mosque=new T.Group();mosque.name='Masjid kampung';mosque.position.set(mx,0,mz);scene.add(mosque);
  const b=batch(mosque);
- b.add(box,0,.12,0,5.33,.24,4.47,0,'#a69b87');
- b.add(box,0,1.49,0,4.96,2.75,4.06,0,'#f0ddab');
- b.add(box,0,2.96,0,5.05,.34,4.16,0,'#cab085');
- b.add(box,0,1.46,2.037, .91,1.98,.044,0,'#807852');
- for(const x of [-1.69,1.69])b.add(box,x,1.58,2.042,.62,.98,.04,0,'#6e8564');
- const dome=new T.SphereGeometry(1,20,12,0,Math.PI*2,0,Math.PI/2);
- b.add(dome,0,3.12,0,1.55,1.33,1.55,0,'#4e8e73');
- b.add(taper,0,4.55,0,.13,.38,.13,0,'#d4b475');
- b.add(reed,3.42,1.98,-.75,.77,3.95,.77,0,'#e9d9af');
- b.add(reed,3.42,4.0,-.75,1.01,.24,1.01,0,'#c7a576');
- b.add(reed,3.42,4.52,-.75,.63,.91,.63,0,'#e8dab7');
- b.add(dome,3.42,5.02,-.75,.37,.63,.37,0,'#588c6e');
- b.add(taper,3.42,5.69,-.75,.10,.23,.10,0,'#d6b46a');b.flush('Masjid latar');
+ b.add(box,0,.105,0,5.84,.21,4.94,0,'#9e9584');
+ b.add(box,0,1.30,-.3,4.98,2.28,3.76,0,'#ecdcb7');
+ b.add(box,0,.29,2.1,4.98,.29,1.17,0,'#b4a690');
+ b.add(box,0,.078,2.86,2.27,.156,.49,0,'#a99c83');
+ b.add(box,0,.148,2.63,2.22,.151,.38,0,'#c0b199');
+ for(const x of [-2.2,2.2])for(const z of [1.8,2.55])b.add(box,x,1.32,z,.144,2.18,.145,0,'#a08557');
+ b.add(box,0,1.24,1.586,.95,1.74,.053,0,'#536d57');
+ for(const x of [-1.69,1.69])b.add(box,x,1.33,1.587,.59,.83,.05,0,'#699079');
+ const roof=new T.CylinderGeometry(.24,.72,1,4,1,false);roof.rotateY(Math.PI/4);
+ for(const [y,sx,sy,sz,col] of [[2.78,5.66,.73,5.03,0],[3.41,3.56,.80,3.23,1],[4.05,1.98,.75,1.82,2]]){
+  b.add(roof,0,y,.035,sx,sy,sz,0,['#a5523c','#b66142','#be6949'][col]);
+  b.add(box,0,y-sy*.49,.035,sx*1.024,.095,sz*1.022,0,'#8e4638');
+ }
+ roof.dispose();
+ const dome=new T.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2);
+ b.add(dome,0,4.45,0,.31,.40,.31,0,'#5a8e69');
+ b.add(taper,0,4.9,0,.08,.27,.08,0,'#caad64');
+ b.add(reed,3.46,2.24,-1.06,.71,4.48,.71,0,'#eadab1');
+ b.add(reed,3.46,4.35,-1.06,.93,.22,.93,0,'#b59b6c');
+ b.add(reed,3.46,4.88,-1.06,.54,.94,.54,0,'#e3d4ab');
+ b.add(dome,3.46,5.39,-1.06,.34,.53,.34,0,'#699875');
+ b.add(taper,3.46,5.98,-1.06,.09,.24,.09,0,'#d6b46a');
+ b.flush('Masjid tumpang dan menara');
  dome.dispose();
- hit.push({x:2.3,y:1.32,z:-19.1,hx:2.65,hy:1.32,hz:2.22,yaw:0});
+ hit.push({x:mx,y:1.27,z:mz-.3,hx:2.49,hy:1.27,hz:1.88,yaw:0});
+ hit.push({x:mx+3.46,y:2.22,z:mz-1.06,hx:.37,hy:2.22,hz:.37,yaw:0});
+ // Stony forecourt edges, potted flowers, and two shade posts by the plaza.
+ for(const side of [-1,1]){
+  const x=7+side*2.65;
+  for(let k=0;k<10;k++){
+   const z=-8.55-k*.24;
+   light.add(rock,x+(hash(k+17)-.5)*.16,.052,z,.27,.14,.34,hash(k)*6,palette.stone[k%6]);
+  }
+  const X=7+side*2.09,Z=-6.04;
+  stat.add(reed,X,.99,Z,.11,1.98,.11,0,'#805632');
+  stat.add(box,X,1.85,Z,.28,.29,.28,0,'#dec67f');
+  stat.add(box,X,2.02,Z,.37,.09,.37,Math.PI/4,'#734a31');
+  hit.push({x:X,y:.99,z:Z,hx:.067,hy:.99,hz:.067,yaw:0});
+ }
  // Small terraces, subtle ridges, and lime-green seedlings behind the market.
  for(let tier=0;tier<6;tier++){
   const X=10.4+(tier%2)*.62,Z=-21.5+tier*1.22;
