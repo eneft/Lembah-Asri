@@ -83,7 +83,7 @@ export async function mountDuplicateScene(root:HTMLElement){
  const overviewView=focusFalls?new T.Vector3(10.75,14,20.1):fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
- host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden><div class="dup-dpad"><button class="dup-up" data-key="KeyW" aria-label="Maju">▲</button><button class="dup-left" data-key="KeyA" aria-label="Kiri">◀</button><button class="dup-down" data-key="KeyS" aria-label="Mundur">▼</button><button class="dup-right" data-key="KeyD" aria-label="Kanan">▶</button></div><button class="dup-jump" aria-label="Lompat">Lompat</button></div>';
+ host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden aria-label="Kontrol sentuh"><div class="dup-stick" role="group" aria-label="Joystick jalan"><span class="dup-stick-knob" aria-hidden="true"></span></div><div class="dup-actions"><button type="button" class="dup-run" aria-label="Tahan untuk lari">Lari</button><button type="button" class="dup-jump" aria-label="Lompat">Lompat</button></div></div>';
  if(classic){host.querySelector('h1')!.textContent='Konsep Lama';host.querySelector('.dup-title small')!.textContent=fullIsland?'LEMBAH ASRI · PULAU · 6 AREA':'LEMBAH ASRI · PULAU · AREA 2–4';}
  const mapSwitch=document.createElement('a');mapSwitch.href=classic?href:'?scene=duplicate&map=konsep-lama';
  mapSwitch.textContent=classic?'Duplicate Scene':'Konsep Lama';
@@ -240,8 +240,42 @@ export async function mountDuplicateScene(root:HTMLElement){
    const capsule=world.createCollider(RAPIER.ColliderDesc.capsule(.56,.28),body);
    const controller=world.createCharacterController(.012);controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);controller.setMaxSlopeClimbAngle(Math.PI/3);world.step();
    let follow=false,jumpQueued=false,grounded=false,vy=0,acc=0;const keys=new Set<string>(),fwd=new T.Vector3(),right=new T.Vector3(),scratch=new T.Vector3(),target=new T.Vector3(),delta=new T.Vector3();
+   const stick=touch.querySelector<HTMLElement>('.dup-stick')!,knob=stick.querySelector<HTMLElement>('.dup-stick-knob')!;
+   const runButton=touch.querySelector<HTMLButtonElement>('.dup-run')!,jumpButton=touch.querySelector<HTMLButtonElement>('.dup-jump')!;
+   let stickId:number|null=null,runId:number|null=null,touchX=0,touchZ=0;
+   function moveStick(e:PointerEvent){
+    const rect=stick.getBoundingClientRect(),radius=rect.width*.34;
+    const dx=(e.clientX-rect.left-rect.width/2)/radius,dy=(e.clientY-rect.top-rect.height/2)/radius;
+    const length=Math.hypot(dx,dy),clamped=Math.min(1,length),scale=Math.max(0,(clamped-.13)/.87)/(length||1);
+    touchX=dx*scale;touchZ=-dy*scale;
+    const visual=radius*clamped/(length||1);
+    knob.style.transform=`translate(${dx*visual}px,${dy*visual}px)`;
+   }
+   function stopStick(){
+    const id=stickId;stickId=null;touchX=0;touchZ=0;knob.style.transform='';
+    if(id!==null&&stick.hasPointerCapture(id))stick.releasePointerCapture(id);
+   }
+   function stopRun(){
+    const id=runId;runId=null;runButton.classList.remove('is-held');
+    if(id!==null&&runButton.hasPointerCapture(id))runButton.releasePointerCapture(id);
+   }
+   function clearInput(){keys.clear();jumpQueued=false;stopStick();stopRun();}
+   stick.onpointerdown=e=>{
+    if(!follow||stickId!==null||e.button!==0)return;
+    e.preventDefault();stick.setPointerCapture(e.pointerId);stickId=e.pointerId;moveStick(e);
+   };
+   stick.onpointermove=e=>{if(e.pointerId===stickId)moveStick(e);};
+   stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId===stickId)stopStick();};
+   runButton.onpointerdown=e=>{
+    if(!follow||runId!==null||e.button!==0)return;
+    e.preventDefault();runButton.setPointerCapture(e.pointerId);runId=e.pointerId;runButton.classList.add('is-held');
+   };
+   runButton.onpointerup=runButton.onpointercancel=runButton.onlostpointercapture=e=>{if(e.pointerId===runId)stopRun();};
+   jumpButton.onpointerdown=e=>{if(follow&&e.button===0){e.preventDefault();jumpQueued=true;}};
+   jumpButton.onclick=e=>{if(follow&&e.detail===0)jumpQueued=true;};
+   touch.oncontextmenu=e=>e.preventDefault();
    function setView(f:boolean){
-    follow=f;dbg.view=f?'play':'overview';actor.visible=f;shadow.visible=f;keys.clear();jumpQueued=false;
+    follow=f;dbg.view=f?'play':'overview';actor.visible=f;shadow.visible=f;clearInput();
     viewButton.textContent=f?'Lihat peta':'Jelajahi';
     touch.hidden=!f;footer.textContent=f?'WASD / Panah · Shift lari · Spasi lompat · Geser kamera':'Geser untuk putar kamera · Scroll untuk zoom';
     orbit.minDistance=f?7:22;orbit.maxDistance=f?20:fullIsland?210:85;
@@ -256,23 +290,20 @@ export async function mountDuplicateScene(root:HTMLElement){
     if(!valid.has(e.code)||e.target instanceof HTMLElement&&['BUTTON','A','INPUT'].includes(e.target.tagName))return;
     e.preventDefault();if(!follow)setView(true);keys.add(e.code);if(e.code==='Space'&&!e.repeat)jumpQueued=true;
    });
-   addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>{keys.clear();jumpQueued=false;});
-   for(const b of touch.querySelectorAll<HTMLButtonElement>('[data-key]')){
-    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.key!);};
-    b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.key!);
-   }
-   touch.querySelector<HTMLButtonElement>('.dup-jump')!.onpointerdown=e=>{e.preventDefault();jumpQueued=true;};
+   addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',clearInput);
+   document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput();});
    // Drop reset is local to this test scene. Never reads/writes game progress or Studio drafts.
    function step(){
     const pos=body.translation();
     const X=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
     const Z=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
-    const moving=X!==0||Z!==0;const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight');
+    const moveX=X||Z?X:touchX,moveZ=X||Z?Z:touchZ,amount=Math.min(1,Math.hypot(moveX,moveZ));
+    const moving=amount>0;const sprint=runId!==null||keys.has('ShiftLeft')||keys.has('ShiftRight');
     camera.getWorldDirection(fwd);fwd.y=0;fwd.normalize();right.crossVectors(fwd,zUp).normalize();
-    scratch.copy(fwd).multiplyScalar(Z).addScaledVector(right,X).normalize();
+    scratch.copy(fwd).multiplyScalar(moveZ).addScaledVector(right,moveX).normalize();
     if(jumpQueued&&grounded){vy=5.25;grounded=false;}
     jumpQueued=false;vy=Math.max(-11,vy-9.81/60);
-    const speed=sprint?5.15:3.15;
+    const speed=(sprint?5.15:3.15)*amount;
     controller.computeColliderMovement(capsule,{x:scratch.x*speed/60,y:(grounded?Math.min(vy,-1.85):vy)/60,z:scratch.z*speed/60});
     const d=controller.computedMovement();grounded=controller.computedGrounded();
     if(grounded&&vy<0)vy=0;
