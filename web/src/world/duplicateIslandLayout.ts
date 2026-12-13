@@ -37,6 +37,16 @@ export function hillHeight(x:number,z:number){
  const t=Math.max(0,Math.min(1,(1-r)/.82));
  return watershedHeight(x,z,ISLAND_HILL.top*t*t*(3-2*t));
 }
+export const ISLAND_NORTH_PATH:[number,number][]=[
+ [-12.1,-22.7],[-9,-22],[-3,-22.15],[3,-22.10],[9.4,-22],[12.9,-22],[13.5,-22],
+];
+export const ISLAND_NORTH_RAMP={x:13.5,z:-22,halfWidth:.70};
+export function riceLaneSection(z:number){
+ const f=Math.min(32,Math.max(0,(-10.5-z)/.49)),i=Math.floor(f),j=Math.min(32,i+1),t=f-i;
+ const x=(k:number)=>18.70+Math.sin(k*.22)*.23;
+ const y=(k:number)=>Math.min(1.59,Math.max(0,(k-1)*.052));
+ return {x:x(i)+(x(j)-x(i))*t,y:y(i)+(y(j)-y(i))*t};
+}
 export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
  {points:[[7,21.8],[7.35,25],[7.0,28.1],[7,30.96]],width:1.55},
  {points:[[7,24],[12.1,23.25],[17,22.45],[21.6,21.6],[25.3,21.03]],width:1.05},
@@ -46,6 +56,8 @@ export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
 export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
  if(['Bukit_Latar','Jalur_Bukit','Awan'].includes(p.asset))return false;
  if(p.asset==='Jembatan_Bambu')return true;
+ // The two start-area tiles had rectangular edges over the continuous painted trail.
+ if(p.asset==='Jalan_Tanah'&&p.z>8.5)return false;
  if(p.asset==='Permukaan_Air')return false;
  if(p.asset==='Tebing_Tepian')return p.x>=-17&&p.x<=23;
  if(p.asset==='Batu_Sungai')return p.x>=-17;

@@ -79,5 +79,13 @@ test('all six zones form one walkable island with an open river mouth and coast'
  assert.ok(body.translation().y>2.2,'rice viewpoint is elevated');
  for(const [x,z] of [[18.53,-22],[18.54,-19.5],[18.78,-14],[18.7,-10.5],[19.85,-8.08],[18.65,-5.9],[16.8,-3.1],[15.4,.66],[12,1.56],[7,1.45],[3.8,1.55],[.5,.86],[-2.7,-2.5],[-5.7,-6.3],[-7.3,-10.9],[-8.25,-13.6],[-11.8,-13.83],[-13.55,-16.25],[-11.9,-19.1],[-12.1,-22.7],[-14.2,-24.2],[ISLAND_HILL.x,ISLAND_HILL.z]])walk(x,z,'Hill approach and ascent');
  assert.ok(body.translation().y>5.2,'hill can be climbed without jumping');
+ assert.ok(walk(-16.65,-24.58,'Lookout floor').y>5.5);
+ walk(-14.2,-24.2,'Lookout return');
+ for(const [x,z] of [[-12.1,-22.7],[-9,-22],[-3,-22.15],[3,-22.10],[9.4,-22],[12.9,-22],[16,-22]])
+  walk(x,z,'North loop behind the mosque');
+ assert.ok(walk(18.53,-22,'Ramp meets rice bund without jumping').y>1.95);
+ for(const [x,z] of [[16,-22],[12.9,-22],[9.4,-22],[3,-22.10],[-3,-22.15],[-9,-22],[-12.1,-22.7]])
+  walk(x,z,'North loop is reversible');
+ 
  }finally{world.free();}
 });

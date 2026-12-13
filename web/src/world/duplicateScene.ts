@@ -11,7 +11,7 @@ import hill from './duplicateSceneHill.json';
 import {duplicateAssetNames,duplicatePlacements,DUPLICATE_RIVER,DUPLICATE_SPAWN,DUPLICATE_WORLD} from './duplicateSceneLayout.ts';
 import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LANES} from './duplicateConceptLayout.ts';
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
-import {ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
+import {ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
 import {mountIsland} from './duplicateIsland.ts';
 import {mountIslandWatershed} from './duplicateIslandWater.ts';
 import './duplicateScene.css';
@@ -46,7 +46,7 @@ function softMap(mat:T.MeshStandardMaterial,strength:number){
  mat.customProgramCacheKey=()=>`concept-map-${strength}`;
 }
 /** The sculpted tile GLBs carry center detail. This color layer joins their edges. */
-function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.011,elevate?:(x:number,z:number)=>number){
+function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.011,elevate?:(x:number,z:number)=>number,feather=false){
  const curves=new T.CatmullRomCurve3(pts.map(([x,z])=>new T.Vector3(x,0,z)));
  const pos:number[]=[],indices:number[]=[],colors:number[]=[];const steps=pts.length*8;
  const edges=[-1,-.70,-.31,.28,.68,1];const grass=new T.Color('#8a9651'),earth=new T.Color('#b89765');
@@ -58,13 +58,14 @@ function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.01
    pos.push(p.x,level+(elevate?.(p.x,p.z)??0),p.z);
    const hue=grass.clone().lerp(earth,Math.min(1,Math.max(0,(1-Math.abs(u))/.53)));
    hue.multiplyScalar(.97+.031*Math.sin(i*.72+u*7));colors.push(hue.r,hue.g,hue.b);
+   if(feather)colors.push(Math.min(1,(1-Math.abs(u))*4));
   }
   if(i>0)for(let j=0;j+1<edges.length;j++){
    const a=(i-1)*edges.length+j,b=a+edges.length;indices.push(a,b,a+1,a+1,b,b+1);
   }
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();
- const m=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));m.receiveShadow=true;scene.add(m);
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,feather?4:3));g.setIndex(indices);g.computeVertexNormals();
+ const m=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide,transparent:feather,depthWrite:!feather,forceSinglePass:feather}));m.receiveShadow=true;scene.add(m);
 }
 function shadowBlob(){
  const cn=document.createElement('canvas');cn.width=64;cn.height=64;
@@ -94,9 +95,9 @@ export async function mountDuplicateScene(root:HTMLElement){
  const fullIsland=classic&&query.get('stage')!=='2-4';
  const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
  const spawnPt=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
- const focusFalls=fullIsland&&query.get('view')==='hulu';
- const overviewAt=focusFalls?new T.Vector3(-22.2,3.05,-21.15):fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
- const overviewView=focusFalls?new T.Vector3(10.75,14,20.1):fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
+ const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara';
+ const overviewAt=focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
+ const overviewView=focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
  host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden aria-label="Kontrol sentuh"><div class="dup-stick" role="group" aria-label="Joystick jalan"><span class="dup-stick-knob" aria-hidden="true"></span></div><div class="dup-actions"><button type="button" class="dup-run" aria-label="Tahan untuk lari">Lari</button><button type="button" class="dup-jump" aria-label="Lompat">Lompat</button></div></div>';
@@ -137,8 +138,12 @@ export async function mountDuplicateScene(root:HTMLElement){
   for(const side of [-1,1])islandFloor(scene,side*(xlim+7),-.05,14,limits.maxZ-limits.minZ,'#869554',lawn);
   }
   if(classic){
-   for(const {points,width,level} of (fullIsland?CONCEPT_LANES.slice(0,-1):CONCEPT_LANES))paintedTrail(scene,points,width,level);
-   if(fullIsland)for(const t of ISLAND_TRAILS)paintedTrail(scene,t.points,t.width,t.hill?.029:.012,t.hill?hillHeight:undefined);
+   for(const [i,{points,width,level}] of (fullIsland?CONCEPT_LANES.slice(0,-1):CONCEPT_LANES).entries())
+    paintedTrail(scene,points,width,level,undefined,fullIsland&&i<3);
+   if(fullIsland){
+    for(const t of ISLAND_TRAILS)paintedTrail(scene,t.points,t.width,t.hill?.029:.012,t.hill?hillHeight:undefined);
+    paintedTrail(scene,ISLAND_NORTH_PATH,.72,.026,hillHeight,true);
+   }
   }else{
    paintedTrail(scene,[[4,8.5],[4,12],[4,16],[4.1,21]],1.30);
    paintedTrail(scene,[[4,2.5],[4,.8],[1.6,-.46],[-1.3,-.54],[-4,-.50],[-4,-1.48]],1.13);

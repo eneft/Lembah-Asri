@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {batch,type HitBox} from './duplicateConceptDressing.ts';
-import {ISLAND_COAST,ISLAND_DOCK,ISLAND_HILL,ISLAND_RICE,ISLAND_ZONES,hillHeight,islandLandContains} from './duplicateIslandLayout.ts';
+import {ISLAND_COAST,ISLAND_DOCK,ISLAND_HILL,ISLAND_NORTH_RAMP,ISLAND_RICE,riceLaneSection,hillHeight,islandLandContains} from './duplicateIslandLayout.ts';
 
 const hex=(c:string)=>new T.Color(c);
 const noise=(i:number)=>{const a=Math.sin(i*73.79+2.15)*13817.673;return a-Math.floor(a);};
@@ -26,12 +26,67 @@ export function riceFootpathGeometry(){
  const verts:number[]=[],faces:number[]=[];
  for(let i=0;i<=32;i++){
   const z=-10.5-i*.49;
-  const x=18.70+Math.sin(i*.22)*.23;
-  const y=Math.min(1.59,Math.max(0,(i-1)*.052));
+  const {x,y}=riceLaneSection(z);
   verts.push(x-.74,y,z,x+.74,y,z);
   if(i){const a=i*2-2;faces.push(a,a+1,a+2,a+1,a+3,a+2);}
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(faces);g.computeVertexNormals();return g;
+}
+export function northRiceRampGeometry(){
+ const {x,z,halfWidth}=ISLAND_NORTH_RAMP;
+ const positions:number[]=[],indices:number[]=[],n=16;
+ for(let i=0;i<=n;i++){
+  const u=i/n;
+  for(const side of [-1,1]){
+   const zSide=z+side*halfWidth,top=riceLaneSection(zSide);
+   const X=x+(top.x-.37-x)*u;
+   positions.push(X,top.y*u,zSide);
+  }
+  if(i){const a=(i-1)*2,b=a+2;indices.push(a,a+1,b,b,a+1,b+1);}
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
+ return g;
+}
+function northRampSides(top:T.BufferGeometry){
+ const v=top.attributes.position,p:number[]=[],idx:number[]=[];
+ for(let side=0;side<2;side++)for(let i=side;i<v.count;i+=2){
+  const x=v.getX(i),z=v.getZ(i),y=v.getY(i),o=p.length/3;
+  p.push(x,0,z,x,y,z);
+  if(i>1)idx.push(o-2,o,o-1,o-1,o,o+1);
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(idx);g.computeVertexNormals();
+ return g;
+}
+
+const wayfinding=[
+ {x:5.30,z:11.82,y:0,rows:['← Rumah & Kebun','↑ Pasar','↓ Dermaga']},
+ {x:8.92,z:1.53,y:0,rows:['← Bukit Pandang','Sawah →']},
+ {x:-12.75,z:-21.76,rows:['Jalur Utara','Sawah →']},
+ {x:12.46,z:-21.08,y:0,rows:['← Bukit Pandang','Sawah →']},
+] as const;
+function mountIslandWayfinding(scene:T.Scene){
+ const group=new T.Group();group.name='Penunjuk arah Jalur Utara';scene.add(group);
+ const board=new T.MeshStandardMaterial({color:'#825b39',roughness:.9});
+ const timber=new T.MeshStandardMaterial({color:'#6c4d33',roughness:.95});
+ for(const sign of wayfinding){
+  const root=new T.Group();root.name=sign.rows.join(' / ');root.position.set(sign.x,'y' in sign?sign.y:hillHeight(sign.x,sign.z),sign.z);group.add(root);
+  const width=1.55,height=sign.rows.length===3?.82:.62;
+  const panel=new T.Mesh(new T.BoxGeometry(width,height,.107),board);panel.position.y=1.24;panel.castShadow=true;root.add(panel);
+  for(const side of [-1,1]){
+   const support=new T.Mesh(new T.BoxGeometry(.10,1.1,.13),timber);
+   support.position.set(side*.54,.52,0);support.castShadow=true;root.add(support);
+  }
+  if(typeof document==='undefined')continue;
+  const c=document.createElement('canvas');c.width=512;c.height=sign.rows.length===3?264:200;
+  const ctx=c.getContext('2d');if(!ctx)continue;
+  ctx.fillStyle='#795132';ctx.fillRect(0,0,c.width,c.height);
+  ctx.strokeStyle='#c79c63';ctx.lineWidth=9;ctx.strokeRect(9,9,c.width-18,c.height-18);
+  ctx.fillStyle='#fae5b9';ctx.font='700 51px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  sign.rows.forEach((row,i)=>ctx.fillText(row,c.width/2,(i+.5)*c.height/sign.rows.length+3,c.width-42));
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+  const face=new T.Mesh(new T.PlaneGeometry(width-.035,height-.033),new T.MeshBasicMaterial({map}));
+  face.position.set(0,1.24,.056);root.add(face);
+ }
 }
 function colorLand(g:T.BufferGeometry,kind:'land'|'hill'){
  const p=g.attributes.position,arr:number[]=[];
@@ -166,13 +221,13 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
  const roof=new T.CylinderGeometry(.09,.71,.95,4);roof.rotateY(Math.PI/4);
  staticMesh.add(roof,hx,hy+2.63,hz,3.6,1.02,3.4,0,'#a8553c');roof.dispose();
  staticMesh.add(box,hx-1.05,hy+.50,hz, .56,.12,1.6,0,'#ae8654');
- for(const zone of ISLAND_ZONES){
-  // Small posts at new areas only; don't obstruct the central access lane.
-  if(zone.id!==1&&zone.id!==5&&zone.id!==6)continue;
-  const px=zone.x-1.32,pz=zone.z+(.25),Y=zone.id===6?hillHeight(px,pz):zone.id===5?1.12:.23;
-  details.add(post,px,Y+.45,pz,.094,.90,.094,0,'#826342');
-  details.add(box,px,Y+.77,pz,.43,.24,.06,0,'#b89259');
- }
+ const northRamp=northRiceRampGeometry();
+ colliders.push(northRamp);
+ const rampTop=new T.Mesh(northRamp.clone(),new T.MeshStandardMaterial({color:'#a88d5a',roughness:.98,side:T.DoubleSide}));
+ rampTop.name='Ramp tanah penghubung Bukit–Sawah';rampTop.position.y=.013;rampTop.receiveShadow=true;scene.add(rampTop);
+ const banks=new T.Mesh(northRampSides(northRamp),new T.MeshStandardMaterial({color:'#8c8f50',roughness:.99,side:T.DoubleSide}));
+ banks.name='Tanggul ramp Jalur Utara';banks.receiveShadow=true;scene.add(banks);
+ mountIslandWayfinding(scene);
  staticMesh.flush('Dermaga, teras sawah, dan saung bukit');
  details.flush('Batu pantai, padi, dan perabot pulau');
  return {hit,colliders};

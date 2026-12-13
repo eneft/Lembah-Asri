@@ -53,8 +53,11 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false):Hi
  for(const [X,Z,W,L] of [[6.95,.68,1.09,.58],[3.75,-2.39,1.15,.48],[10.3,-2.39,1.15,.48],[-7.5,14.20,1.36,.55],[.6,14.95,2.0,.56],[5.45,13.52,.77,1.02],[7,9.90,1.09,.55],[7,-5.8,1.22,.62],[7,-10.55,1.86,.89]]){
   for(let a=-W;a<=W;a+=.43)for(let b=-L;b<=L;b+=.36){
    const k=Math.round((a+W)*100+(b+L)*33+X*13);
-   if(hash(k+25)<.08)continue;
-   light.add(box,X+a+(hash(k)-.5)*.10,.019,Z+b+(hash(k+90)-.5)*.08,.32+hash(k+4)*.10,.046,.27+hash(k+13)*.10,(hash(k+65)-.5)*.17,palette.stone[Math.floor(hash(k)*6)]);
+   const feathered=fullIsland&&Z>8.5;
+   const atEdge=Math.max(Math.abs(a)/(W||1),Math.abs(b)/(L||1));
+   if(hash(k+25)<(feathered?.14+atEdge*.27:.08))continue;
+   const jitter=feathered?.18:.10,turn=feathered?.39:.17;
+   light.add(box,X+a+(hash(k)-.5)*jitter,feathered?.009:.019,Z+b+(hash(k+90)-.5)*jitter,.32+hash(k+4)*.10,.046,.27+hash(k+13)*.10,(hash(k+65)-.5)*turn,palette.stone[Math.floor(hash(k)*6)]);
   }
  }
  // Two raised stone abutments frame the bamboo deck without narrowing its ramp.
