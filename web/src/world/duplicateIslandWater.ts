@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {hillHeight} from './duplicateIslandLayout.ts';
-import {ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_TRIBUTARIES,ISLAND_UPPER_POOL,ISLAND_UPPER_FEEDERS,type WaterPoint} from './duplicateIslandWatershed.ts';
+import {ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_UPPER_POOL,ISLAND_UPPER_FEEDERS,type WaterPoint} from './duplicateIslandWatershed.ts';
 const bankColors=['#878c80','#929486','#9a9b87','#777f75','#a7a18c'];
 const stone=new T.DodecahedronGeometry(.62);
 const leaf=new T.IcosahedronGeometry(.56,0);
@@ -58,22 +58,24 @@ export function mountIslandWatershed(scene:T.Scene){
  };
  material.customProgramCacheKey=()=> 'continuous-island-watershed-v1';
  const stream=new T.Mesh(watershedGeometry(),material);stream.name='Hulu, air terjun, sungai dan muara timur';scene.add(stream);
- for(const side of ISLAND_TRIBUTARIES){
-  const tributary=new T.Mesh(watershedGeometry(side),material);
-  tributary.name='Anak aliran dari lereng';scene.add(tributary);
- }
  // Two additional springs feed the upper pool, before a single widened outlet.
  const upper=new T.Group();upper.name='Kolam hulu tiga aliran';scene.add(upper);
  const upperRocks=batch(upper);
  for(const path of ISLAND_UPPER_FEEDERS){
   const feeder=new T.Mesh(watershedGeometry(path),material);
   feeder.name='Anak sungai bukit menuju kolam hulu';upper.add(feeder);
-  const p=path[0];
-  upperRocks.add(stone,p.x,p.y+.03,p.z-.20,.35,.32,.39,.33,'#434e43');
-  upperRocks.add(stone,p.x-.25,p.y+.08,p.z-.20,.54,.62,.61,.43,'#8c9180');
-  upperRocks.add(stone,p.x+.22,p.y+.11,p.z-.29,.63,.53,.74,.87,'#969780');
-  upperRocks.add(stone,p.x+.02,p.y+.33,p.z-.29,.81,.31,.53,.27,'#a29e86');
-  upperRocks.add(leaf,p.x+.19,p.y+.42,p.z-.32,.52,.14,.47,.91,'#7d9354');
+  // Orient the short rocky spring mouth toward its actual downhill outlet.
+  const p=path[0],q=path[1],length=Math.hypot(q.x-p.x,q.z-p.z);
+  const dx=(q.x-p.x)/length,dz=(q.z-p.z)/length,angle=Math.atan2(dx,dz);
+  const put=(u:number,v:number,y:number,sx:number,sy:number,sz:number,color:string,g=stone)=>
+   upperRocks.add(g,p.x+u*dz+v*dx,p.y+y,p.z-u*dx+v*dz,sx,sy,sz,angle,color);
+  put(0,-.17,.04,.35,.30,.41,'#434e43');
+  put(-.26,-.12,.08,.56,.59,.67,'#8c9180');
+  put(.25,-.18,.11,.64,.52,.70,'#969780');
+  put(.01,-.18,.29,.83,.34,.66,'#a29e86');
+  put(.18,-.23,.42,.50,.14,.46,'#7d9354',leaf);
+  put(-.19,.21,-.10,.29,.22,.32,'#777f75');
+  put(.19,.34,-.16,.28,.24,.34,'#929486');
  }
  const pool=ISLAND_UPPER_POOL;
  for(const side of [-1,1])for(let k=0;k<4;k++){
@@ -97,13 +99,7 @@ export function mountIslandWatershed(scene:T.Scene){
   source.add(stone,x,-.35+(2-i%3)*.040,z,.34,.24,.42,random(i)*6,bankColors[i%5],.13);
   if(i%2===0)source.add(leaf,x,-.24,z,.31,.10,.38,.04,'#81945a');
  }
- source.flush('Rembesan dan kolam kecil di batu');
- for(const side of ISLAND_TRIBUTARIES){
-  const p=side[0],src=batch(scene,false);
-  src.add(stone,p.x,p.y-.04,p.z-.18,.53,.33,.49,1.94,'#777f73');
-  src.add(leaf,p.x-.04,p.y+.07,p.z-.27,.39,.14,.31,1.1,'#748a4e');
-  src.flush('Titik rembesan lereng');
- }
+ source.flush('Rembesan pendek dari celah batu');
  const rocks=batch(scene);
  // Wet stone shelves sit behind the thread and leave its face unobstructed.
  for(const [x,y,z,w,h,d] of [[-22.72,5.53,-20.71,.91,.61,.55],[-22.69,4.65,-20.56,.93,1.18,.58],[-22.64,3.62,-20.43,.87,1.12,.61],[-22.61,2.78,-20.30,1.09,.99,.68],[-22.53,1.80,-20.02,.99,.96,.57]]){

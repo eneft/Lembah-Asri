@@ -2,8 +2,8 @@ export type WaterPoint={x:number;y:number;z:number;halfWidth:number;foam?:number
 const node=(x:number,y:number,z:number,halfWidth:number,foam=0):WaterPoint=>({x,y,z,halfWidth,foam});
 /** Heights are world-space water surfaces. Order is the physical direction of flow. */
 export const ISLAND_WATER_PATH:readonly WaterPoint[]=[
- node(-23.35,6.85,-28.7,.055),node(-23.28,6.69,-28.30,.10),node(-23.12,6.57,-27.88,.26),node(-23.18,6.56,-27.40,.25),
- node(-23.35,6.53,-26.98,.28),node(-23.46,6.37,-25.80,1.16),node(-23.27,6.31,-25.04,1.24),node(-23.10,6.14,-24.0,.86),
+ node(-23.43,6.82,-27.20,.055),node(-23.41,6.72,-26.94,.095),node(-23.40,6.62,-26.66,.14),node(-23.42,6.53,-26.36,.22),
+ node(-23.44,6.45,-26.08,.45),node(-23.46,6.37,-25.80,1.16),node(-23.27,6.31,-25.04,1.24),node(-23.10,6.14,-24.0,.86),
  node(-22.77,5.93,-22.4,.62),node(-22.74,5.73,-21.15,.57,.12),
  node(-22.72,5.66,-20.56,.65,.40),node(-22.70,5.46,-20.31,.72,.77),
  node(-22.64,3.60,-19.99,.76,.95),node(-22.60,1.46,-19.59,.78,.88),node(-22.47,1.15,-19.12,1.03,.57),
@@ -17,17 +17,13 @@ export const ISLAND_WATER_PATH:readonly WaterPoint[]=[
  node(21,-.535,5.55,3.10),node(26,-.542,5.67,3.38),node(29.25,-.553,5.75,4.03),
  node(33,-.565,5.46,4.90),node(37,-.579,4.80,5.85),node(39,-.591,4.10,6.40),
 ];
-export const ISLAND_SPRING={x:-23.35,y:6.85,z:-28.7,poolX:-23.12,poolY:6.57,poolZ:-27.88};
-export const ISLAND_TRIBUTARIES:readonly (readonly WaterPoint[])[]=[
- [node(-25.15,1.20,-17.45,.065),node(-24.69,.89,-16.81,.083),node(-23.89,.62,-15.62,.098),node(-22.72,.45,-14.39,.13),node(-21.7,.34,-13.46,.158),node(-20.51,.272,-12.80,.19)],
- [node(-17.72,.71,-16.40,.065),node(-18.05,.53,-15.74,.089),node(-18.61,.35,-14.35,.108),node(-19.26,.22,-13.21,.136),node(-20.04,.16,-12.24,.15),node(-20.88,.112,-11.02,.19)],
-];
+export const ISLAND_SPRING={x:-23.43,y:6.82,z:-27.20};
 export const ISLAND_UPPER_POOL={x:-23.46,z:-25.8,y:6.37,halfWidth:1.16};
 export const ISLAND_UPPER_FEEDERS:readonly (readonly WaterPoint[])[]=[
- [node(-25.62,7.38,-28.72,.074),node(-25.42,7.16,-28.03,.123),node(-25.10,6.97,-27.60,.141),node(-24.85,6.64,-26.91,.145),node(-24.36,6.53,-26.22,.18),node(-23.46,6.372,-25.80,.23)],
- [node(-20.98,7.82,-28.60,.08),node(-21.30,7.64,-27.94,.118),node(-21.77,7.26,-27.49,.132),node(-22.10,6.96,-26.93,.148),node(-22.65,6.58,-26.33,.175),node(-23.46,6.373,-25.80,.23)],
+ [node(-24.92,6.71,-26.38,.064),node(-24.57,6.58,-26.17,.09),node(-24.20,6.47,-25.97,.122),node(-23.46,6.372,-25.80,.16)],
+ [node(-22.02,6.80,-26.47,.066),node(-22.36,6.64,-26.23,.094),node(-22.72,6.50,-26.01,.125),node(-23.46,6.373,-25.80,.16)],
 ];
-const WATER_DRAW_PATHS=[ISLAND_WATER_PATH.slice(0,27),...ISLAND_TRIBUTARIES,...ISLAND_UPPER_FEEDERS];
+const WATER_DRAW_PATHS=[ISLAND_WATER_PATH.slice(0,27),...ISLAND_UPPER_FEEDERS];
 export const ISLAND_WATERFALL={x:-22.68,z:-20.12,lip:5.66,pool:1.10};
 export const ISLAND_MOUTH={x:35,z:5.1,sea:-.58};
 export const ISLAND_RIDGE={x:-22.72,z:-27.2};
@@ -58,7 +54,7 @@ export function watershedHeight(x:number,z:number,oldHill:number){
  for(let k=0;k<WATER_DRAW_PATHS.length;k++){
   const r=nearestOnPath(WATER_DRAW_PATHS[k],x,z,k!==0);
   const bedWidth=r.tributary?Math.max(.24,r.width+.13):Math.max(.34,r.width+.15);
-  const extent=bedWidth+(r.tributary?(k>=3?1.30:.65):1.78);
+  const extent=bedWidth+(r.tributary?1.30:1.78);
   if(r.distance>=extent)continue;
   const blend=smooth((r.distance-bedWidth)/(extent-bedWidth));
   const channelHeight=r.y-(r.tributary?.145:.27);

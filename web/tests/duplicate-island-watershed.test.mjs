@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {ISLAND_MOUTH,ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_TRIBUTARIES,ISLAND_UPPER_POOL,ISLAND_UPPER_FEEDERS} from '../src/world/duplicateIslandWatershed.ts';
+import {ISLAND_MOUTH,ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_UPPER_POOL,ISLAND_UPPER_FEEDERS,nearestHeadwater} from '../src/world/duplicateIslandWatershed.ts';
 import {hillHeight,islandLandContains,islandPlacements} from '../src/world/duplicateIslandLayout.ts';
 import {islandHillGeometry} from '../src/world/duplicateIsland.ts';
 import {watershedGeometry,mountIslandWatershed} from '../src/world/duplicateIslandWater.ts';
@@ -47,19 +47,23 @@ test('three upper sources converge before the wide fall without changing the riv
  assert.ok(lip.halfWidth*2>=1.25&&lip.halfWidth*2<1.8,'fall returns to the wide version');
  assert.equal(deck.halfWidth,3.04,'the established river keeps its width under the bridge');
  assert.ok(ISLAND_UPPER_POOL.y>ISLAND_WATERFALL.lip&&ISLAND_UPPER_POOL.halfWidth>lip.halfWidth);
- for(const feeder of ISLAND_UPPER_FEEDERS){
+ const head=p.slice(0,p.findIndex(q=>q.x===ISLAND_UPPER_POOL.x&&q.z===ISLAND_UPPER_POOL.z)+1);
+ assert.ok(head.length>1);
+ for(const feeder of [head,...ISLAND_UPPER_FEEDERS]){
+  const length=feeder.slice(1).reduce((sum,v,i)=>sum+Math.hypot(v.x-feeder[i].x,v.z-feeder[i].z),0);
+  assert.ok(length<1.7,'only short spring mouths are exposed above the pool');
   assert.ok(feeder.slice(1).every((v,i)=>v.y<feeder[i].y),'feeder only flows downhill');
   const end=feeder.at(-1),pool=ISLAND_UPPER_POOL;
   assert.ok(end.x===pool.x&&end.z===pool.z&&Math.abs(end.y-pool.y)<.004);
  }
- for(const tributary of ISLAND_TRIBUTARIES){
-  assert.ok(tributary.slice(1).every((v,i)=>v.y<=tributary[i].y));
-  const end=tributary.at(-1),main=p.find(q=>q.x===end.x&&q.z===end.z);
-  assert.ok(main&&Math.abs(main.y-end.y)<.004,'branches join the main creek below the fall');
- }
  const scene=new T.Scene(),tick=mountIslandWatershed(scene);
  tick(4.2);
  assert.ok(scene.getObjectByName('Mata air dari celah batu'));
- assert.equal(scene.children.filter(o=>o.name==='Anak aliran dari lereng').length,2);
+ assert.equal(scene.getObjectByName('Anak aliran dari lereng'),undefined);
+ assert.equal(scene.getObjectByName('Titik rembesan lereng'),undefined);
+ for(const [x,z] of [[-25.15,-17.45],[-17.72,-16.4]]){
+  const nearest=nearestHeadwater(x,z);
+  assert.ok(!nearest.tributary&&nearest.distance>3,'old lower cuts are restored to hillside');
+ }
  assert.equal(scene.getObjectByName('Kolam hulu tiga aliran').children.filter(o=>o.name==='Anak sungai bukit menuju kolam hulu').length,2);
 });
