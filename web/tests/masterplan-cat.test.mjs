@@ -9,7 +9,7 @@ test('bundled cat is a skinned, textured GLB with two closed animation loops',as
  const file=await readFile(new URL('../public/models/environment/kucing_npc.glb',import.meta.url));
  assert.equal(file.toString('ascii',0,4),'glTF');assert.equal(file.readUInt32LE(8),file.length);
  const size=file.readUInt32LE(12),d=JSON.parse(file.toString('utf8',20,20+size)),base=28+size;
- assert.equal(d.meshes.length,1);assert.equal(d.skins[0].joints.length,26);
+ assert.equal(d.meshes.length,1);assert.equal(d.skins[0].joints.length,28);
  assert.notEqual(d.images[0].bufferView,undefined);
  const p=d.meshes[0].primitives[0];assert.equal(d.accessors[p.indices].count/3,5687);
  const data=(a)=>{const ac=d.accessors[a],v=d.bufferViews[ac.bufferView];return file.subarray(base+v.byteOffset,base+v.byteOffset+v.byteLength);};
@@ -35,4 +35,20 @@ test('the patrol starts on dry courtyard terrain without blocking the spawn',()=
   assert.equal(catCanStep(x,z,planHeight(x,z),[ob],house),false);
  }
  assert.equal(catCanStep(PLAN.house.x,PLAN.house.z,0,[],house),false);
+});
+
+test('an older Studio paint keeps its albedo without replacing the new skeleton',async()=>{
+ const {paintCatRig}=await import('../src/world/masterplanCat.ts');
+ const {SkinnedMesh,BufferGeometry,Float32BufferAttribute,MeshStandardMaterial,Texture,Bone,Skeleton}=await import('three');
+ const make=()=>new SkinnedMesh(new BufferGeometry()
+  .setAttribute('position',new Float32BufferAttribute([0,0,0,1,0,0,0,1,0],3))
+  .setAttribute('uv',new Float32BufferAttribute([0,0,1,0,0,1],2)),new MeshStandardMaterial());
+ const rig=make(),source=make(),bone=new Bone();bone.name='rearSoleR_01';rig.add(bone);rig.bind(new Skeleton([bone]));
+ source.material.map=new Texture();const original=rig.material;
+ assert.equal(paintCatRig(rig,source),true);
+ assert.equal(rig.material.map,source.material.map);
+ assert.equal(original.map,null);
+ assert.equal(rig.skeleton.bones[0],bone);
+ source.geometry.attributes.uv.setX(0,.2);
+ assert.equal(paintCatRig(rig,source),false);
 });

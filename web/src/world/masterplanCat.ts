@@ -25,6 +25,27 @@ function catVisual(source:StudioModel){
  root.scale.setScalar(CAT_SCALE);
  return {root,idle,trot};
 }
+function skin(model:THREE.Object3D){
+ let mesh:THREE.SkinnedMesh|undefined;
+ model.traverse(o=>{if(!mesh&&o instanceof THREE.SkinnedMesh)mesh=o;});
+ return mesh;
+}
+/** Studio stores paint in a copy of the model. Bring forward its albedo, not
+ * the old skeleton, when it is a texture variant of the same cat geometry. */
+export function paintCatRig(rig:THREE.Object3D,painted:THREE.Object3D){
+ const target=skin(rig),source=skin(painted);
+ if(!target||!source||!(target.material instanceof THREE.MeshStandardMaterial)||
+  !(source.material instanceof THREE.MeshStandardMaterial)||!source.material.map)return false;
+ const a=target.geometry.getAttribute('position'),b=source.geometry.getAttribute('position');
+ if(!a||!b||a.count!==b.count||a.itemSize!==b.itemSize||
+  a.array.length!==b.array.length||!a.array.every((coordinate,i)=>coordinate===b.array[i]))return false;
+ const sourceUv=source.geometry.getAttribute('uv'),targetUv=target.geometry.getAttribute('uv');
+ if(!sourceUv||!targetUv||sourceUv.array.length!==targetUv.array.length||
+  !targetUv.array.every((uv,i)=>uv===sourceUv.array[i]))return false;
+ const material=target.material.clone() as THREE.MeshStandardMaterial;
+ material.map=source.material.map;target.material=material;
+ return true;
+}
 export async function createStudioCat(scene:THREE.Scene,surface:Terrain):Promise<StudioSlot>{
  const [x,z]=CAT_PATROL[0],anchor=new THREE.Group();
  anchor.position.set(x,surface(x,z),z);anchor.rotation.y=.74;
@@ -54,9 +75,16 @@ export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,soli
  let previous=CAT_PATROL.findIndex(([x,z])=>safe(x,z));
  if(previous<0)return;
  let visual:ReturnType<typeof catVisual>;
- try{visual=catVisual(appearance?.model??await loadDefaultCat());}
- catch(error){if(!appearance?.model)throw error;visual=catVisual(await loadDefaultCat());}
- const root=new THREE.Group();root.name='Kucing NPC';root.userData.masterplanRuntimeOnly=true;root.userData.catGait='patroli-santai';
+ try{
+  visual=catVisual(await loadDefaultCat());
+  if(appearance?.model&&!paintCatRig(visual.root,appearance.model.root)){
+   try{visual=catVisual(appearance.model);}catch{/* The bundled rig remains valid. */}
+  }
+ }catch(error){
+  if(!appearance?.model)throw error;
+  visual=catVisual(appearance.model);
+ }
+ const root=new THREE.Group();root.name='Kucing NPC';root.userData.masterplanRuntimeOnly=true;root.userData.catGait='patroli-tapak-v2';
  root.add(visual.root);applyStudioMaterial(visual.root,appearance?.material);
  const shadow=createCharacterContactShadow();shadow.name='Bayangan kontak kucing';
  shadow.scale.set(.48,.86,1);shadow.material.opacity=.40;shadow.position.set(0,.026,.025);shadow.renderOrder=7;root.add(shadow);
@@ -101,7 +129,7 @@ export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,soli
   p.y=surface(p.x,p.z);
   const walked=Math.hypot(p.x-oldX,p.z-oldZ);
   if(walked>0)distance=(distance+walked)%CAT_STEP_CYCLE;
-  const engagement=moving?THREE.MathUtils.smoothstep(walked/Math.max(dt,.001),.018,.15):0;
+  const engagement=moving?THREE.MathUtils.smoothstep(walked/Math.max(dt,.001),.010,.09):0;
   blend=THREE.MathUtils.damp(blend,engagement,moving?9:7,dt);
   if(!gait){idle.setEffectiveWeight(1-blend);trot.setEffectiveWeight(blend).setEffectiveTimeScale(.65);}
   root.userData.catMotion=moving?'walk':'idle';
