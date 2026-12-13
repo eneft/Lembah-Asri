@@ -35,9 +35,15 @@ test('the actual 28-bone cat rig follows four phases with measured stance hold a
    .map(([name,offset,rear])=>({bone:bones.find(b=>b.name===name),offset,rear,lift:0,maxSlip:0}));
  feet.forEach(f=>{f.rest=f.bone.getWorldPosition(new THREE.Vector3());});
  const gait=createCatGait(model);assert.ok(gait);
+ const hips=bones.filter(b=>/^rearLeg\.[RL]_01$/.test(b.name));assert.equal(hips.length,2);
+ const hipY=hips.map(h=>h.getWorldPosition(new THREE.Vector3()).y);
+ assert.ok(catStep(0,0,true).offset-catStep(CAT_STEP_CYCLE*.649,0,true).offset>.175,
+  'hind step should reach at least 17.5 cm through stance');
  for(let i=0;i<=150;i++){
   const d=CAT_STEP_CYCLE*i/150;
   mover.position.set(d*Math.sin(.73),0,d*Math.cos(.73));gait.update(d,1,()=>0);
+  hips.forEach((h,k)=>assert.ok(h.getWorldPosition(new THREE.Vector3()).y>=hipY[k]-.018,
+   'hindquarters stay near rest height through the cycle'));
   for(const f of feet){
    const at=f.bone.getWorldPosition(new THREE.Vector3()),step=catStep(d,f.offset,f.rear);
    assert.ok(at.toArray().every(Number.isFinite));

@@ -84,7 +84,7 @@ export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,soli
   if(!appearance?.model)throw error;
   visual=catVisual(appearance.model);
  }
- const root=new THREE.Group();root.name='Kucing NPC';root.userData.masterplanRuntimeOnly=true;root.userData.catGait='patroli-tapak-v2';
+ const root=new THREE.Group();root.name='Kucing NPC';root.userData.masterplanRuntimeOnly=true;root.userData.catGait='patroli-postur-v3';
  root.add(visual.root);applyStudioMaterial(visual.root,appearance?.material);
  const shadow=createCharacterContactShadow();shadow.name='Bayangan kontak kucing';
  shadow.scale.set(.48,.86,1);shadow.material.opacity=.40;shadow.position.set(0,.026,.025);shadow.renderOrder=7;root.add(shadow);

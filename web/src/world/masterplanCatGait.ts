@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export const CAT_WALK_SPEED=.315;
 const CAT_ACCEL=.58,CAT_BRAKE=.76,CAT_TURN_SPEED=2.65;
-export const CAT_STEP_CYCLE=.235;
+export const CAT_STEP_CYCLE=.275;
 export const CAT_STANCE=.65;
 const TAU=Math.PI*2;
 const {clamp,smoothstep}=THREE.MathUtils;
@@ -81,6 +81,7 @@ export function createCatGait(model:THREE.Object3D){
  if(legs.some(leg=>!leg))return;
  const resolved=legs as NonNullable<(typeof legs)[number]>[];
  const rootY=model.position.y,baseScale=model.scale.y;
+ const spine=lookup('spine_01'),spineRest=spine?.quaternion.clone(),spinePitch=quat();
  const hip=point(),target=point(),ankle=point(),hockTarget=point(),footWorld=point(),bodyWorld=point(),
    axis=point(),knee=point(),tip=point(),blendPole=point(),from=point(),to=point(),origin=point(),best=point();
  const parentQ=quat(),invParent=quat(),worldDelta=quat(),pitchAxis=new THREE.Vector3(1,0,0);
@@ -94,8 +95,11 @@ export function createCatGait(model:THREE.Object3D){
  }
  return {update(distance:number,weight:number,surface:(x:number,z:number)=>number){
   const active=weight>1e-4;
-  const bodyDrop=weight*(.035-.002*Math.cos(TAU*2*distance/CAT_STEP_CYCLE));
+  // Keep the rump higher than in the old crouched walk. A slight forward
+  // pitch preserves room for the front legs without folding the hind legs.
+  const bodyDrop=weight*(.013-.0015*Math.cos(TAU*2*distance/CAT_STEP_CYCLE));
   model.position.y=rootY-bodyDrop;
+  if(spine&&spineRest)spine.quaternion.copy(spineRest).premultiply(spinePitch.setFromAxisAngle(pitchAxis,weight*.073));
   for(const l of resolved){
    l.upper.quaternion.copy(l.rest[0]);l.lower.quaternion.copy(l.rest[1]);l.end.quaternion.copy(l.rest[2]);
    if(l.hock&&l.rest[3])l.hock.quaternion.copy(l.rest[3]);
@@ -118,7 +122,7 @@ export function createCatGait(model:THREE.Object3D){
     joint=l.hock;goal=hockTarget;
     // Flex the hock on recovery. If the desired angle exceeds reach, find
     // the nearest reachable hock angle without translating bones.
-    const flex=.38*step.swing*weight,reach=l.upperLength+l.lowerLength-.0005;
+    const flex=.24*step.swing*weight,reach=l.upperLength+l.lowerLength-.0005;
     const min=Math.abs(l.upperLength-l.lowerLength)+.0005;
     let score=Infinity;
     for(const correction of [0,-.16,.16,-.32,.32,-.48,.48,-.66,.66,-.86,.86,-1.08,1.08]){
