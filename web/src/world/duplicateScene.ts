@@ -13,6 +13,7 @@ import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LAN
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
 import {ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
 import {mountIsland} from './duplicateIsland.ts';
+import {mountIslandWatershed} from './duplicateIslandWater.ts';
 import './duplicateScene.css';
 
 const href='?scene=duplicate';
@@ -77,8 +78,9 @@ export async function mountDuplicateScene(root:HTMLElement){
  const fullIsland=classic&&query.get('stage')!=='2-4';
  const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
  const spawnPt=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
- const overviewAt=fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
- const overviewView=fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
+ const focusFalls=fullIsland&&query.get('view')==='hulu';
+ const overviewAt=focusFalls?new T.Vector3(-21.3,2.7,-19.2):fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
+ const overviewView=focusFalls?new T.Vector3(10.75,14,20.1):fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
  host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden><div class="dup-dpad"><button class="dup-up" data-key="KeyW" aria-label="Maju">▲</button><button class="dup-left" data-key="KeyA" aria-label="Kiri">◀</button><button class="dup-down" data-key="KeyS" aria-label="Mundur">▼</button><button class="dup-right" data-key="KeyD" aria-label="Kanan">▶</button></div><button class="dup-jump" aria-label="Lompat">Lompat</button></div>';
@@ -110,6 +112,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   let lawn:T.Texture|undefined;
   if(classic)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
   const island=fullIsland?mountIsland(scene,lawn):undefined;
+  const tickWatershed=fullIsland?mountIslandWatershed(scene):undefined;
   if(!fullIsland){
   islandFloor(scene,0,(limits.minZ+northEdge)/2,2*xlim,northEdge-limits.minZ,classic?'#83a556':'#919655',lawn);
   islandFloor(scene,0,(southEdge+limits.maxZ)/2,2*xlim,limits.maxZ-southEdge,classic?'#89a052':'#959959',lawn);
@@ -173,6 +176,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   dbg.status='ready';notice.hidden=true;renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);
   let animating=true,frame=0;let update=(dt:number)=>{void dt;};let last=performance.now();let time=0;
   function render(now:number){if(!animating)return;const dt=Math.min(.045,(now-last)/1000);last=now;time+=dt;
+   tickWatershed?.(time);
    for(const m of waterMaps)m.offset.x=time*.011%1;
    for(const c of clouds)c.m.position.x=c.x+Math.sin(time*.075+c.x*.14)*1.8;
    update(dt);orbit.update();renderer.render(scene,camera);frame=requestAnimationFrame(render);

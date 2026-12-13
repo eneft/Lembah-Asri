@@ -17,9 +17,9 @@ export function islandSurfaceGeometry(){
  return new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
 }
 export function islandHillGeometry(){
- const g=new T.PlaneGeometry(23,20.6,38,34).rotateX(-Math.PI/2).translate(ISLAND_HILL.x,0,ISLAND_HILL.z);
+ const g=new T.PlaneGeometry(26.5,35.2,111,146).rotateX(-Math.PI/2).translate(-18.45,0,-17.95);
  const p=g.attributes.position;
- for(let i=0;i<p.count;i++)p.setY(i,hillHeight(p.getX(i),p.getZ(i))+.007);
+ for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,islandLandContains(x,z)?hillHeight(x,z)+.006:-.61);}
  g.computeVertexNormals();return g;
 }
 export function riceFootpathGeometry(){
@@ -63,7 +63,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
   const dx=bx-ax,dz=bz-az,l=Math.hypot(dx,dz),cx=(ax+bx)*.5,cz=(az+bz)*.5;
   const nx=-dz/l,nz=dx/l,dir=islandLandContains(cx+nx*.15,cz+nz*.15)?1:-1;
   const ux=nx*dir,uz=nz*dir;const aa=normals[j],bb=normals[(j+1)%normals.length];
-  if((az===2.5&&bz===2.5)||(az===8.5&&bz===8.5)||(cx<-17&&cz>-1&&cz<8.5)||(cx>24&&cz>=1.60&&cz<10))continue;
+  if((az===2.5&&bz===2.5)||(az===8.5&&bz===8.5)||(cx>-25&&cx< -17&&cz>-1&&cz<8.5)||(cx>24&&cz>=1.60&&cz<10))continue;
   const beach=(cz>19&&cx>15)||(cz>29&&cx>-4&&cx<17);
   const count=Math.max(2,Math.ceil(l/.53)),first=edgePts.length/3;
   for(let k=0;k<=count;k++){
@@ -145,20 +145,16 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
   }
  }
  // Open-sided wooden lookout, placed just off the traversable hilltop.
- const hx=ISLAND_HILL.x-1.75,hz=ISLAND_HILL.z-.58,hy=hillHeight(hx,hz);
+ const hx=ISLAND_HILL.x+.95,hz=ISLAND_HILL.z-.73,hy=hillHeight(hx,hz);
  staticMesh.add(box,hx,hy+.1,hz,3.05,.20,2.8,0,'#9c734e');
  hit.push({x:hx,y:hy+.1,z:hz,hx:1.525,hy:.10,hz:1.4,yaw:0});
- for(const sx of [-1,1])for(const sz of [-1,1])staticMesh.add(post,hx+sx*1.33,hy+1.18,hz+sz*1.18,.158,2.22,.159,0,'#87613e');
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  const x=hx+sx*1.33,z=hz+sz*1.18,base=Math.min(hy,hillHeight(x,z))-.10,top=hy+2.26;
+  staticMesh.add(post,x,(top+base)/2,z,.158,top-base,.159,0,'#87613e');
+ }
  const roof=new T.CylinderGeometry(.09,.71,.95,4);roof.rotateY(Math.PI/4);
  staticMesh.add(roof,hx,hy+2.63,hz,3.6,1.02,3.4,0,'#a8553c');roof.dispose();
  staticMesh.add(box,hx-1.05,hy+.50,hz, .56,.12,1.6,0,'#ae8654');
- // Headwater stones and a short cascade descending into the existing river bed.
- for(let i=0;i<9;i++){
-  const z=-.9+i*.36,x=-20.84+Math.sin(i*.51)*.67;
-  details.add(stone,x-.68,.03+i*.035,z,.85,.46,.69,noise(i)*6.28,rockColors[i%5]);
-  details.add(stone,x+.64,.01+i*.036,z,.74,.45,.61,noise(i+2)*6.28,rockColors[(i+2)%5]);
-  details.add(box,x,-.375-i*.011,z,.62,.036,.43,0,i%2?'#b3d6c6':'#9ec8c0');
- }
  for(const zone of ISLAND_ZONES){
   // Small posts at new areas only; don't obstruct the central access lane.
   if(zone.id!==1&&zone.id!==5&&zone.id!==6)continue;

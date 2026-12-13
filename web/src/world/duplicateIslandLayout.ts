@@ -1,5 +1,6 @@
 import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
 import {classicPlacements} from './duplicateConceptLayout.ts';
+import {nearestHeadwater,watershedHeight} from './duplicateIslandWatershed.ts';
 
 type Point=[number,number];
 export const ISLAND_WORLD={halfX:40,minZ:-46,maxZ:44};
@@ -34,7 +35,7 @@ export function islandLandContains(x:number,z:number){
 export function hillHeight(x:number,z:number){
  const r=Math.hypot((x-ISLAND_HILL.x)/11.5,(z-ISLAND_HILL.z)/10.3);
  const t=Math.max(0,Math.min(1,(1-r)/.82));
- return ISLAND_HILL.top*t*t*(3-2*t);
+ return watershedHeight(x,z,ISLAND_HILL.top*t*t*(3-2*t));
 }
 export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
  {points:[[7,21.8],[7.35,25],[7.0,28.1],[7,30.96]],width:1.55},
@@ -45,13 +46,18 @@ export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
 export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
  if(['Bukit_Latar','Jalur_Bukit','Awan'].includes(p.asset))return false;
  if(p.asset==='Jembatan_Bambu')return true;
- if(p.asset==='Permukaan_Air')return p.x>=-17&&p.x<=27;
+ if(p.asset==='Permukaan_Air')return false;
  if(p.asset==='Tebing_Tepian')return p.x>=-17&&p.x<=23;
  if(p.asset==='Batu_Sungai')return p.x>=-17;
  if(p.z<-16&&p.x>=14&&p.x<=27&&p.z>=-26&&['Pohon_Besar','Kelompok_Pohon_Jauh','Rumah_Desa_Latar'].includes(p.asset))return false;
- return islandLandContains(p.x,p.z);
+ return islandLandContains(p.x,p.z)&&clearHeadwater(p.x,p.z);
 }).map(p=>p.asset==='Rumah_Desa_Latar'&&p.x===17.5&&p.z===-11.55?{...p,x:15.65,z:-15.55}:{...p,y:p.y+hillHeight(p.x,p.z)});
-const add=(asset:string,x:number,z:number,scale=1,yaw=0)=>{if(islandLandContains(x,z))islandPlacements.push({asset,x,z,y:hillHeight(x,z),yaw,scale,sx:1,sz:1});};
+function clearHeadwater(x:number,z:number){
+ if(x>-18.4||z< -30.9||z>-.4)return true;
+ const r=nearestHeadwater(x,z);
+ return r.distance>r.width+(z>-21.1&&z<-17?.95:.47);
+}
+const add=(asset:string,x:number,z:number,scale=1,yaw=0)=>{if(islandLandContains(x,z)&&clearHeadwater(x,z))islandPlacements.push({asset,x,z,y:hillHeight(x,z),yaw,scale,sx:1,sz:1});};
 add('Gudang_Kebun',3.25,27.9,1.22,.28);
 add('Keranjang_Bambu',4.55,29.09,.99,.7);
 add('Keranjang_Bambu',2.42,29.0,.83,1);

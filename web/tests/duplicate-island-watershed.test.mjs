@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {ISLAND_MOUTH,ISLAND_WATER_PATH,ISLAND_WATERFALL} from '../src/world/duplicateIslandWatershed.ts';
+import {hillHeight,islandLandContains,islandPlacements} from '../src/world/duplicateIslandLayout.ts';
+import {islandHillGeometry} from '../src/world/duplicateIsland.ts';
+import {watershedGeometry} from '../src/world/duplicateIslandWater.ts';
+
+test('one descending watershed connects the northwest spring, pool, bridge, and east estuary',()=>{
+ const pts=ISLAND_WATER_PATH;
+ assert.ok(pts[0].y>6.5);
+ assert.ok(ISLAND_WATERFALL.lip-ISLAND_WATERFALL.pool>4);
+ assert.ok(pts.slice(1).every((p,i)=>p.y<=pts[i].y&&Math.hypot(p.x-pts[i].x,p.z-pts[i].z)<10));
+ assert.ok(pts.some(p=>p.x===7&&p.z===5.5&&p.y<0));
+ assert.ok(!islandLandContains(ISLAND_MOUTH.x,ISLAND_MOUTH.z));
+ assert.ok(pts.at(-1).y<ISLAND_MOUTH.sea);
+ assert.equal(islandPlacements.filter(p=>p.asset==='Jembatan_Bambu').length,1);
+ assert.equal(islandPlacements.some(p=>p.asset==='Permukaan_Air'),false);
+ const g=watershedGeometry(),ph=g.getAttribute('position');
+ assert.ok(ph.count>700&&ph.count%6===0);
+ // Every adjacent row shares triangles: only one connected ribbon, including the fall face.
+ assert.equal(g.index.count,(ph.count/6-1)*5*6);
+ assert.ok(Array.from(ph.array).every(Number.isFinite));
+ g.dispose();
+});
+test('the ridge banks stand above the spring channel and the waterfall lip is not buried',()=>{
+ const ground=islandHillGeometry();
+ const mesh=new T.Mesh(ground,new T.MeshBasicMaterial({side:T.DoubleSide}));
+ const cast=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+ assert.ok(hillHeight(-25.3,-27.1)>7);
+ for(const i of [0,2,4,6,8,9,11,13,15,17,20]){
+  const p=ISLAND_WATER_PATH[i];
+  cast.ray.origin.set(p.x,20,p.z);
+  const hit=cast.intersectObject(mesh)[0];
+  assert.ok(hit&&hit.point.y<p.y-.028,`channel point ${i}: water ${p.y}, terrain ${hit?.point.y}`);
+ }
+ ground.dispose();mesh.material.dispose();
+});
