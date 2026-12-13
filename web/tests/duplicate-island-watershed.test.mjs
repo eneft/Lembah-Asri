@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {ISLAND_MOUTH,ISLAND_WATER_PATH,ISLAND_WATERFALL} from '../src/world/duplicateIslandWatershed.ts';
+import {ISLAND_MOUTH,ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_TRIBUTARIES} from '../src/world/duplicateIslandWatershed.ts';
 import {hillHeight,islandLandContains,islandPlacements} from '../src/world/duplicateIslandLayout.ts';
 import {islandHillGeometry} from '../src/world/duplicateIsland.ts';
-import {watershedGeometry} from '../src/world/duplicateIslandWater.ts';
+import {watershedGeometry,mountIslandWatershed} from '../src/world/duplicateIslandWater.ts';
 
 test('one descending watershed connects the northwest spring, pool, bridge, and east estuary',()=>{
  const pts=ISLAND_WATER_PATH;
@@ -36,4 +36,23 @@ test('the ridge banks stand above the spring channel and the waterfall lip is no
   assert.ok(hit&&hit.point.y<p.y-.028,`channel point ${i}: water ${p.y}, terrain ${hit?.point.y}`);
  }
  ground.dispose();mesh.material.dispose();
+});
+
+test('the spring and hillside runnels are visibly smaller than the downstream river',()=>{
+ const p=ISLAND_WATER_PATH;
+ assert.deepEqual([p[0].x,p[0].y,p[0].z],[ISLAND_SPRING.x,ISLAND_SPRING.y,ISLAND_SPRING.z]);
+ assert.ok(p[0].halfWidth<=.06,'water emerges as seepage');
+ const lip=p.find(q=>q.y===ISLAND_WATERFALL.lip);
+ const deck=p.find(q=>q.x===7);
+ assert.ok(lip.halfWidth*2<.38,'upper falls are a narrow trickle');
+ assert.ok(deck.halfWidth/lip.halfWidth>15,'the established river stays wide under the bridge');
+ for(const tributary of ISLAND_TRIBUTARIES){
+  assert.ok(tributary.slice(1).every((v,i)=>v.y<=tributary[i].y));
+  const end=tributary.at(-1),main=p.find(q=>q.x===end.x&&q.z===end.z);
+  assert.ok(main&&Math.abs(main.y-end.y)<.004,'branches join the main creek below the fall');
+ }
+ const scene=new T.Scene(),tick=mountIslandWatershed(scene);
+ tick(4.2);
+ assert.ok(scene.getObjectByName('Mata air dari celah batu'));
+ assert.equal(scene.children.filter(o=>o.name==='Anak aliran dari lereng').length,2);
 });

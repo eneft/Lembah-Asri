@@ -79,7 +79,7 @@ export async function mountDuplicateScene(root:HTMLElement){
  const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
  const spawnPt=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
  const focusFalls=fullIsland&&query.get('view')==='hulu';
- const overviewAt=focusFalls?new T.Vector3(-21.3,2.7,-19.2):fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
+ const overviewAt=focusFalls?new T.Vector3(-22.2,3.05,-21.15):fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
  const overviewView=focusFalls?new T.Vector3(10.75,14,20.1):fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);

@@ -53,18 +53,18 @@ export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
  return islandLandContains(p.x,p.z)&&clearHeadwater(p.x,p.z);
 }).map(p=>p.asset==='Rumah_Desa_Latar'&&p.x===17.5&&p.z===-11.55?{...p,x:15.65,z:-15.55}:{...p,y:p.y+hillHeight(p.x,p.z)});
 function clearHeadwater(x:number,z:number){
- if(x>-18.4||z< -30.9||z>-.4)return true;
+ if(x>-16.6||z< -30.9||z>-.4)return true;
  const r=nearestHeadwater(x,z);
- return r.distance>r.width+(z>-21.1&&z<-17?.95:.47);
+ return r.distance>r.width+(r.tributary?.24:z>-21.1&&z<-17?.87:.47);
 }
 const add=(asset:string,x:number,z:number,scale=1,yaw=0)=>{if(islandLandContains(x,z)&&clearHeadwater(x,z))islandPlacements.push({asset,x,z,y:hillHeight(x,z),yaw,scale,sx:1,sz:1});};
 add('Gudang_Kebun',3.25,27.9,1.22,.28);
 add('Keranjang_Bambu',4.55,29.09,.99,.7);
 add('Keranjang_Bambu',2.42,29.0,.83,1);
 add('Gudang_Kebun',26,-11.5,.94,-.3);
-for(const [x,z,s] of [[-24,-21,.9],[-23,-25,1],[-21,-29,.92],[-17,-31,1.07],[-12,-29,.92],[-8.2,-25,.93],[-26,-17,.9],[-17,-16,.92],[-23,-17,.8],[-18,-29,.74],[-9,-21,.85],[-28,-26,.75],[3,-29,.94],[8,-30,.88],[15,-30,.88],[-22,23,.94],[-15,27,.9],[-8,27,.97],[18,23,.78],[28,15,.84],[30,-13,.77]])add('Pohon_Besar',x,z,s,x*.42);
+for(const [x,z,s] of [[-24,-21,.9],[-23,-25,1],[-21,-29,.92],[-17,-31,1.07],[-12,-29,.92],[-8.2,-25,.93],[-26,-17,.9],[-17,-16,.92],[-25.4,-14.2,.8],[-18,-29,.74],[-9,-21,.85],[-28,-26,.75],[3,-29,.94],[8,-30,.88],[15,-30,.88],[-22,23,.94],[-15,27,.9],[-8,27,.97],[18,23,.78],[28,15,.84],[30,-13,.77]])add('Pohon_Besar',x,z,s,x*.42);
 for(const [x,z,s] of [[-26,-10,.88],[-27,-19,1.12],[-21,-32,.8],[-11,-32,.9],[-3,-28,1.09],[11,-28,.9],[27,-25,.78],[-25,14,.92],[-25,22,.94],[-12,27,.98],[13,25,.87],[25,17,.74]])add('Kelompok_Pohon_Jauh',x,z,s,z*.32);
-for(const [x,z,s] of [[-9,22,1.25],[-6,28,.98],[1.2,29,.93],[11.5,26,1.28],[16,24,1.08],[27,18,1.04],[27,-4,1.04],[28,-15,.98],[-19,-4,1],[-25,-11,.95],[-19,-16,1.14],[-21,-23,.9]])add('Pohon_Pisang_Tanpa_Buah',x,z,s,x*.92);
+for(const [x,z,s] of [[-9,22,1.25],[-6,28,.98],[1.2,29,.93],[11.5,26,1.28],[16,24,1.08],[27,18,1.04],[27,-4,1.04],[28,-15,.98],[-19,-4,1],[-25,-11,.95],[-19,-16,1.14],[-18.5,-29.7,.86]])add('Pohon_Pisang_Tanpa_Buah',x,z,s,x*.92);
 for(let i=0;i<135;i++){
  const a=i*2.39996,x=Math.cos(a)*(10+i%19)+2,z=Math.sin(a)*(16+i%21)-2;
  if((x>14&&z<-10&&z>-26)||(x>3.8&&x<9.5&&z>20)||(x>-15&&x<-10&&z<-12&&z>-24)||Math.abs(x-7)<1.5||i%3===0&&Math.abs(z-5.5)<3.1)continue;
