@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {ISLAND_MOUTH,ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_TRIBUTARIES} from '../src/world/duplicateIslandWatershed.ts';
+import {ISLAND_MOUTH,ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_TRIBUTARIES,ISLAND_UPPER_POOL,ISLAND_UPPER_FEEDERS} from '../src/world/duplicateIslandWatershed.ts';
 import {hillHeight,islandLandContains,islandPlacements} from '../src/world/duplicateIslandLayout.ts';
 import {islandHillGeometry} from '../src/world/duplicateIsland.ts';
 import {watershedGeometry,mountIslandWatershed} from '../src/world/duplicateIslandWater.ts';
@@ -28,7 +28,7 @@ test('the ridge banks stand above the spring channel and the waterfall lip is no
  const ground=islandHillGeometry();
  const mesh=new T.Mesh(ground,new T.MeshBasicMaterial({side:T.DoubleSide}));
  const cast=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
- assert.ok(hillHeight(-25.3,-27.1)>7);
+ assert.ok(hillHeight(-22.2,-30.0)>7);
  for(const i of [0,2,4,6,8,9,11,13,15,17,20]){
   const p=ISLAND_WATER_PATH[i];
   cast.ray.origin.set(p.x,20,p.z);
@@ -38,14 +38,20 @@ test('the ridge banks stand above the spring channel and the waterfall lip is no
  ground.dispose();mesh.material.dispose();
 });
 
-test('the spring and hillside runnels are visibly smaller than the downstream river',()=>{
+test('three upper sources converge before the wide fall without changing the river below',()=>{
  const p=ISLAND_WATER_PATH;
  assert.deepEqual([p[0].x,p[0].y,p[0].z],[ISLAND_SPRING.x,ISLAND_SPRING.y,ISLAND_SPRING.z]);
  assert.ok(p[0].halfWidth<=.06,'water emerges as seepage');
  const lip=p.find(q=>q.y===ISLAND_WATERFALL.lip);
  const deck=p.find(q=>q.x===7);
- assert.ok(lip.halfWidth*2<.38,'upper falls are a narrow trickle');
- assert.ok(deck.halfWidth/lip.halfWidth>15,'the established river stays wide under the bridge');
+ assert.ok(lip.halfWidth*2>=1.25&&lip.halfWidth*2<1.8,'fall returns to the wide version');
+ assert.equal(deck.halfWidth,3.04,'the established river keeps its width under the bridge');
+ assert.ok(ISLAND_UPPER_POOL.y>ISLAND_WATERFALL.lip&&ISLAND_UPPER_POOL.halfWidth>lip.halfWidth);
+ for(const feeder of ISLAND_UPPER_FEEDERS){
+  assert.ok(feeder.slice(1).every((v,i)=>v.y<feeder[i].y),'feeder only flows downhill');
+  const end=feeder.at(-1),pool=ISLAND_UPPER_POOL;
+  assert.ok(end.x===pool.x&&end.z===pool.z&&Math.abs(end.y-pool.y)<.004);
+ }
  for(const tributary of ISLAND_TRIBUTARIES){
   assert.ok(tributary.slice(1).every((v,i)=>v.y<=tributary[i].y));
   const end=tributary.at(-1),main=p.find(q=>q.x===end.x&&q.z===end.z);
@@ -55,4 +61,5 @@ test('the spring and hillside runnels are visibly smaller than the downstream ri
  tick(4.2);
  assert.ok(scene.getObjectByName('Mata air dari celah batu'));
  assert.equal(scene.children.filter(o=>o.name==='Anak aliran dari lereng').length,2);
+ assert.equal(scene.getObjectByName('Kolam hulu tiga aliran').children.filter(o=>o.name==='Anak sungai bukit menuju kolam hulu').length,2);
 });

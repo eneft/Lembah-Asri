@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {hillHeight} from './duplicateIslandLayout.ts';
-import {ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_TRIBUTARIES,type WaterPoint} from './duplicateIslandWatershed.ts';
+import {ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_TRIBUTARIES,ISLAND_UPPER_POOL,ISLAND_UPPER_FEEDERS,type WaterPoint} from './duplicateIslandWatershed.ts';
 const bankColors=['#878c80','#929486','#9a9b87','#777f75','#a7a18c'];
 const stone=new T.DodecahedronGeometry(.62);
 const leaf=new T.IcosahedronGeometry(.56,0);
@@ -62,6 +62,27 @@ export function mountIslandWatershed(scene:T.Scene){
   const tributary=new T.Mesh(watershedGeometry(side),material);
   tributary.name='Anak aliran dari lereng';scene.add(tributary);
  }
+ // Two additional springs feed the upper pool, before a single widened outlet.
+ const upper=new T.Group();upper.name='Kolam hulu tiga aliran';scene.add(upper);
+ const upperRocks=batch(upper);
+ for(const path of ISLAND_UPPER_FEEDERS){
+  const feeder=new T.Mesh(watershedGeometry(path),material);
+  feeder.name='Anak sungai bukit menuju kolam hulu';upper.add(feeder);
+  const p=path[0];
+  upperRocks.add(stone,p.x,p.y+.03,p.z-.20,.35,.32,.39,.33,'#434e43');
+  upperRocks.add(stone,p.x-.25,p.y+.08,p.z-.20,.54,.62,.61,.43,'#8c9180');
+  upperRocks.add(stone,p.x+.22,p.y+.11,p.z-.29,.63,.53,.74,.87,'#969780');
+  upperRocks.add(stone,p.x+.02,p.y+.33,p.z-.29,.81,.31,.53,.27,'#a29e86');
+  upperRocks.add(leaf,p.x+.19,p.y+.42,p.z-.32,.52,.14,.47,.91,'#7d9354');
+ }
+ const pool=ISLAND_UPPER_POOL;
+ for(const side of [-1,1])for(let k=0;k<4;k++){
+  const x=pool.x+side*(1.30+(k%2)*.16),z=pool.z+.22+k*.39;
+  const y=hillHeight(x,z);
+  upperRocks.add(stone,x,y,z,.43+k*.044,.39,.48,k*.67,bankColors[k%5]);
+  if(k%2===0)upperRocks.add(leaf,x+.03,y+.18,z,.43,.11,.37,k*.8,'#809351');
+ }
+ upperRocks.flush('Mata air samping dan tepian kolam hulu');
  const spring=new T.Group();spring.name='Mata air dari celah batu';spring.position.set(ISLAND_SPRING.x,ISLAND_SPRING.y,ISLAND_SPRING.z);scene.add(spring);
  const source=batch(spring);
  // A dark recess between wet boulders makes the first visible drop emerge from rock.
@@ -100,7 +121,7 @@ export function mountIslandWatershed(scene:T.Scene){
  const p=ISLAND_WATER_PATH.reduce((a,b)=>Math.abs(b.z+18.20)<Math.abs(a.z+18.20)?b:a);
  for(let k=0;k<18;k++){
   const v=random(k+90),u=random(k+172);
-  rocks.add(leaf,p.x+(v-.5)*.84,p.y+.025,p.z+(u-.44)*.68,.047+v*.118,.012,.035+u*.068,v*8,k%3===0?'#d7e9de':'#a4d2c6');
+  rocks.add(leaf,p.x+(v-.5)*2.16,p.y+.025,p.z+(u-.44)*.93,.064+v*.15,.012,.048+u*.09,v*8,k%3===0?'#d7e9de':'#a4d2c6');
  }
  rocks.flush('Batu lembap dan buih kolam terjun');
  return (seconds:number)=>{time.value=seconds;};
