@@ -13,6 +13,7 @@ test('one descending watershed connects the northwest spring, pool, bridge, and 
  assert.ok(pts.slice(1).every((p,i)=>p.y<=pts[i].y&&Math.hypot(p.x-pts[i].x,p.z-pts[i].z)<10));
  assert.ok(pts.some(p=>p.x===7&&p.z===5.5&&p.y<0));
  assert.ok(!islandLandContains(ISLAND_MOUTH.x,ISLAND_MOUTH.z));
+ assert.ok(pts.filter(p=>p.y<=0).every(p=>!islandLandContains(p.x,p.z)),'the base terrain never covers the submerged channel');
  assert.ok(pts.at(-1).y<ISLAND_MOUTH.sea);
  assert.equal(islandPlacements.filter(p=>p.asset==='Jembatan_Bambu').length,1);
  assert.equal(islandPlacements.some(p=>p.asset==='Permukaan_Air'),false);

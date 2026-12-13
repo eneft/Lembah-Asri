@@ -148,6 +148,17 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
  const hx=ISLAND_HILL.x+.95,hz=ISLAND_HILL.z-.73,hy=hillHeight(hx,hz);
  staticMesh.add(box,hx,hy+.1,hz,3.05,.20,2.8,0,'#9c734e');
  hit.push({x:hx,y:hy+.1,z:hz,hx:1.525,hy:.10,hz:1.4,yaw:0});
+ const approachX=hx+2.78,deckX=hx+1.51,approachZ=hz+.65;
+ const slope=new T.BufferGeometry();
+ const foot=hillHeight(approachX,approachZ)+.011;
+ slope.setAttribute('position',new T.Float32BufferAttribute([
+  approachX,foot,approachZ+.65,deckX,hy+.204,approachZ+.65,
+  approachX,foot,approachZ-.65,deckX,hy+.204,approachZ-.65,
+ ],3));slope.setIndex([0,2,1,1,2,3]);slope.computeVertexNormals();
+ colliders.push(slope);
+ const ramp=new T.Mesh(slope.clone(),new T.MeshStandardMaterial({color:'#a78b5a',roughness:.99,side:T.DoubleSide}));
+ ramp.name='Pijakan masuk saung';ramp.receiveShadow=true;scene.add(ramp);
+ 
  for(const sx of [-1,1])for(const sz of [-1,1]){
   const x=hx+sx*1.33,z=hz+sz*1.18,base=Math.min(hy,hillHeight(x,z))-.10,top=hy+2.26;
   staticMesh.add(post,x,(top+base)/2,z,.158,top-base,.159,0,'#87613e');

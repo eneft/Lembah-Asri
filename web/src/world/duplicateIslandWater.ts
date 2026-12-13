@@ -41,15 +41,18 @@ export function watershedGeometry(){
 }
 export function mountIslandWatershed(scene:T.Scene){
  const time={value:0};
- const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:0});
+ const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:0,transparent:true,depthWrite:false});
  material.onBeforeCompile=shader=>{
   shader.uniforms.watershedT=time;
-  shader.vertexShader='varying vec2 vWatershed;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWatershed = uv;');
-  shader.fragmentShader='uniform float watershedT; varying vec2 vWatershed;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  shader.vertexShader='varying vec2 vWatershed; varying float vWaterX;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWatershed = uv; vWaterX = position.x;');
+  shader.fragmentShader='uniform float watershedT; varying vec2 vWatershed; varying float vWaterX;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    float wPhase=vWatershed.x*5.4-watershedT*2.75;
    float wRidge=pow(max(0.0,sin(wPhase+sin(vWatershed.y*17.0+vWatershed.x*.55))),9.0);
+   float estuary=smoothstep(25.5,37.0,vWaterX);
    float wMask=0.35+0.65*pow(max(0.0,sin(vWatershed.y*26.5+vWatershed.x*.61)),2.0);
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.89,.84),wRidge*wMask*.20);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.89,.84),wRidge*wMask*.20*(1.0-estuary));
+   float shoreFade=1.0-smoothstep(.73,1.0,abs(vWatershed.y*2.0-1.0));
+   diffuseColor.a *= (1.0-estuary)*mix(1.0,shoreFade,smoothstep(27.0,32.0,vWaterX));
   `);
  };
  material.customProgramCacheKey=()=> 'continuous-island-watershed-v1';
