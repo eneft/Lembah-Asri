@@ -1,0 +1,66 @@
+import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
+import {classicPlacements} from './duplicateConceptLayout.ts';
+
+type Point=[number,number];
+export const ISLAND_WORLD={halfX:40,minZ:-46,maxZ:44};
+export const ISLAND_DOCK={x:7,shoreZ:30.95,endZ:38.2};
+export const ISLAND_HILL={x:-17.6,z:-24.5,top:4.7};
+export const ISLAND_RICE={x:23.5,z:-18.5,count:5};
+export const ISLAND_ZONES=[
+ {id:1,name:'Dermaga Selatan',x:7,z:37.1},
+ {id:2,name:'Rumah, Kebun & Kandang',x:-4,z:15.2},
+ {id:3,name:'Jembatan Bambu',x:7,z:5.5},
+ {id:4,name:'Pasar & Kampung',x:7,z:-5.1},
+ {id:5,name:'Sawah Terasering',x:23.5,z:-22},
+ {id:6,name:'Bukit Pandang',x:ISLAND_HILL.x,z:ISLAND_HILL.z},
+] as const;
+// A concave coast: the two river banks meet at the inland head, not in the sea.
+export const ISLAND_COAST:Point[]=[
+ [-1,31.1],[-6,32.8],[-13,31.9],[-18,28.8],[-24,25.7],[-27.4,21.5],[-29.8,16.2],[-30.1,10.1],[-28.9,4.2],[-31.3,-1.7],
+ [-31.8,-8.4],[-33.1,-15.4],[-31.7,-22.6],[-28.7,-30],[-23.3,-34.7],[-17.5,-37.6],[-10.4,-36.8],[-3.7,-32.9],[4.1,-34.5],[11.6,-36],
+ [18.1,-33.4],[24.9,-31.4],[29.1,-26.9],[32.9,-20.7],[34.1,-14.9],[32.6,-8.1],[33.8,-3.4],[31.5,-.1],[29.9,1.65],[25,2.5],[18,2.5],
+ [12,2.5],[7,2.5],[1.7,2.5],[-6,2.5],[-13,2.5],[-17.3,2.42],[-18.7,1.05],[-20.4,-.45],[-22.2,-.04],[-22.9,2.51],[-22.2,5.75],[-20.6,7.58],
+ [-17,8.48],[-11,8.5],[-4,8.5],[3,8.5],[7,8.5],[12,8.5],[18,8.5],[24,8.56],[28.4,9.16],[30.2,10.8],[32.4,14.2],[31.3,18.3],[29.8,22],[27,24.9],
+ [22.8,24.6],[18.8,26.1],[15.9,29.4],[12.5,31.15],[8.6,31.12],[5.5,30.97],[2.9,30.43],
+];
+export function islandLandContains(x:number,z:number){
+ let hit=false;
+ for(let i=0,j=ISLAND_COAST.length-1;i<ISLAND_COAST.length;j=i++){
+  const a=ISLAND_COAST[i],b=ISLAND_COAST[j];
+  if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+ }
+ return hit;
+}
+export function hillHeight(x:number,z:number){
+ const r=Math.hypot((x-ISLAND_HILL.x)/11.5,(z-ISLAND_HILL.z)/10.3);
+ const t=Math.max(0,Math.min(1,(1-r)/.82));
+ return ISLAND_HILL.top*t*t*(3-2*t);
+}
+export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
+ {points:[[7,21.8],[7.35,25],[7.0,28.1],[7,30.96]],width:1.55},
+ {points:[[7,24],[12.1,23.25],[17,22.45],[21.6,21.6],[25.3,21.03]],width:1.05},
+ {points:[[7,.95],[10.4,1.61],[15.4,.66],[16.8,-3.1],[18.65,-5.9],[19.85,-8.08],[18.70,-10.5]],width:1.05},
+ {points:[[7,1.45],[3.8,1.55],[.5,.86],[-2.7,-2.5],[-5.7,-6.3],[-7.3,-10.9],[-8.25,-13.6],[-11.8,-13.83],[-13.55,-16.25],[-11.9,-19.1],[-12.1,-22.7],[-14.2,-24.2],[-17.6,-24.5]],width:.91,hill:true},
+];
+export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
+ if(['Bukit_Latar','Jalur_Bukit','Awan'].includes(p.asset))return false;
+ if(p.asset==='Jembatan_Bambu')return true;
+ if(p.asset==='Permukaan_Air')return p.x>=-17&&p.x<=27;
+ if(p.asset==='Tebing_Tepian')return p.x>=-17&&p.x<=23;
+ if(p.asset==='Batu_Sungai')return p.x>=-17;
+ if(p.z<-16&&p.x>=14&&p.x<=27&&p.z>=-26&&['Pohon_Besar','Kelompok_Pohon_Jauh','Rumah_Desa_Latar'].includes(p.asset))return false;
+ return islandLandContains(p.x,p.z);
+}).map(p=>p.asset==='Rumah_Desa_Latar'&&p.x===17.5&&p.z===-11.55?{...p,x:15.65,z:-15.55}:{...p,y:p.y+hillHeight(p.x,p.z)});
+const add=(asset:string,x:number,z:number,scale=1,yaw=0)=>{if(islandLandContains(x,z))islandPlacements.push({asset,x,z,y:hillHeight(x,z),yaw,scale,sx:1,sz:1});};
+add('Gudang_Kebun',3.25,27.9,1.22,.28);
+add('Keranjang_Bambu',4.55,29.09,.99,.7);
+add('Keranjang_Bambu',2.42,29.0,.83,1);
+add('Gudang_Kebun',26,-11.5,.94,-.3);
+for(const [x,z,s] of [[-24,-21,.9],[-23,-25,1],[-21,-29,.92],[-17,-31,1.07],[-12,-29,.92],[-8.2,-25,.93],[-26,-17,.9],[-17,-16,.92],[-23,-17,.8],[-18,-29,.74],[-9,-21,.85],[-28,-26,.75],[3,-29,.94],[8,-30,.88],[15,-30,.88],[-22,23,.94],[-15,27,.9],[-8,27,.97],[18,23,.78],[28,15,.84],[30,-13,.77]])add('Pohon_Besar',x,z,s,x*.42);
+for(const [x,z,s] of [[-26,-10,.88],[-27,-19,1.12],[-21,-32,.8],[-11,-32,.9],[-3,-28,1.09],[11,-28,.9],[27,-25,.78],[-25,14,.92],[-25,22,.94],[-12,27,.98],[13,25,.87],[25,17,.74]])add('Kelompok_Pohon_Jauh',x,z,s,z*.32);
+for(const [x,z,s] of [[-9,22,1.25],[-6,28,.98],[1.2,29,.93],[11.5,26,1.28],[16,24,1.08],[27,18,1.04],[27,-4,1.04],[28,-15,.98],[-19,-4,1],[-25,-11,.95],[-19,-16,1.14],[-21,-23,.9]])add('Pohon_Pisang_Tanpa_Buah',x,z,s,x*.92);
+for(let i=0;i<135;i++){
+ const a=i*2.39996,x=Math.cos(a)*(10+i%19)+2,z=Math.sin(a)*(16+i%21)-2;
+ if((x>14&&z<-10&&z>-26)||(x>3.8&&x<9.5&&z>20)||(x>-15&&x<-10&&z<-12&&z>-24)||Math.abs(x-7)<1.5||i%3===0&&Math.abs(z-5.5)<3.1)continue;
+ add(i%7===0?'Bunga_Liar':i%3===0?'Semak':'Rumpun_Rumput',x,z,.58+(i%11)*.047,a);
+}

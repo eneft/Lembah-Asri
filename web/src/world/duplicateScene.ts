@@ -11,6 +11,8 @@ import hill from './duplicateSceneHill.json';
 import {duplicateAssetNames,duplicatePlacements,DUPLICATE_RIVER,DUPLICATE_SPAWN,DUPLICATE_WORLD} from './duplicateSceneLayout.ts';
 import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LANES} from './duplicateConceptLayout.ts';
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
+import {ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
+import {mountIsland} from './duplicateIsland.ts';
 import './duplicateScene.css';
 
 const href='?scene=duplicate';
@@ -43,7 +45,7 @@ function softMap(mat:T.MeshStandardMaterial,strength:number){
  mat.customProgramCacheKey=()=>`concept-map-${strength}`;
 }
 /** The sculpted tile GLBs carry center detail. This color layer joins their edges. */
-function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.011){
+function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.011,elevate?:(x:number,z:number)=>number){
  const curves=new T.CatmullRomCurve3(pts.map(([x,z])=>new T.Vector3(x,0,z)));
  const pos:number[]=[],indices:number[]=[],colors:number[]=[];const steps=pts.length*8;
  const edges=[-1,-.70,-.31,.28,.68,1];const grass=new T.Color('#8a9651'),earth=new T.Color('#b89765');
@@ -52,7 +54,7 @@ function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.01
   const span=width*(.91+.09*Math.sin(i*.63)+.037*Math.cos(i*1.13));
   for(const u of edges){
    const p=c.clone().addScaledVector(new T.Vector3(-d.z,0,d.x),span*u);
-   pos.push(p.x,level,p.z);
+   pos.push(p.x,level+(elevate?.(p.x,p.z)??0),p.z);
    const hue=grass.clone().lerp(earth,Math.min(1,Math.max(0,(1-Math.abs(u))/.53)));
    hue.multiplyScalar(.97+.031*Math.sin(i*.72+u*7));colors.push(hue.r,hue.g,hue.b);
   }
@@ -72,14 +74,15 @@ function shadowBlob(){
 }
 export async function mountDuplicateScene(root:HTMLElement){
  const query=new URLSearchParams(location.search),classic=query.get('map')==='konsep-lama';
- const placements=classic?classicPlacements:duplicatePlacements;
- const spawnPt=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
- const overviewAt=classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
- const overviewView=classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
- const returnRoute=classic?'?scene=duplicate&map=konsep-lama':href;
+ const fullIsland=classic&&query.get('stage')!=='2-4';
+ const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
+ const spawnPt=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
+ const overviewAt=fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
+ const overviewView=fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
+ const returnRoute=classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
  host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden><div class="dup-dpad"><button class="dup-up" data-key="KeyW" aria-label="Maju">▲</button><button class="dup-left" data-key="KeyA" aria-label="Kiri">◀</button><button class="dup-down" data-key="KeyS" aria-label="Mundur">▼</button><button class="dup-right" data-key="KeyD" aria-label="Kanan">▶</button></div><button class="dup-jump" aria-label="Lompat">Lompat</button></div>';
- if(classic){host.querySelector('h1')!.textContent='Konsep Lama';host.querySelector('.dup-title small')!.textContent='LEMBAH ASRI · PULAU · AREA 2–4';}
+ if(classic){host.querySelector('h1')!.textContent='Konsep Lama';host.querySelector('.dup-title small')!.textContent=fullIsland?'LEMBAH ASRI · PULAU · 6 AREA':'LEMBAH ASRI · PULAU · AREA 2–4';}
  const mapSwitch=document.createElement('a');mapSwitch.href=classic?href:'?scene=duplicate&map=konsep-lama';
  mapSwitch.textContent=classic?'Duplicate Scene':'Konsep Lama';
  host.querySelector('nav')!.prepend(mapSwitch);
@@ -91,34 +94,43 @@ export async function mountDuplicateScene(root:HTMLElement){
   const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=classic?1.01:1.04;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
   renderer.domElement.tabIndex=0;renderer.domElement.setAttribute('aria-label','Pemandangan desa versi aset baru');host.prepend(renderer.domElement);
-  const scene=new T.Scene();scene.background=new T.Color(classic?'#a8d4e5':'#cbe3e1');scene.fog=new T.FogExp2(classic?'#b8d9d6':'#cfdfd3',classic?.0088:.011);
+  const scene=new T.Scene();scene.background=new T.Color(classic?'#a8d4e5':'#cbe3e1');scene.fog=new T.FogExp2(classic?'#b8d9d6':'#cfdfd3',fullIsland?.0041:classic?.0088:.011);
   scene.add(new T.HemisphereLight('#fff1dd','#a9a5a0',classic?1.91:2.23));
   const sun=new T.DirectionalLight('#fff0d4',2.24);sun.position.set(-22,35,classic?23:19);sun.target.position.set(0,0,classic?9:-1);scene.add(sun,sun.target);
-  Object.assign(sun.shadow.camera,{left:-24,right:24,top:23,bottom:-23,near:.5,far:82});
-  sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.bias=-.00045;sun.shadow.normalBias=.032;sun.shadow.radius=2;sun.shadow.camera.updateProjectionMatrix();
-  const camera=new T.PerspectiveCamera(43,1,.15,140);
+  Object.assign(sun.shadow.camera,fullIsland?{left:-44,right:44,top:40,bottom:-42,near:.5,far:125}:{left:-24,right:24,top:23,bottom:-23,near:.5,far:82});
+  sun.castShadow=true;sun.shadow.mapSize.set(fullIsland?2048:1536,fullIsland?2048:1536);sun.shadow.bias=-.00045;sun.shadow.normalBias=.032;sun.shadow.radius=2;sun.shadow.camera.updateProjectionMatrix();
+  const camera=new T.PerspectiveCamera(43,1,.15,fullIsland?360:140);
   const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.09;orbit.enablePan=false;orbit.maxPolarAngle=Math.PI*.464;orbit.minPolarAngle=.23;
-  orbit.minDistance=22;orbit.maxDistance=85;orbit.target.copy(overviewAt);camera.position.copy(overviewAt).add(overviewView);orbit.update();
-  function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+  orbit.minDistance=22;orbit.maxDistance=fullIsland?210:85;orbit.target.copy(overviewAt);camera.position.copy(overviewAt).add(overviewView);orbit.update();
+  function frameOverview(){const scale=fullIsland?Math.max(1,.85/Math.max(.42,camera.aspect)):1;camera.position.copy(overviewAt).addScaledVector(overviewView,scale);orbit.update();}
+  let lastAspect=0;
+  function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(fullIsland&&dbg.view==='overview'&&Math.abs(camera.aspect-lastAspect)>.10)frameOverview();lastAspect=camera.aspect;}
   const ro=new ResizeObserver(resize);ro.observe(host);resize();
   const northEdge=river.z-river.half,southEdge=river.z+river.half,xlim=limits.halfX;
   let lawn:T.Texture|undefined;
   if(classic)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
+  const island=fullIsland?mountIsland(scene,lawn):undefined;
+  if(!fullIsland){
   islandFloor(scene,0,(limits.minZ+northEdge)/2,2*xlim,northEdge-limits.minZ,classic?'#83a556':'#919655',lawn);
   islandFloor(scene,0,(southEdge+limits.maxZ)/2,2*xlim,limits.maxZ-southEdge,classic?'#89a052':'#959959',lawn);
   islandFloor(scene,0,classic?limits.minZ-10:-30.8,classic?94:87,classic?20:19.6,'#829157',lawn);
   islandFloor(scene,0,limits.maxZ+7,classic?94:87,14,'#829157',lawn);
   for(const side of [-1,1])islandFloor(scene,side*(xlim+7),-.05,14,limits.maxZ-limits.minZ,'#869554',lawn);
+  }
   if(classic){
-   for(const {points,width,level} of CONCEPT_LANES)paintedTrail(scene,points,width,level);
+   for(const {points,width,level} of (fullIsland?CONCEPT_LANES.slice(0,-1):CONCEPT_LANES))paintedTrail(scene,points,width,level);
+   if(fullIsland)for(const t of ISLAND_TRAILS)paintedTrail(scene,t.points,t.width,t.hill?.029:.012,t.hill?hillHeight:undefined);
   }else{
    paintedTrail(scene,[[4,8.5],[4,12],[4,16],[4.1,21]],1.30);
    paintedTrail(scene,[[4,2.5],[4,.8],[1.6,-.46],[-1.3,-.54],[-4,-.50],[-4,-1.48]],1.13);
    paintedTrail(scene,[[4,.8],[5.9,-2.5],[5.7,-6.25],[5.75,-10.8],[5.94,-13.55]],1.1);
   }
+  if(!fullIsland){
   const liner=new T.Mesh(new T.PlaneGeometry(classic?78:57,6.35).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:classic?'#4e8a8b':'#6e9d7e',roughness:1}));
   liner.position.set(0,-.55,river.z);scene.add(liner);
-  const conceptHits=classic?mountDuplicateConceptDressing(scene):[];
+  }
+  const conceptHits=classic?mountDuplicateConceptDressing(scene,fullIsland):[];
+  if(island)conceptHits.push(...island.hit);
   const bases=new Map<string,T.Group>(),loader=new GLTFLoader();
   const anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
   const waterMaps=new Set<T.Texture>();const clouds:{m:T.Object3D;x:number}[]=[];
@@ -173,9 +185,19 @@ export async function mountDuplicateScene(root:HTMLElement){
    const world=new RAPIER.World({x:0,y:-9.81,z:0});world.timestep=1/60;const fixed=world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
    const qY=new T.Quaternion(),q=new T.Quaternion(),zUp=new T.Vector3(0,1,0),v=new T.Vector3();
    function box(x:number,y:number,z:number,w:number,h:number,d:number){world.createCollider(RAPIER.ColliderDesc.cuboid(w,h,d).setTranslation(x,y,z),fixed);}
+   if(island){
+    for(const g of island.colliders){
+     const a=g.getAttribute('position'),positions=new Float32Array(a.count*3);
+     for(let i=0;i<a.count;i++){positions[i*3]=a.getX(i);positions[i*3+1]=a.getY(i);positions[i*3+2]=a.getZ(i);}
+     const indices=g.index?Uint32Array.from(g.index.array):Uint32Array.from({length:a.count},(_,i)=>i);
+     world.createCollider(RAPIER.ColliderDesc.trimesh(positions,indices,RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
+     g.dispose();
+    }
+   }else{
    box(0,-.35,(limits.minZ+northEdge)/2,xlim,.35,(northEdge-limits.minZ)/2);
    box(0,-.35,(southEdge+limits.maxZ)/2,xlim,.35,(limits.maxZ-southEdge)/2);
    box(xlim,1,0,.42,3,30);box(-xlim,1,0,.42,3,30);box(0,1,limits.minZ,.42+xlim,3,.42);box(0,1,limits.maxZ,.42+xlim,3,.42);
+   }
    const authored:Record<string,readonly {type:string,center:number[],halfExtents?:number[],radius?:number,height?:number,rotation?:number[]}[]>=shapes.assets;
    const solids={...authored,
     Pohon_Besar:[{type:'cylinder',center:[.1125,1.3685,.0358],radius:.51,height:2.42}],
@@ -218,9 +240,9 @@ export async function mountDuplicateScene(root:HTMLElement){
     follow=f;dbg.view=f?'play':'overview';actor.visible=f;shadow.visible=f;keys.clear();jumpQueued=false;
     viewButton.textContent=f?'Lihat peta':'Jelajahi';
     touch.hidden=!f;footer.textContent=f?'WASD / Panah · Shift lari · Spasi lompat · Geser kamera':'Geser untuk putar kamera · Scroll untuk zoom';
-    orbit.minDistance=f?7:22;orbit.maxDistance=f?20:85;
+    orbit.minDistance=f?7:22;orbit.maxDistance=f?20:fullIsland?210:85;
     orbit.target.copy(f?actor.position.clone().add(new T.Vector3(0,.88,0)):overviewAt);
-    camera.position.copy(orbit.target).add(f?followOffset:overviewView);orbit.update();if(f)renderer.domElement.focus({preventScroll:true});
+    if(f){camera.position.copy(orbit.target).add(followOffset);orbit.update();renderer.domElement.focus({preventScroll:true});}else frameOverview();
    }
    function reset(){const s=spawn();body.setTranslation(s,true);body.setNextKinematicTranslation(s);vy=0;grounded=false;}
    actor.position.set(spawnPt.x,0,spawnPt.z);

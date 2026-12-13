@@ -2,7 +2,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {CONCEPT_BRIDGE_X,CONCEPT_MARKET,CONCEPT_MOSQUE,CONCEPT_PEN} from './duplicateConceptLayout.ts';
 
-type HitBox={x:number;y:number;z:number;hx:number;hy:number;hz:number;yaw:number};
+export type HitBox={x:number;y:number;z:number;hx:number;hy:number;hz:number;yaw:number};
 function hash(i:number){const v=Math.sin(31.879*i+.89)*28119.813;return v-Math.floor(v);}
 const C=(x:string)=>new T.Color(x);
 const palette={
@@ -11,7 +11,7 @@ const palette={
  crop:['#648d35','#9eac46','#55783d','#a3a449','#446f32','#6e9443'],
  flowers:['#edd768','#fbf2cf','#df8a88','#efab64','#eccf5c']
 };
-function batch(parent:T.Object3D,cast=true){
+export function batch(parent:T.Object3D,cast=true){
  const buff:T.BufferGeometry[]=[];
  function add(g:T.BufferGeometry,x:number,y:number,z:number,sx:number,sy:number,sz:number,ay:number,col:string,az=0,ax=0){
   const b=g.index?g.toNonIndexed():g.clone(),p=b.getAttribute('position'),colors:number[]=[];
@@ -38,12 +38,12 @@ function topCloth(span:number,depth:number,sag:number){
  g.computeVertexNormals();return g;
 }
 
-export function mountDuplicateConceptDressing(scene:T.Scene):HitBox[]{
+export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false):HitBox[]{
  const hit:HitBox[]=[];
  const stat=batch(scene),light=batch(scene,false),plants=batch(scene,false);
  // Stone revetments with individual staggered caps. The bridge opening remains clear.
  for(const z of [2.6,8.39])for(let i=0;i<94;i++){
-  const x=-24.8+.54*i;if(Math.abs(x-7)<1.33)continue;
+  const x=-24.8+.54*i;if(Math.abs(x-7)<1.33||(fullIsland&&(x< -17||x>24)))continue;
   for(let row=0;row<2;row++){
    const k=i+row*97,X=x+(row===0?.14:0)+(hash(k)-.5)*.083;
    light.add(rock,X,-.44+.31*row+(hash(k+77)-.5)*.072,z+(hash(k+209)-.5)*.17,.58+hash(k+6)*.10,.32+hash(k+69)*.08,.51,hash(k+22)*7,palette.stone[k%6],(hash(k+32)-.5)*.4);
@@ -173,7 +173,7 @@ export function mountDuplicateConceptDressing(scene:T.Scene):HitBox[]{
   hit.push({x:X,y:.99,z:Z,hx:.067,hy:.99,hz:.067,yaw:0});
  }
  // Small terraces, subtle ridges, and lime-green seedlings behind the market.
- for(let tier=0;tier<6;tier++){
+ for(let tier=0;!fullIsland&&tier<6;tier++){
   const X=10.4+(tier%2)*.62,Z=-21.5+tier*1.22;
   const t=(6-tier)*.055;
   light.add(box,X,t*.5,Z,8.4-t*.3,t,.99,0,['#919653','#9aa15d','#8a9554'][tier%3]);

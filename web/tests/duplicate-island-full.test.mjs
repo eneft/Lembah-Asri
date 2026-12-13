@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as THREE from 'three';
+import R from "../node_modules/@dimforge/rapier3d-compat/rapier.es.js";
+import {CONCEPT_SPAWN,CONCEPT_MOSQUE} from '../src/world/duplicateConceptLayout.ts';
+import {ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,islandPlacements,islandLandContains} from '../src/world/duplicateIslandLayout.ts';
+import {mountIsland} from '../src/world/duplicateIsland.ts';
+import {mountDuplicateConceptDressing} from '../src/world/duplicateConceptDressing.ts';
+
+test('all six zones form one walkable island with an open river mouth and coast',async()=>{
+ assert.deepEqual(ISLAND_ZONES.map(p=>p.id),[1,2,3,4,5,6]);
+ assert.ok(islandLandContains(-24,5.5),'the two banks connect on land upstream');
+ assert.ok(!islandLandContains(34,5.5),'the mouth is water, not land');
+ assert.ok(!islandLandContains(7,37),'the jetty projects into the sea');
+ await R.init();
+ const scene=new THREE.Scene();
+ const island=mountIsland(scene);
+ const dressing=[...mountDuplicateConceptDressing(scene,true),...island.hit];
+ assert.equal(scene.children.filter(o=>o.name.startsWith('Los pasar')).length,4);
+ assert.equal(scene.children.filter(o=>o.name==='Perahu nelayan').length,2);
+ assert.ok(scene.getObjectByName('Masjid kampung'));
+ const world=new R.World({x:0,y:-9.81,z:0});
+ try{
+ const catalog=JSON.parse(readFileSync(new URL('../src/world/duplicateSceneColliders.json',import.meta.url))).assets;
+ world.timestep=1/60;
+ const fixed=world.createRigidBody(R.RigidBodyDesc.fixed());
+ const box=(x,y,z,hx,hy,hz,yaw=0)=>world.createCollider(R.ColliderDesc.cuboid(hx,hy,hz).setTranslation(x,y,z).setRotation({x:0,y:Math.sin(yaw/2),z:0,w:Math.cos(yaw/2)}),fixed);
+ for(const g of island.colliders){
+  const p=g.getAttribute('position'),positions=Float32Array.from(p.array);
+  const indices=g.index?Uint32Array.from(g.index.array):Uint32Array.from({length:p.count},(_,i)=>i);
+  world.createCollider(R.ColliderDesc.trimesh(positions,indices,R.TriMeshFlags.FIX_INTERNAL_EDGES),fixed);
+  g.dispose();
+ }
+ for(const hit of dressing)box(hit.x,hit.y,hit.z,hit.hx,hit.hy,hit.hz,hit.yaw);
+ Object.assign(catalog,{
+  Pohon_Besar:[{type:'cylinder',center:[.1125,1.3685,.0358],radius:.51,height:2.42}],
+  Pohon_Pisang_Tanpa_Buah:[{type:'cylinder',center:[.064,.7117,.1552],radius:.24,height:1.4}],
+  Bedengan_Sayur:[{type:'box',center:[0,.07,0],halfExtents:[1.66,.12,1.33]}],
+  Bangku_Kayu:[{type:'box',center:[0,.41,0],halfExtents:[.56,.41,.24]}],
+ });
+ const axis=new THREE.Vector3(0,1,0);
+ for(const p of islandPlacements){
+  const q=new THREE.Quaternion().setFromAxisAngle(axis,p.yaw);
+  for(const c of catalog[p.asset]??[]){
+   const v=new THREE.Vector3(c.center[0]*p.scale*p.sx,c.center[1]*p.scale,c.center[2]*p.scale*p.sz).applyQuaternion(q);
+   const r=c.rotation?q.clone().multiply(new THREE.Quaternion(...c.rotation)):q;
+   const d=c.type==='box'?R.ColliderDesc.cuboid(c.halfExtents[0]*p.scale*p.sx,c.halfExtents[1]*p.scale,c.halfExtents[2]*p.scale*p.sz):R.ColliderDesc.cylinder(c.height*p.scale/2,c.radius*p.scale);
+   world.createCollider(d.setTranslation(p.x+v.x,p.y+v.y,p.z+v.z).setRotation(r),fixed);
+  }
+ }
+ const body=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(CONCEPT_SPAWN.x,.87,CONCEPT_SPAWN.z));
+ const capsule=world.createCollider(R.ColliderDesc.capsule(.56,.28),body);
+ const controller=world.createCharacterController(.012);
+ controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);controller.setMaxSlopeClimbAngle(Math.PI/3);
+ world.step();let vy=0,ground=false;
+ function walk(x,z,label){
+  for(let i=0;i<600;i++){
+   const p=body.translation(), dx=x-p.x,dz=z-p.z,l=Math.hypot(dx,dz);
+   if(l<.07)return p;
+   vy=Math.max(-11,vy-9.81/60);
+   controller.computeColliderMovement(capsule,{x:dx/l*3.15/60,y:(ground?Math.min(vy,-1.85):vy)/60,z:dz/l*3.15/60});
+   const m=controller.computedMovement();ground=controller.computedGrounded();if(ground&&vy<0)vy=0;
+   body.setNextKinematicTranslation({x:p.x+m.x,y:p.y+m.y,z:p.z+m.z});world.step();
+  }
+  assert.fail(label+' blocked at '+JSON.stringify(body.translation()));
+ }
+ walk(7.05,24,'South lane');
+ assert.ok(walk(ISLAND_DOCK.x,37.1,'Jetty deck').y>1.05);
+ walk(7,16,'Return from dock');walk(7,14.38,'Pen approach');walk(10.4,14.38,'Open pen gate');
+ walk(7,14.38,'Leave pen');walk(7,15.35,'Yard path');walk(-7.5,15.35,'House lane');
+ assert.ok(walk(-7.5,13.31,'House porch').y>1.27);
+ walk(-7.5,15.35,'House lane');walk(7,15.35,'Bridge approach');
+ assert.ok(walk(7,5.5,'Bamboo bridge').y>1.12,JSON.stringify(body.translation()));
+ assert.ok(walk(7,-2.38,'Market aisle').y<1.01);
+ assert.ok(walk(7,CONCEPT_MOSQUE.z+3.18,'Village forecourt').y<1.1);
+ walk(7,1.52,'Market boardwalk');
+ for(const [x,z] of [[12,1.56],[15.4,.66],[16.8,-3.1],[18.65,-5.9],[19.85,-8.08],[18.7,-10.5],[18.78,-14.0],[18.54,-19.5],[18.53,-22],[18.80,-25.5]])walk(x,z,'East rice lane');
+ assert.ok(body.translation().y>2.2,'rice viewpoint is elevated');
+ for(const [x,z] of [[18.53,-22],[18.54,-19.5],[18.78,-14],[18.7,-10.5],[19.85,-8.08],[18.65,-5.9],[16.8,-3.1],[15.4,.66],[12,1.56],[7,1.45],[3.8,1.55],[.5,.86],[-2.7,-2.5],[-5.7,-6.3],[-7.3,-10.9],[-8.25,-13.6],[-11.8,-13.83],[-13.55,-16.25],[-11.9,-19.1],[-12.1,-22.7],[-14.2,-24.2],[ISLAND_HILL.x,ISLAND_HILL.z]])walk(x,z,'Hill approach and ascent');
+ assert.ok(body.translation().y>5.2,'hill can be climbed without jumping');
+ }finally{world.free();}
+});
