@@ -75,6 +75,7 @@ function shadowBlob(){
  return m;
 }
 const islandAtlasModels=new Set(['Pohon_Besar','Pohon_Pisang_Tanpa_Buah','Kelompok_Pohon_Jauh','Semak','Rumpun_Rumput','Bunga_Liar']);
+const islandBranchVariants=new Set(['Pohon_Besar','Kelompok_Pohon_Jauh']);
 function islandKitLoader(){
  const manager=new T.LoadingManager(),source=new T.TextureLoader(manager),decoded=new Map<string,Promise<T.Texture>>();
  class SharedAtlasLoader extends T.TextureLoader {
@@ -95,9 +96,9 @@ export async function mountDuplicateScene(root:HTMLElement){
  const fullIsland=classic&&query.get('stage')!=='2-4';
  const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
  const spawnPt=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
- const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara';
- const overviewAt=focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
- const overviewView=focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
+ const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara',focusTrees=fullIsland&&query.get('view')==='pohon';
+ const overviewAt=focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):focusTrees?new T.Vector3(-8,2.85,27):fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
+ const overviewView=focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):focusTrees?new T.Vector3(7.3,3.7,11.5):fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
  host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden aria-label="Kontrol sentuh"><div class="dup-stick" role="group" aria-label="Joystick jalan"><span class="dup-stick-knob" aria-hidden="true"></span></div><div class="dup-actions"><button type="button" class="dup-run" aria-label="Tahan untuk lari">Lari</button><button type="button" class="dup-jump" aria-label="Lompat">Lompat</button></div></div>';
@@ -120,7 +121,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   sun.castShadow=true;sun.shadow.mapSize.set(fullIsland?2048:1536,fullIsland?2048:1536);sun.shadow.bias=-.00045;sun.shadow.normalBias=.032;sun.shadow.radius=2;sun.shadow.camera.updateProjectionMatrix();
   const camera=new T.PerspectiveCamera(43,1,.15,fullIsland?360:140);
   const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.09;orbit.enablePan=false;orbit.maxPolarAngle=Math.PI*.464;orbit.minPolarAngle=.23;
-  orbit.minDistance=22;orbit.maxDistance=fullIsland?210:85;orbit.target.copy(overviewAt);camera.position.copy(overviewAt).add(overviewView);orbit.update();
+  orbit.minDistance=focusTrees?7:22;orbit.maxDistance=fullIsland?210:85;orbit.target.copy(overviewAt);camera.position.copy(overviewAt).add(overviewView);orbit.update();
   function frameOverview(){const scale=fullIsland?Math.max(1,.85/Math.max(.42,camera.aspect)):1;camera.position.copy(overviewAt).addScaledVector(overviewView,scale);orbit.update();}
   let lastAspect=0;
   function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(fullIsland&&dbg.view==='overview'&&Math.abs(camera.aspect-lastAspect)>.10)frameOverview();lastAspect=camera.aspect;}
@@ -162,7 +163,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   const assetNames=fullIsland?[...new Set(placements.map(p=>p.asset))]:duplicateAssetNames;
   await Promise.all(assetNames.map(async name=>{
    const shared=fullIsland&&!import.meta.env.DEV&&islandAtlasModels.has(name);
-   const {scene:model}=await loader.loadAsync('./models/'+(shared?'island-vegetation-v1/':'duplicate-scene/')+name+'.glb');
+   const assetName=shared&&islandBranchVariants.has(name)?name+'-cabang-v4':name;
+   const {scene:model}=await loader.loadAsync('./models/'+(shared?'island-vegetation-v1/':'duplicate-scene/')+assetName+'.glb');
    let geometry=0,cutout=false;
    model.traverse(m=>{
     if(!(m instanceof T.Mesh))return;geometry++;m.castShadow=!/Awan|Permukaan_Air|Lumut|Jalan_Tanah|Rumput_Padang|Bukit_Latar|Lahan_Kebun/.test(name);m.receiveShadow=name!=='Awan'&&name!=='Permukaan_Air';
@@ -301,7 +303,7 @@ export async function mountDuplicateScene(root:HTMLElement){
     follow=f;dbg.view=f?'play':'overview';actor.visible=f;shadow.visible=f;clearInput();
     viewButton.textContent=f?'Lihat peta':'Jelajahi';
     touch.hidden=!f;footer.textContent=f?'WASD / Panah · Shift lari · Spasi lompat · Geser kamera':'Geser untuk putar kamera · Scroll untuk zoom';
-    orbit.minDistance=f?7:22;orbit.maxDistance=f?20:fullIsland?210:85;
+    orbit.minDistance=f||focusTrees?7:22;orbit.maxDistance=f?20:fullIsland?210:85;
     orbit.target.copy(f?actor.position.clone().add(new T.Vector3(0,.88,0)):overviewAt);
     if(f){camera.position.copy(orbit.target).add(followOffset);orbit.update();renderer.domElement.focus({preventScroll:true});}else frameOverview();
    }
