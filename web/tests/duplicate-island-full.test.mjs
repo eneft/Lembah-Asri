@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import R from "../node_modules/@dimforge/rapier3d-compat/rapier.es.js";
 import {CONCEPT_SPAWN,CONCEPT_MOSQUE} from '../src/world/duplicateConceptLayout.ts';
-import {ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,ISLAND_LAKE_TRAIL,islandPlacements,islandLandContains} from '../src/world/duplicateIslandLayout.ts';
+import {FISHING_TRAILS,FISHING_VILLAGE,ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,ISLAND_LAKE_TRAIL,islandPlacements,islandLandContains} from '../src/world/duplicateIslandLayout.ts';
 import {mountIsland} from '../src/world/duplicateIsland.ts';
 import {mountDuplicateConceptDressing} from '../src/world/duplicateConceptDressing.ts';
 
@@ -70,7 +70,13 @@ test('all six zones form one walkable island with an open river mouth and coast'
  walk(7,16,'Return from dock');walk(7,14.38,'Pen approach');walk(10.4,14.38,'Open pen gate');
  walk(7,14.38,'Leave pen');walk(7,15.35,'Yard path');walk(-7.5,15.35,'House lane');
  assert.ok(walk(-7.5,13.31,'House porch').y>1.27);
- walk(-7.5,15.35,'House lane');walk(7,15.35,'Bridge approach');
+ walk(-7.5,15.35,'House lane');
+ for(const [x,z] of [[7,15.35],[7.32,19.5],[7.05,23.9],...FISHING_TRAILS[0].points])walk(x,z,'Path from the house to the fishing hamlet');
+ assert.ok(walk(FISHING_VILLAGE.x,FISHING_VILLAGE.endZ-.6,'Fishing jetty is walkable').y>1.02);
+ walk(FISHING_VILLAGE.x,FISHING_VILLAGE.shoreZ,'Back to the new shore');
+ for(const [x,z] of [...FISHING_TRAILS[0].points].reverse().slice(1))walk(x,z,'Return from the fishing hamlet');
+ for(const [x,z] of [[7.05,23.9],[7.32,19.5]])walk(x,z,'Return to the house lane');
+ walk(7,15.35,'Bridge approach');
  assert.ok(walk(7,5.5,'Bamboo bridge').y>1.12,JSON.stringify(body.translation()));
  assert.ok(walk(7,-2.38,'Market aisle').y<1.01);
  assert.ok(walk(7,CONCEPT_MOSQUE.z+3.18,'Village forecourt').y<1.1);

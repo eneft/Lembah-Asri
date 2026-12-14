@@ -4,12 +4,18 @@ import {lakeRadius} from './duplicateIslandLake.ts';
 import {nearestHeadwater,watershedHeight} from './duplicateIslandWatershed.ts';
 
 type Point=[number,number];
-export const ISLAND_WORLD={halfX:59,minZ:-68,maxZ:44};
+export const ISLAND_WORLD={halfX:59,minZ:-68,maxZ:59};
+export const FISHING_VILLAGE={x:-30.4,z:43,shoreZ:48.30,endZ:54.8} as const;
+export const FISHING_TRAILS:{points:Point[];width:number}[]=[
+ {points:[[7.2,26.4],[3.1,25.8],[-1.5,25.65],[-6.9,24.1],[-11.4,27.2],[-17,30.7],[-22.7,34.7],[-26.5,38.15],[-29.8,42],[-30.4,45.75],[-30.4,48.31]],width:1.20},
+ {points:[[-36.85,45.6],[-34,45.1],[-30.4,44.9],[-26.9,45.85],[-22.8,46.3]],width:.78},
+];
+export function fishingBeach(x:number,z:number){return x<-16&&x>-44&&z>43.6;}
 export const ISLAND_DOCK={x:7,shoreZ:30.95,endZ:38.2};
 export const ISLAND_HILL={x:-17.6,z:-24.5,top:4.7};
 export const ISLAND_RICE={x:23.5,z:-18.5,count:5};
 export const ISLAND_ZONES=[
- {id:1,name:'Dermaga Selatan',x:7,z:37.1},
+ {id:1,name:'Dermaga Selatan & Kampung Nelayan',x:7,z:37.1},
  {id:2,name:'Rumah, Kebun & Kandang',x:-4,z:15.2},
  {id:3,name:'Jembatan Bambu',x:7,z:5.5},
  {id:4,name:'Pasar & Kampung',x:7,z:-5.1},
@@ -18,7 +24,7 @@ export const ISLAND_ZONES=[
 ] as const;
 // A concave coast: the two river banks meet at the inland head, not in the sea.
 export const ISLAND_COAST:Point[]=[
- [-1,31.1],[-6,32.8],[-13,31.9],[-18,28.8],[-24,25.7],[-27.4,21.5],[-29.8,16.2],[-30.1,10.1],[-28.9,4.2],[-31.3,-1.7],
+ [-1,31.1],[-3.8,35.3],[-6.1,40.8],[-11,46.3],[-17,48.9],[-23,49.4],[-29,48.8],[-34,47],[-40,45.8],[-45,42.6],[-47,37.1],[-47.2,31.4],[-45,25.6],[-42,20.4],[-38,16],[-36,10.1],[-33,4.2],[-31.3,-1.7],
  [-31.8,-8.4],[-33.1,-15.4],[-31.7,-22.6],[-35,-21.4],[-40.5,-22.8],[-46.4,-25.0],[-51.4,-27.9],[-55.1,-35.3],[-56.5,-42.6],[-55.8,-50.3],[-52.0,-57.4],[-46.7,-62.9],[-39.4,-65.4],[-31.1,-64.1],[-24.1,-61.9],[-16.8,-57.9],[-12.2,-54.2],[-9.4,-50.1],[-7.9,-46.4],[-7.1,-42.5],[-7.4,-38.9],[-8.9,-35.8],[-3.7,-32.9],[4.1,-34.5],[11.6,-36],
  [18.1,-33.4],[24.9,-31.4],[29.1,-26.9],[32.9,-20.7],[34.1,-14.9],[32.6,-8.1],[33.8,-3.4],[31.5,-.1],[29.9,1.65],[25,2.5],[18,2.5],
  [12,2.5],[7,2.5],[1.7,2.5],[-6,2.5],[-13,2.5],[-17.3,2.42],[-18.7,1.05],[-20.20,-.45],[-20.44,-1.80],[-22.19,-1.77],[-22.52,-.04],[-22.9,2.51],[-22.2,5.75],[-20.6,7.58],
@@ -75,6 +81,7 @@ export function riceLaneSection(z:number){
  return {x:x(i)+(x(j)-x(i))*t,y:y(i)+(y(j)-y(i))*t};
 }
 export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
+ ...FISHING_TRAILS,
  {points:[[7,21.8],[7.35,25],[7.0,28.1],[7,30.96]],width:1.55},
  {points:[[7,24],[12.1,23.25],[17,22.45],[21.6,21.6],[25.3,21.03]],width:1.05},
  {points:[[7,.95],[10.4,1.61],[15.4,.66],[16.8,-3.1],[18.65,-5.9],[19.85,-8.08],[18.70,-10.5]],width:1.05},
@@ -129,3 +136,7 @@ for(let i=islandPlacements.length-1;i>=0;i--){
 
 // Only small vegetation on the new shoulder, clear of the footpath and viewing area.
 for(const [x,z,scale] of [[-12.9,-36.9,.75],[-11.3,-39.2,.94],[-11.8,-42.8,1],[-12.9,-46.3,.82],[-10,-45.2,.63],[-13.8,-48,.78],[-13.6,-38.2,.51],[-12.4,-39.8,.58],[-13.3,-42.2,.54],[-12.3,-45.5,.69],[-14.2,-43.5,.58],[-11.8,-47.3,.69]])add(scale>.70?'Semak':'Rumpun_Rumput',x,z,scale,z*.49);
+
+// Orchard and meadow separate the character's yard from the fishing hamlet.
+for(const [x,z,scale] of [[-12.5,31.4,.98],[-17.9,34.4,.84],[-20.5,27.9,.87],[-27.2,27.8,.92],[-34.8,29.3,.89],[-9.3,35.2,.72]])add('Pohon_Besar',x,z,scale,x*.27);
+for(const [x,z,scale] of [[-14,32,.70],[-18.4,33,.61],[-20.3,28.93,.85],[-28.4,28.8,.75],[-30,31,.65],[-10.7,35.2,.53],[-15,35,.65],[-11.3,38,.67],[-38.3,34.1,.77],[-20,38,.59]])add(scale>.7?'Semak':'Rumpun_Rumput',x,z,scale,x*.70);
