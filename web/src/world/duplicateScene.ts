@@ -1,3 +1,4 @@
+import {configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,islandBazaarLook,makeIslandBazaarGrade} from './duplicateIslandBazaarLook.ts';
 import {createIslandCourtyardBatch,prepareIslandCourtyardTree} from './duplicateIslandCourtyardBatch.ts';
 import {FRONT_TREE_FILE} from './frontTreeCanopy.ts';
 import {ISLAND_CANOPY_REVISION,ISLAND_TREE_TRUNK,isIslandBridgeTree,isIslandCourtyardTree,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
@@ -112,6 +113,7 @@ export async function mountDuplicateScene(root:HTMLElement){
  const query=new URLSearchParams(location.search),classic=query.get('map')==='konsep-lama';
  const fullIsland=classic&&query.get('stage')!=='2-4';
  const studioMode=fullIsland&&query.get('studio')==='1';
+ const bazaarLook=islandBazaarLook(fullIsland,query.get('look'));
  const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
  const defaultSpawn=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
  const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara',focusTrees=fullIsland&&query.get('view')==='pohon',focusLake=fullIsland&&query.get('view')==='danau',focusFishing=fullIsland&&query.get('view')==='nelayan';
@@ -138,10 +140,12 @@ export async function mountDuplicateScene(root:HTMLElement){
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
   renderer.domElement.tabIndex=0;renderer.domElement.setAttribute('aria-label','Pemandangan desa versi aset baru');host.prepend(renderer.domElement);
   const scene=new T.Scene();scene.background=new T.Color(classic?'#a8d4e5':'#cbe3e1');scene.fog=new T.FogExp2(classic?'#b8d9d6':'#cfdfd3',fullIsland?.0041:classic?.0088:.011);
-  scene.add(new T.HemisphereLight('#fff1dd','#a9a5a0',classic?1.91:2.23));
+  const hemi=new T.HemisphereLight('#fff1dd','#a9a5a0',classic?1.91:2.23);scene.add(hemi);
   const sun=new T.DirectionalLight('#fff0d4',2.24);sun.position.set(-22,35,classic?23:19);sun.target.position.set(0,0,classic?9:-1);scene.add(sun,sun.target);
   Object.assign(sun.shadow.camera,fullIsland?{left:-44,right:44,top:40,bottom:-42,near:.5,far:125}:{left:-24,right:24,top:23,bottom:-23,near:.5,far:82});
   sun.castShadow=true;sun.shadow.mapSize.set(fullIsland?2048:1536,fullIsland?2048:1536);sun.shadow.bias=-.00045;sun.shadow.normalBias=.032;sun.shadow.radius=2;sun.shadow.camera.updateProjectionMatrix();
+  const grade=bazaarLook?makeIslandBazaarGrade():undefined;
+  if(grade){configureIslandBazaarDaylight(scene,renderer,hemi,sun);host.dataset.islandLook=ISLAND_BAZAAR_LOOK;}
   const camera=new T.PerspectiveCamera(43,1,.15,fullIsland?360:140);
   const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.09;orbit.enablePan=false;orbit.maxPolarAngle=Math.PI*.464;orbit.minPolarAngle=.23;
   orbit.minDistance=focusTrees?7:22;orbit.maxDistance=fullIsland?210:85;orbit.target.copy(overviewAt);camera.position.copy(overviewAt).add(overviewView);orbit.update();
@@ -315,10 +319,11 @@ export async function mountDuplicateScene(root:HTMLElement){
     testPlayer(){},testWalk:()=>viewButton.click(),
     focus(at,close){const delta=camera.position.clone().sub(orbit.target).normalize().multiplyScalar(close?15:24);
      overviewAt.copy(at);overviewAt.y+=1;overviewView.copy(delta);orbit.target.copy(overviewAt);frameOverview();},
-    markCaster(){renderer.shadowMap.needsUpdate=true;},onCollidersChanged(specs){activeStudioSolids=specs;colliderLayer?.replace(specs);}
+    markCaster(object){grade?.(object);renderer.shadowMap.needsUpdate=true;},onCollidersChanged(specs){activeStudioSolids=specs;colliderLayer?.replace(specs);}
    });
    header.hidden=true;footer.hidden=true;host.dataset.studioMap='lama';
   }
+  grade?.(scene);
   dbg.status='ready';notice.hidden=true;renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);
   let animating=true,frame=0;let update=(dt:number)=>{void dt;};let last=performance.now();let time=0;
   function render(now:number){if(!animating)return;const dt=Math.min(.045,(now-last)/1000);last=now;time+=dt;
