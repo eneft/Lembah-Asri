@@ -50,7 +50,7 @@ export function groundSampler(terrain:THREE.BufferGeometry){
  };
 }
 /** Small sculpted leaf and flower geometry, not camera-facing billboards. */
-function accentGeometry(flower:boolean,variant=0){
+export function accentGeometry(flower:boolean,variant=0){
  const positions:number[]=[],colors:number[]=[],indices:number[]=[];
  const color=new THREE.Color();
  function face(points:number[][],shade:string){const i=positions.length/3;color.set(shade);for(const p of points){positions.push(...p);colors.push(color.r,color.g,color.b)}for(let j=1;j<points.length-1;j++)indices.push(i,i+j,i+j+1)}
@@ -81,11 +81,7 @@ function accentGeometry(flower:boolean,variant=0){
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
-export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.CanvasTexture,bank?:THREE.BufferGeometry,importedBanana?:ImportedBanana,studioPaint?:StudioTerrainLayer,contour?:StudioContourLayer){
- const sample=groundSampler(terrain),bankAt=bank?bankSurfaceSampler(bank):undefined;
- let lifted=0,rejected=0;
- const roots=scatterMasterplanMeadow().flatMap(p=>{const root=meadowRootSurface(p.x,p.z,sample(p.x,p.z),bankAt?.(p.x,p.z));if(root.kind==='reject'){rejected++;return []}if(root.kind==='crest')lifted++;return [{...p,rootY:root.height}]});
- const pigment=makeMeadowPigmentSampler(atlas),group=new THREE.Group();group.name='Masterplan meadow — stable 3D roots';
+export function createMeadowBladeMaterial(){
  const material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
  const wind={value:0};material.onBeforeCompile=shader=>{
   shader.uniforms.meadowWind=wind;
@@ -109,6 +105,14 @@ export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.
   vColor.rgb*=1.+(.17*gust+.035*ripple)*flex;
   `);
  };material.customProgramCacheKey=()=>MEADOW.revision+'-wind-v2';
+ return {material,wind};
+}
+export function createMasterplanMeadow(terrain:THREE.BufferGeometry,atlas:THREE.CanvasTexture,bank?:THREE.BufferGeometry,importedBanana?:ImportedBanana,studioPaint?:StudioTerrainLayer,contour?:StudioContourLayer){
+ const sample=groundSampler(terrain),bankAt=bank?bankSurfaceSampler(bank):undefined;
+ let lifted=0,rejected=0;
+ const roots=scatterMasterplanMeadow().flatMap(p=>{const root=meadowRootSurface(p.x,p.z,sample(p.x,p.z),bankAt?.(p.x,p.z));if(root.kind==='reject'){rejected++;return []}if(root.kind==='crest')lifted++;return [{...p,rootY:root.height}]});
+ const pigment=makeMeadowPigmentSampler(atlas),group=new THREE.Group();group.name='Masterplan meadow — stable 3D roots';
+ const {material,wind}=createMeadowBladeMaterial();
  const levels=Array.from({length:MEADOW.variants},(_,v)=>([0,1,2] as const).map(l=>masterplanBladeGeometry(v,l)));
  const buckets=new Map<string,{ix:number;iz:number;variant:number;roots:(MeadowRoot&{rootY:number})[]}>();
  // One geometry variant per spatial chunk, not 8 draw calls in each chunk.

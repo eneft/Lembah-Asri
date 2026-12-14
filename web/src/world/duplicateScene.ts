@@ -1,3 +1,7 @@
+import {applyGreenPigment} from './grassPalette.ts';
+import {ISLAND_SURFACE_REVISION,fitIslandTreeVisual,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
+import {mountIslandMeadow} from './duplicateIslandMeadow.ts';
+import {loadPaintedTreeSource} from './treeAsset.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
@@ -53,9 +57,9 @@ function softMap(mat:T.MeshStandardMaterial,strength:number){
  mat.customProgramCacheKey=()=>`concept-map-${strength}`;
 }
 /** The sculpted tile GLBs carry center detail. This color layer joins their edges. */
-function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.011,elevate?:(x:number,z:number)=>number,feather=false){
+function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.011,elevate?:(x:number,z:number)=>number,feather=false,tiles?:IslandGroundTiles){
  const curves=new T.CatmullRomCurve3(pts.map(([x,z])=>new T.Vector3(x,0,z)));
- const pos:number[]=[],indices:number[]=[],colors:number[]=[];const steps=pts.length*8;
+ const pos:number[]=[],indices:number[]=[],colors:number[]=[],weights:number[]=[];const steps=pts.length*8;
  const edges=[-1,-.70,-.31,.28,.68,1];const grass=new T.Color('#8a9651'),earth=new T.Color('#b89765');
  for(let i=0;i<=steps;i++){
   const t=i/steps,c=curves.getPoint(t),d=curves.getTangent(t);
@@ -66,13 +70,15 @@ function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.01
    const hue=grass.clone().lerp(earth,Math.min(1,Math.max(0,(1-Math.abs(u))/.53)));
    hue.multiplyScalar(.97+.031*Math.sin(i*.72+u*7));colors.push(hue.r,hue.g,hue.b);
    if(feather)colors.push(Math.min(1,(1-Math.abs(u))*4));
+   weights.push(Math.min(1,(1-Math.abs(u))/.51));
   }
   if(i>0)for(let j=0;j+1<edges.length;j++){
    const a=(i-1)*edges.length+j,b=a+edges.length;indices.push(a,b,a+1,a+1,b,b+1);
   }
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,feather?4:3));g.setIndex(indices);g.computeVertexNormals();
- const m=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide,transparent:feather,depthWrite:!feather,forceSinglePass:feather}));m.receiveShadow=true;scene.add(m);
+ if(tiles)g.setAttribute('trailWeight',new T.Float32BufferAttribute(weights,1));
+ const m=new T.Mesh(g,tiles?makeIslandSurfaceMaterial(tiles,'trail'):new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide,transparent:feather,depthWrite:!feather,forceSinglePass:feather}));m.receiveShadow=true;scene.add(m);
 }
 function shadowBlob(){
  const cn=document.createElement('canvas');cn.width=64;cn.height=64;
@@ -81,6 +87,7 @@ function shadowBlob(){
  const m=new T.Mesh(new T.PlaneGeometry(1.27,1.27).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:new T.CanvasTexture(cn),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}));
  return m;
 }
+const tinyIslandBaked=new Set(['Rumpun_Rumput','Bunga_Liar','Semak']);
 const islandAtlasModels=new Set(['Pohon_Besar','Pohon_Pisang_Tanpa_Buah','Kelompok_Pohon_Jauh','Semak','Rumpun_Rumput','Bunga_Liar']);
 const islandBranchVariants=new Set(['Pohon_Besar','Kelompok_Pohon_Jauh']);
 function islandKitLoader(){
@@ -141,8 +148,12 @@ export async function mountDuplicateScene(root:HTMLElement){
   const ro=new ResizeObserver(resize);ro.observe(host);resize();
   const northEdge=river.z-river.half,southEdge=river.z+river.half,xlim=limits.halfX;
   let lawn:T.Texture|undefined;
-  if(classic)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
-  const island=fullIsland?mountIsland(scene,lawn):undefined;
+  if(classic&&!fullIsland)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
+  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy())).catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
+  const treesReady=fullIsland?Promise.allSettled([loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard')]):undefined;
+  const islandTiles=await islandTilesReady;
+  const island=fullIsland?mountIsland(scene,lawn,islandTiles):undefined;
+  if(islandTiles)host.dataset.islandSurface=ISLAND_SURFACE_REVISION;
   const tickWatershed=fullIsland?mountIslandWatershed(scene):undefined;
   if(!fullIsland){
   islandFloor(scene,0,(limits.minZ+northEdge)/2,2*xlim,northEdge-limits.minZ,classic?'#83a556':'#919655',lawn);
@@ -153,11 +164,11 @@ export async function mountDuplicateScene(root:HTMLElement){
   }
   if(classic){
    for(const [i,{points,width,level}] of (fullIsland?CONCEPT_LANES.slice(0,-1):CONCEPT_LANES).entries())
-    paintedTrail(scene,points,width,level,undefined,fullIsland&&i<3);
+    paintedTrail(scene,points,width,level,undefined,fullIsland&&i<3,islandTiles);
    if(fullIsland){
-    for(const t of ISLAND_TRAILS)paintedTrail(scene,t.points,t.width,t.hill?.029:.012,t.hill?hillHeight:undefined);
-    paintedTrail(scene,ISLAND_NORTH_PATH,.72,.026,hillHeight,true);
-    paintedTrail(scene,ISLAND_LAKE_TRAIL,.71,.030,hillHeight,true);
+    for(const t of ISLAND_TRAILS)paintedTrail(scene,t.points,t.width,t.hill?.029:.012,t.hill?hillHeight:undefined,true,islandTiles);
+    paintedTrail(scene,ISLAND_NORTH_PATH,.72,.026,hillHeight,true,islandTiles);
+    paintedTrail(scene,ISLAND_LAKE_TRAIL,.71,.030,hillHeight,true,islandTiles);
    }
   }else{
    paintedTrail(scene,[[4,8.5],[4,12],[4,16],[4.1,21]],1.30);
@@ -190,7 +201,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
   const waterMaps=new Set<T.Texture>();const clouds:{m:T.Object3D;x:number}[]=[];
   if(duplicateAssetNames.length!==30)throw Error('Daftar Duplicate Scene tidak lengkap.');
-  const assetNames=fullIsland?[...new Set(placements.map(p=>p.asset))]:duplicateAssetNames;
+  const assetNames=fullIsland?[...new Set(placements.map(p=>p.asset))].filter(n=>!tinyIslandBaked.has(n)&&!(islandTiles&&n==='Jalan_Tanah')):duplicateAssetNames;
   await Promise.all(assetNames.map(async name=>{
    const shared=fullIsland&&!import.meta.env.DEV&&islandAtlasModels.has(name);
    const assetName=shared&&islandBranchVariants.has(name)?name+'-cabang-v4':name;
@@ -200,7 +211,7 @@ export async function mountDuplicateScene(root:HTMLElement){
     if(!(m instanceof T.Mesh))return;geometry++;m.castShadow=!/Awan|Permukaan_Air|Lumut|Jalan_Tanah|Rumput_Padang|Bukit_Latar|Lahan_Kebun/.test(name);m.receiveShadow=name!=='Awan'&&name!=='Permukaan_Air';
     for(const mat of Array.isArray(m.material)?m.material:[m.material]){
      if(!(mat instanceof T.MeshStandardMaterial))continue;
-     if(mat.map){mat.map.anisotropy=anisotropy;if(mat.alphaTest>0)cutout=true;}
+     if(mat.map){mat.map.anisotropy=anisotropy;if(mat.alphaTest>0){cutout=true;if(fullIsland&&name==='Pohon_Pisang_Tanpa_Buah')applyGreenPigment(mat);}}
      if(name==='Permukaan_Air'&&mat.map){mat.side=T.DoubleSide;mat.roughness=.8;mat.map.wrapS=T.RepeatWrapping;mat.map.wrapT=T.RepeatWrapping;if(classic){mat.map.repeat.set(2.25,2.1);mat.color.set('#9ce0df');mat.roughness=.46;softMap(mat,.65);}mat.map.needsUpdate=true;waterMaps.add(mat.map);}
     }
    });
@@ -212,7 +223,10 @@ export async function mountDuplicateScene(root:HTMLElement){
   const crownCache=new Map<string,T.Group>();
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
   const lakeTreeGround=new Map<typeof placements[number],number>();
+  const treeVariants=(await treesReady)?.map(t=>t.status==='fulfilled'?t.value:undefined)??[];
+  const fittedTrees=new Map<number,T.Group>();
   for(const p of placements){
+   if(fullIsland&&islandTiles&&p.asset==='Jalan_Tanah')continue;
    if(classic&&tinyDecor.has(p.asset)){let a=clustered.get(p.asset);if(!a){a=[];clustered.set(p.asset,a);}a.push(p);continue;}
    const visualAsset=fullIsland?lakeTreeVisualAsset(p):p.asset;
    let base=bases.get(visualAsset)!;
@@ -221,6 +235,14 @@ export async function mountDuplicateScene(root:HTMLElement){
     let crown=crownCache.get(key);
     if(!crown){crown=createIslandCrown(base,profile);crownCache.set(key,crown);}
     base=crown;
+    if(visualAsset==='Pohon_Besar'&&!isLakeRootTree(p)){
+     const kind=profile%2,source=treeVariants[kind];
+     if(source){
+      let fit=fittedTrees.get(profile);
+      if(!fit){fit=fitIslandTreeVisual(source,crown);fittedTrees.set(profile,fit);}
+      base=fit;
+     }
+    }
    }
    const mesh=base.clone(true);mesh.name=p.asset;mesh.position.set(p.x,p.y,p.z);mesh.rotation.y=p.yaw;mesh.scale.set(p.scale*p.sx,p.scale,p.scale*p.sz);
    if(lakeHillSurface&&isLakeRootTree(p)){
@@ -235,9 +257,14 @@ export async function mountDuplicateScene(root:HTMLElement){
    }
    if(p.asset==='Awan')clouds.push({m:mesh,x:p.x});
   }
-  if(fullIsland)clustered.get('Rumpun_Rumput')!.push(...createIslandRootGrass(placements));
+  const rootGrass=clustered.get('Rumpun_Rumput')??[];
+  if(fullIsland)rootGrass.push(...createIslandRootGrass(placements));
+  const islandMeadow=fullIsland&&lakeHillSurface?mountIslandMeadow(scene,lakeHillSurface,rootGrass,
+   placements.filter(p=>p.asset==='Bunga_Liar'),placements.filter(p=>p.asset==='Semak')):undefined;
+  if(islandMeadow){host.dataset.islandGrassRoots=String(islandMeadow.roots);host.dataset.islandTreeVariants=String(fittedTrees.size);}
   const batchRoot=new T.Object3D();
   for(const [asset,plants] of clustered){
+   if(fullIsland&&tinyIslandBaked.has(asset))continue;
    const base=bases.get(asset)!;base.updateMatrixWorld(true);
    base.traverse(o=>{
     if(!(o instanceof T.Mesh))return;
@@ -284,7 +311,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    studio?.update(dt);
    for(const m of waterMaps)m.offset.x=time*.011%1;
    for(const c of clouds)c.m.position.x=c.x+Math.sin(time*.075+c.x*.14)*1.8;
-   update(dt);orbit.update();renderer.render(scene,camera);frame=requestAnimationFrame(render);
+   update(dt);orbit.update();islandMeadow?.update(camera,time);renderer.render(scene,camera);frame=requestAnimationFrame(render);
   }
   frame=requestAnimationFrame(render);
   addEventListener('pagehide',e=>{if(e.persisted)return;animating=false;cancelAnimationFrame(frame);ro.disconnect();orbit.dispose();renderer.dispose();},{once:true});

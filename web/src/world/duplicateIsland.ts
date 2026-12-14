@@ -1,3 +1,4 @@
+import {makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
 import * as T from 'three';
 import {mountFishingVillage} from './duplicateFishingVillage.ts';
 import {lakeRadius} from './duplicateIslandLake.ts';
@@ -140,7 +141,7 @@ function colorLand(g:T.BufferGeometry,kind:'land'|'hill'){
  }
  g.setAttribute('color',new T.Float32BufferAttribute(arr,3));
 }
-export function mountIsland(scene:T.Scene,texture?:T.Texture){
+export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGroundTiles){
  const hit:HitBox[]=[],groundMeshes:T.Mesh[]=[];
  const colliders=[islandSurfaceGeometry(),islandHillGeometry(),riceFootpathGeometry()];
  const staticMesh=batch(scene),details=batch(scene,false);
@@ -191,7 +192,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
    mat.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;','diffuseColor *= vec4(mix(vec3(1.0), sampledDiffuseColor.rgb, 0.20), sampledDiffuseColor.a);'));};
    mat.customProgramCacheKey=()=> 'island-painted-land-v1';
   }
-  const m=new T.Mesh(g,mat);
+  const m=new T.Mesh(g,tiles?makeIslandSurfaceMaterial(tiles,i===2?'earth':'turf'):mat);
   m.name=['Daratan pulau','Tepian telaga tebal keliling','Pematang naik ke sawah'][i];
   m.receiveShadow=true;scene.add(m);if(i<2)groundMeshes.push(m);
  }
@@ -252,7 +253,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
   approachX,foot,approachZ-.65,deckX,hy+.204,approachZ-.65,
  ],3));slope.setIndex([0,2,1,1,2,3]);slope.computeVertexNormals();
  colliders.push(slope);
- const ramp=new T.Mesh(slope.clone(),new T.MeshStandardMaterial({color:'#a78b5a',roughness:.99,side:T.DoubleSide}));
+ const ramp=new T.Mesh(slope.clone(),tiles?makeIslandSurfaceMaterial(tiles,'earth'):new T.MeshStandardMaterial({color:'#a78b5a',roughness:.99,side:T.DoubleSide}));
  ramp.name='Pijakan masuk saung';ramp.receiveShadow=true;scene.add(ramp);
  
  for(const sx of [-1,1])for(const sz of [-1,1]){
@@ -264,7 +265,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
  staticMesh.add(box,hx-1.05,hy+.50,hz, .56,.12,1.6,0,'#ae8654');
  const northRamp=northRiceRampGeometry();
  colliders.push(northRamp);
- const rampTop=new T.Mesh(northRamp.clone(),new T.MeshStandardMaterial({color:'#a88d5a',roughness:.98,side:T.DoubleSide}));
+ const rampTop=new T.Mesh(northRamp.clone(),tiles?makeIslandSurfaceMaterial(tiles,'earth'):new T.MeshStandardMaterial({color:'#a88d5a',roughness:.98,side:T.DoubleSide}));
  rampTop.name='Ramp tanah penghubung Bukit–Sawah';rampTop.position.y=.013;rampTop.receiveShadow=true;scene.add(rampTop);
  const banks=new T.Mesh(northRampSides(northRamp),new T.MeshStandardMaterial({color:'#8c8f50',roughness:.99,side:T.DoubleSide}));
  banks.name='Tanggul ramp Jalur Utara';banks.receiveShadow=true;scene.add(banks);

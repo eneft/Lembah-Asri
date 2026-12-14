@@ -1,3 +1,4 @@
+import {applyGreenPigment} from './grassPalette.ts';
 import * as T from 'three';
 import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
 import {CONCEPT_HOUSE,CONCEPT_LANES,CONCEPT_PEN} from './duplicateConceptLayout.ts';
@@ -40,7 +41,8 @@ export function createIslandCrown(base:T.Group,profileIndex:number){
   const tint=(mat:T.Material)=>{
    if(!(mat instanceof T.MeshStandardMaterial)||!mat.alphaTest||!mat.map)return mat;
    const soft=mat.clone();
-   soft.color.multiply(new T.Color(profile.foliage));
+   soft.color.multiply(new T.Color(profile.foliage)).multiply(new T.Color('#ddecf2'));
+   applyGreenPigment(soft);
    return soft;
   };
   o.material=Array.isArray(o.material)?o.material.map(tint):tint(o.material);

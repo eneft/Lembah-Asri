@@ -44,7 +44,7 @@ export function ensureWarmGrassGLSL(fragmentShader:string):string{
  * The injected color grade is directly after the authored courtyard map,
  * so the farm soil overlay is subsequently applied WITHOUT green grading.
  */
-export function applyGreenPigment(material:THREE.MeshBasicMaterial):void{
+export function applyGreenPigment(material:THREE.MeshBasicMaterial | THREE.MeshStandardMaterial):void{
   if(material.userData.warmGrassStyle===WARM_GRASS_STYLE.version)return;
   const previous=material.onBeforeCompile;
   const originalKey=material.customProgramCacheKey.bind(material);
