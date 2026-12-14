@@ -62,7 +62,7 @@ export function fitIslandLakeRoots(tree:T.Group,surfaceY:(x:number,z:number)=>nu
  tree.updateMatrixWorld(true);
  const ground=surfaceY(tree.position.x,tree.position.z),v=new T.Vector3();
  tree.traverse(o=>{
-  if(!(o instanceof T.Mesh))return;
+  if(!(o instanceof T.Mesh)||o.userData.frontTreeFoliageLayer)return;
   const mats=Array.isArray(o.material)?o.material:[o.material];
   if(mats.some(m=>m.alphaTest>0))return;
   const source=o.geometry.getAttribute('position'),geo=o.geometry.clone(),p=geo.getAttribute('position');

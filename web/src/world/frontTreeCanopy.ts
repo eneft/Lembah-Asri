@@ -2,6 +2,18 @@ import * as THREE from 'three';
 
 export const FRONT_TREE_FILE='pohon_besar_depan_rumah.glb';
 
+/** The original GLB has one opaque, front-sided material for leaves and wood.
+ * Render its existing geometry from both sides, without editing the GLB or alpha. */
+export function renderFrontTreeFromBelow(tree:THREE.Object3D){
+ const materials=new Set<THREE.Material>();
+ tree.traverse(m=>{if(m instanceof THREE.Mesh)for(const mat of Array.isArray(m.material)?m.material:[m.material])materials.add(mat);});
+ for(const mat of materials){
+  if(mat.side===THREE.DoubleSide)continue;
+  const shadowSide=mat.shadowSide??(mat.side===THREE.FrontSide?THREE.BackSide:THREE.FrontSide);
+  mat.side=THREE.DoubleSide;mat.shadowSide=shadowSide;mat.needsUpdate=true;
+ }
+}
+
 // Additional burial, measured in world metres; collider and X/Z stay fixed.
 export const FRONT_TREE_SINK=.25;
 
@@ -66,6 +78,7 @@ export function thickenFrontTreeCanopy(root:THREE.Object3D):number{
   for(const [i,cfg] of layers.entries()){
    const layer=new THREE.Mesh(foliage,mat);
    layer.name='Front courtyard tree — supplemental leaves '+(i+1);
+   layer.userData.frontTreeFoliageLayer=true;
    layer.scale.set(cfg.sx,cfg.sy,cfg.sz);
    layer.rotation.y=cfg.yaw;
    const transformed=center.clone().multiply(layer.scale).applyAxisAngle(new THREE.Vector3(0,1,0),cfg.yaw);

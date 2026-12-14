@@ -31,7 +31,7 @@ import {createMasterplanMeadow,groundSampler} from './masterplanMeadow.ts';
 import {loadImportedBanana} from './bananaImportedAsset.ts';
 import {createBridgeApproachMaterial} from './masterplanBridgeFinish.ts';
 import {loadPaintedTreeSource} from './treeAsset.ts';
-import {thickenFrontTreeCanopy,FRONT_TREE_SINK,FRONT_TREE_FILE} from './frontTreeCanopy.ts';
+import {thickenFrontTreeCanopy,renderFrontTreeFromBelow,FRONT_TREE_SINK,FRONT_TREE_FILE} from './frontTreeCanopy.ts';
 import {loadImportedTree03,placeImportedTree03,TREE_03_TEXTURE_STATUS} from './importedTree03.ts';
 import {transferCourtyardBark} from './masterplanBarkTransfer.ts';
 import {IMPORTED_TREE_03,validImportedTree,importedTreeRadius,type ImportedTreePlacement} from './importedTreeLayout.ts';
@@ -231,6 +231,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
   anchor.userData.masterplanTreeKind=kind;
   if(editable){const r=i===1?1.1:h*.075;editorSlots.push({id:i===1?'front-tree':'tree:'+i,label:i===1?'Pohon depan rumah':'Pohon '+(i+1),group:'Pohon & tanaman',anchor,height:i===1?6.5:h,footprint:{halfX:r,halfY:1,halfZ:r},trunk:true});}
   if(isFront){
+   renderFrontTreeFromBelow(anchor);
    anchor.userData.frontCourtyardTree=true;
    anchor.userData.frontTreeSink=FRONT_TREE_SINK;
    const count=thickenFrontTreeCanopy(anchor.children[0]);

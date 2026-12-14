@@ -30,3 +30,26 @@ test('the home-tree copy stays rooted and fits the original envelope without exp
  assert.deepEqual(new T.Box3().setFromObject(source),orig);
  assert.equal(copy.children[0].children[0].geometry,source.children[0].geometry);
 });
+
+test('all and only the same authored big-tree type is picked, with existing Studio IDs',async()=>{
+ const {isIslandCourtyardTree}=await import('../src/world/duplicateIslandFeatureTree.ts');
+ const selected=islandPlacements.filter(isIslandCourtyardTree);
+ assert.ok(selected.length>20,selected.length);assert.ok(selected.every(p=>p.asset==='Pohon_Besar'));
+ assert.ok(islandPlacements.some(p=>p.asset==='Pohon_Pisang_Tanpa_Buah'&&!isIslandCourtyardTree(p)));
+ assert.ok(islandPlacements.some(p=>p.asset==='Kelompok_Pohon_Jauh'&&!isIslandCourtyardTree(p)));
+ const seen=new Map(),ids=selected.map(p=>islandStudioObjectId(p,seen));
+ assert.equal(new Set(ids).size,selected.length);
+ assert.ok(ids.includes('old:Pohon_Besar:22.0000:-2.0000:0'));
+ console.log('Same-type trees:',selected.length);
+});
+test('from below, one-sided opaque leaves miss; two-sided rendering hits the exact same mesh',async()=>{
+ const {renderFrontTreeFromBelow}=await import('../src/world/frontTreeCanopy.ts');
+ const g=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+ const material=new T.MeshBasicMaterial({color:0x758d4e});
+ const mesh=new T.Mesh(g,material),r=new T.Raycaster(new T.Vector3(0,-1,0),new T.Vector3(0,1,0));
+ mesh.updateMatrixWorld();
+ assert.equal(r.intersectObject(mesh).length,0);
+ renderFrontTreeFromBelow(mesh);assert.equal(material.side,T.DoubleSide);
+ assert.equal(material.transparent,false);assert.equal(material.opacity,1);assert.equal(material.shadowSide,T.BackSide);
+ assert.equal(mesh.geometry,g);assert.ok(r.intersectObject(mesh).length>0);
+});

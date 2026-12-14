@@ -1,5 +1,6 @@
+import {createIslandCourtyardBatch,prepareIslandCourtyardTree} from './duplicateIslandCourtyardBatch.ts';
 import {FRONT_TREE_FILE} from './frontTreeCanopy.ts';
-import {ISLAND_BRIDGE_TREE_REVISION,ISLAND_TREE_TRUNK,isIslandBridgeTree,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
+import {ISLAND_CANOPY_REVISION,ISLAND_TREE_TRUNK,isIslandBridgeTree,isIslandCourtyardTree,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
 import {applyGreenPigment} from './grassPalette.ts';
 import {ISLAND_SURFACE_REVISION,fitIslandTreeVisual,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
 import {mountIslandMeadow} from './duplicateIslandMeadow.ts';
@@ -152,8 +153,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   let lawn:T.Texture|undefined;
   if(classic&&!fullIsland)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
   const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy())).catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
-  const bridgeTreeReady=fullIsland?new GLTFLoader().loadAsync('./models/environment/'+FRONT_TREE_FILE).then(({scene:source})=>{
-   applyHandPaintedMaterials(source,4);return source;
+  const bridgeTreeReady=fullIsland?new GLTFLoader().loadAsync('./models/environment/'+FRONT_TREE_FILE).then(async ({scene:source})=>{
+   applyHandPaintedMaterials(source,4);return {source,indices:await prepareIslandCourtyardTree(source)};
   }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
   const treesReady=fullIsland?Promise.allSettled([loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard')]):undefined;
   const islandTiles=await islandTilesReady;
@@ -231,20 +232,23 @@ export async function mountDuplicateScene(root:HTMLElement){
   const treeVariants=(await treesReady)?.map(t=>t.status==='fulfilled'?t.value:undefined)??[];
   const frontBridgeTree=await bridgeTreeReady;
   const fittedTrees=new Map<number,T.Group>();
+  const courtyard=frontBridgeTree?createIslandCourtyardBatch(frontBridgeTree.indices):undefined;
   for(const p of placements){
    if(fullIsland&&islandTiles&&p.asset==='Jalan_Tanah')continue;
    if(classic&&tinyDecor.has(p.asset)){let a=clustered.get(p.asset);if(!a){a=[];clustered.set(p.asset,a);}a.push(p);continue;}
    const visualAsset=fullIsland?lakeTreeVisualAsset(p):p.asset;
    let base=bases.get(visualAsset)!;
+   let courtyardReplacement=false;
    if(fullIsland&&isIslandCrown(visualAsset)){
     const profile=islandCrownProfile(p),key=visualAsset+':'+profile;
     let crown=crownCache.get(key);
     if(!crown){crown=createIslandCrown(base,profile);crownCache.set(key,crown);}
     base=crown;
-    const bridgeReplacement=frontBridgeTree&&isIslandBridgeTree(p)?mountIslandBridgeTreeVisual(frontBridgeTree,crown,p.scale):undefined;
+    const bridgeReplacement=frontBridgeTree&&isIslandCourtyardTree(p)?mountIslandBridgeTreeVisual(frontBridgeTree.source,crown,p.scale):undefined;
     if(bridgeReplacement){
      base=bridgeReplacement;
-     host.dataset.islandBridgeTree=ISLAND_BRIDGE_TREE_REVISION;
+     courtyardReplacement=true;
+     if(isIslandBridgeTree(p))host.dataset.islandBridgeTree=ISLAND_CANOPY_REVISION;
     }else if(visualAsset==='Pohon_Besar'&&!isLakeRootTree(p)){
      const kind=profile%2,source=treeVariants[kind];
      if(source){
@@ -265,8 +269,10 @@ export async function mountDuplicateScene(root:HTMLElement){
     studioSlots.push(islandTools.createIslandPlacementSlot(mesh,p,islandTools.islandStudioObjectId(p,seen),solids[p.asset]??[]));
     studioPlacementSet.add(p);
    }
+   if(courtyardReplacement)courtyard?.add(mesh);
    if(p.asset==='Awan')clouds.push({m:mesh,x:p.x});
   }
+  if(courtyard){host.dataset.islandCourtyardTreeCount=String(courtyard.count);host.dataset.islandCanopy=ISLAND_CANOPY_REVISION;courtyard.update(camera);}
   const rootGrass=clustered.get('Rumpun_Rumput')??[];
   if(fullIsland)rootGrass.push(...createIslandRootGrass(placements));
   const islandMeadow=fullIsland&&lakeHillSurface?mountIslandMeadow(scene,lakeHillSurface,rootGrass,
@@ -321,7 +327,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    studio?.update(dt);
    for(const m of waterMaps)m.offset.x=time*.011%1;
    for(const c of clouds)c.m.position.x=c.x+Math.sin(time*.075+c.x*.14)*1.8;
-   update(dt);orbit.update();islandMeadow?.update(camera,time);renderer.render(scene,camera);frame=requestAnimationFrame(render);
+   update(dt);orbit.update();islandMeadow?.update(camera,time);courtyard?.update(camera);renderer.render(scene,camera);frame=requestAnimationFrame(render);
   }
   frame=requestAnimationFrame(render);
   addEventListener('pagehide',e=>{if(e.persisted)return;animating=false;cancelAnimationFrame(frame);ro.disconnect();orbit.dispose();renderer.dispose();},{once:true});
