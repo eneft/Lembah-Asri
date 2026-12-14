@@ -14,7 +14,7 @@ import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
 import {inLakeDeepWater} from './duplicateIslandLake.ts';
 import {ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
 import {mountIsland,sampleIslandHill} from './duplicateIsland.ts';
-import {createIslandCrown,createIslandRootGrass,isIslandCrown,islandCrownProfile,isLakeRootTree,fitIslandLakeRoots,type IslandRootGrass} from './duplicateIslandVegetation.ts';
+import {createIslandCrown,createIslandRootGrass,isIslandCrown,islandCrownProfile,isLakeRootTree,fitIslandLakeRoots,lakeTreeVisualAsset,type IslandRootGrass} from './duplicateIslandVegetation.ts';
 import {mountIslandWatershed} from './duplicateIslandWater.ts';
 import './duplicateScene.css';
 
@@ -187,9 +187,10 @@ export async function mountDuplicateScene(root:HTMLElement){
   const lakeTreeGround=new Map<typeof placements[number],number>();
   for(const p of placements){
    if(classic&&tinyDecor.has(p.asset)){let a=clustered.get(p.asset);if(!a){a=[];clustered.set(p.asset,a);}a.push(p);continue;}
-   let base=bases.get(p.asset)!;
-   if(fullIsland&&isIslandCrown(p.asset)){
-    const profile=islandCrownProfile(p),key=p.asset+':'+profile;
+   const visualAsset=fullIsland?lakeTreeVisualAsset(p):p.asset;
+   let base=bases.get(visualAsset)!;
+   if(fullIsland&&isIslandCrown(visualAsset)){
+    const profile=islandCrownProfile(p),key=visualAsset+':'+profile;
     let crown=crownCache.get(key);
     if(!crown){crown=createIslandCrown(base,profile);crownCache.set(key,crown);}
     base=crown;

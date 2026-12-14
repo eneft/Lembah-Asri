@@ -1,9 +1,10 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {islandHillGeometry,sampleIslandHill} from '../src/world/duplicateIsland.ts';
 import {islandPlacements} from '../src/world/duplicateIslandLayout.ts';
-import {isLakeRootTree,fitIslandLakeRoots} from '../src/world/duplicateIslandVegetation.ts';
+import {isLakeRootTree,fitIslandLakeRoots,lakeTreeVisualAsset} from '../src/world/duplicateIslandVegetation.ts';
 
 test('tree support samples the same triangles as the visible lake hill',()=>{
  const geometry=islandHillGeometry();
@@ -36,4 +37,30 @@ test('low root geometry conforms to the slope without moving bark above it or th
  assert.equal(result.getY(2),2);
  assert.equal(crown.geometry,positions);
  assert.equal(positions.getAttribute('position').getY(0),0);
+});
+
+test('real game tree root tips meet the ground at all selected lake placements',()=>{
+ const terrain=islandHillGeometry(),surface=sampleIslandHill(terrain);
+ const bytes=readFileSync(new URL('../art/island-branches/Pohon_Besar-cabang-v4.glb',import.meta.url));
+ const length=bytes.readUInt32LE(12),json=JSON.parse(bytes.subarray(20,20+length));
+ const a=json.accessors[json.meshes[0].primitives[0].attributes.POSITION];
+ const start=28+length+(json.bufferViews[a.bufferView].byteOffset??0)+(a.byteOffset??0);
+ const coords=Float32Array.from({length:a.count*3},(_,i)=>bytes.readFloatLE(start+i*4));
+ const v=new T.Vector3();
+ for(const p of islandPlacements.filter(isLakeRootTree)){
+  assert.equal(lakeTreeVisualAsset(p),'Pohon_Besar');
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(coords,3));
+  const root=new T.Group(),wood=new T.Mesh(geo,new T.MeshStandardMaterial());root.add(wood);
+  root.scale.set(p.scale*p.sx,p.scale,p.scale*p.sz);root.rotation.y=p.yaw;
+  root.position.set(p.x,surface(p.x,p.z)-.11,p.z);
+  fitIslandLakeRoots(root,surface);
+  const out=wood.geometry.getAttribute('position');
+  for(let i=0;i<out.count;i++){
+   if(coords[i*3+1]>.07)continue;
+   v.fromBufferAttribute(out,i).applyMatrix4(wood.matrixWorld);
+   assert.ok(v.y-surface(v.x,v.z)<.06,`root visible above ground at ${p.x},${p.z}`);
+  }
+  geo.dispose();wood.geometry.dispose();wood.material.dispose();
+ }
+ terrain.dispose();
 });

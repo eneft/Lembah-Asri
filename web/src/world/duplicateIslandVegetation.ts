@@ -51,6 +51,10 @@ export function createIslandCrown(base:T.Group,profileIndex:number){
 export function isLakeRootTree(p:DuplicatePlacement){
  return p.x<-12.7&&p.z<-23&&(isIslandCrown(p.asset)||p.asset==='Pohon_Pisang_Tanpa_Buah');
 }
+// A multi-trunk clump spans opposite slopes here. Use a single root system on these steep sites.
+export function lakeTreeVisualAsset(p:DuplicatePlacement){
+ return p.asset==='Kelompok_Pohon_Jauh'&&isLakeRootTree(p)?'Pohon_Besar':p.asset;
+}
 /** Adapt only low, solid root vertices to the same height triangles the player walks on. */
 export function fitIslandLakeRoots(tree:T.Group,surfaceY:(x:number,z:number)=>number){
  tree.updateMatrixWorld(true);
