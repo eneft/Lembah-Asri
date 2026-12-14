@@ -48,6 +48,35 @@ export function createIslandCrown(base:T.Group,profileIndex:number){
  return result;
 }
 
+export function isLakeRootTree(p:DuplicatePlacement){
+ return p.x<-12.7&&p.z<-23&&(isIslandCrown(p.asset)||p.asset==='Pohon_Pisang_Tanpa_Buah');
+}
+/** Adapt only low, solid root vertices to the same height triangles the player walks on. */
+export function fitIslandLakeRoots(tree:T.Group,surfaceY:(x:number,z:number)=>number){
+ tree.updateMatrixWorld(true);
+ const ground=surfaceY(tree.position.x,tree.position.z),v=new T.Vector3();
+ tree.traverse(o=>{
+  if(!(o instanceof T.Mesh))return;
+  const mats=Array.isArray(o.material)?o.material:[o.material];
+  if(mats.some(m=>m.alphaTest>0))return;
+  const source=o.geometry.getAttribute('position'),geo=o.geometry.clone(),p=geo.getAttribute('position');
+  const worldYScale=o.matrixWorld.elements[5];
+  if(worldYScale<=.01)return;
+  let changed=false;
+  for(let i=0;i<source.count;i++){
+   const x=source.getX(i),y=source.getY(i),z=source.getZ(i);
+   v.set(x,y,z).applyMatrix4(o.matrixWorld);
+   const h=v.y-tree.position.y;
+   if(h>=.88)continue;
+   const t=T.MathUtils.clamp((h-.08)/.8,0,1),w=1-t*t*(3-2*t);
+   const delta=T.MathUtils.clamp(surfaceY(v.x,v.z)-ground,-1.3,1.3);
+   p.setY(i,y+delta*w/worldYScale);changed=true;
+  }
+  if(!changed){geo.dispose();return;}
+  geo.computeBoundingBox();geo.computeBoundingSphere();o.geometry=geo;
+ });
+}
+
 export type IslandRootGrass=DuplicatePlacement & {sy:number};
 const southernPaths=[...CONCEPT_LANES,...ISLAND_TRAILS];
 const dist=(x:number,z:number,a:readonly number[],b:readonly number[])=>{

@@ -13,8 +13,8 @@ import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LAN
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
 import {inLakeDeepWater} from './duplicateIslandLake.ts';
 import {ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
-import {mountIsland} from './duplicateIsland.ts';
-import {createIslandCrown,createIslandRootGrass,isIslandCrown,islandCrownProfile,type IslandRootGrass} from './duplicateIslandVegetation.ts';
+import {mountIsland,sampleIslandHill} from './duplicateIsland.ts';
+import {createIslandCrown,createIslandRootGrass,isIslandCrown,islandCrownProfile,isLakeRootTree,fitIslandLakeRoots,type IslandRootGrass} from './duplicateIslandVegetation.ts';
 import {mountIslandWatershed} from './duplicateIslandWater.ts';
 import './duplicateScene.css';
 
@@ -183,6 +183,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   const tinyDecor=new Set(['Rumpun_Rumput','Bunga_Liar','Semak']);
   const clustered=new Map<string,(typeof placements[number] | IslandRootGrass)[]>();
   const crownCache=new Map<string,T.Group>();
+  const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
+  const lakeTreeGround=new Map<typeof placements[number],number>();
   for(const p of placements){
    if(classic&&tinyDecor.has(p.asset)){let a=clustered.get(p.asset);if(!a){a=[];clustered.set(p.asset,a);}a.push(p);continue;}
    let base=bases.get(p.asset)!;
@@ -192,7 +194,13 @@ export async function mountDuplicateScene(root:HTMLElement){
     if(!crown){crown=createIslandCrown(base,profile);crownCache.set(key,crown);}
     base=crown;
    }
-   const mesh=base.clone(true);mesh.name=p.asset;mesh.position.set(p.x,p.y,p.z);mesh.rotation.y=p.yaw;mesh.scale.set(p.scale*p.sx,p.scale,p.scale*p.sz);scene.add(mesh);
+   const mesh=base.clone(true);mesh.name=p.asset;mesh.position.set(p.x,p.y,p.z);mesh.rotation.y=p.yaw;mesh.scale.set(p.scale*p.sx,p.scale,p.scale*p.sz);
+   if(lakeHillSurface&&isLakeRootTree(p)){
+    const ground=lakeHillSurface(p.x,p.z)-.11;
+    lakeTreeGround.set(p,ground);mesh.position.y=ground;
+    fitIslandLakeRoots(mesh,lakeHillSurface);
+   }
+   scene.add(mesh);
    if(p.asset==='Awan')clouds.push({m:mesh,x:p.x});
   }
   if(fullIsland)clustered.get('Rumpun_Rumput')!.push(...createIslandRootGrass(placements));
@@ -257,7 +265,7 @@ export async function mountDuplicateScene(root:HTMLElement){
      q.copy(qY);if(c.rotation)q.multiply(new T.Quaternion().fromArray(c.rotation));
      const s=p.scale;
      const d=c.type==='box'?RAPIER.ColliderDesc.cuboid(c.halfExtents![0]*s*p.sx,c.halfExtents![1]*s,c.halfExtents![2]*s*p.sz):RAPIER.ColliderDesc.cylinder(c.height!*s/2,c.radius!*s);
-     world.createCollider(d.setTranslation(p.x+v.x,p.y+v.y,p.z+v.z).setRotation(q),fixed);
+     world.createCollider(d.setTranslation(p.x+v.x,(lakeTreeGround.get(p)??p.y)+v.y,p.z+v.z).setRotation(q),fixed);
     }
     if(p.asset==='Jalur_Bukit')world.createCollider(RAPIER.ColliderDesc.trimesh(Float32Array.from(hill.positions,x=>x*p.scale),Uint32Array.from(hill.indices),RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setTranslation(p.x,p.y,p.z).setRotation(qY),fixed);
    }

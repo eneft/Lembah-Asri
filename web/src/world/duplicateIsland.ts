@@ -17,11 +17,28 @@ export function islandSurfaceGeometry(){
  const shape=new T.Shape(ISLAND_COAST.map(([x,z])=>new T.Vector2(x,-z)));
  return new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
 }
+const hillXs=[...Array.from({length:48},(_,i)=>-57.62+i*.55),...Array.from({length:112},(_,i)=>-31.70+26.5*i/111)];
+const hillZs=[...Array.from({length:58},(_,i)=>-67.45+i*.55),...Array.from({length:147},(_,i)=>-35.55+35.2*i/146)];
+export function sampleIslandHill(geometry:T.BufferGeometry){
+ const p=geometry.getAttribute('position'),width=hillXs.length;
+ const locate=(arr:number[],v:number)=>{
+  let lo=0,hi=arr.length-1;
+  while(hi-lo>1){const mid=(lo+hi)>>1;if(arr[mid]>v)hi=mid;else lo=mid;}
+  return lo;
+ };
+ return (x:number,z:number)=>{
+  if(x<hillXs[0]||x>hillXs[width-1]||z<hillZs[0]||z>hillZs[hillZs.length-1])return Math.max(0,hillHeight(x,z));
+  const i=locate(hillXs,x),j=locate(hillZs,z),k=j*width+i;
+  const u=(x-hillXs[i])/(hillXs[i+1]-hillXs[i]),v=(z-hillZs[j])/(hillZs[j+1]-hillZs[j]);
+  const tl=p.getY(k),tr=p.getY(k+1),bl=p.getY(k+width),br=p.getY(k+width+1);
+  // The mesh uses the bottom-left to top-right diagonal in every cell.
+  return Math.max(0,u+v<=1?tl+(tr-tl)*u+(bl-tl)*v:br+(bl-br)*(1-u)+(tr-br)*(1-v));
+ };
+}
 export function islandHillGeometry(){
  // Preserve the original sampling grid at the waterfall and existing path.
  // Further west/north the wider land uses coarser, stitched columns and rows.
- const xs=[...Array.from({length:48},(_,i)=>-57.62+i*.55),...Array.from({length:112},(_,i)=>-31.70+26.5*i/111)];
- const zs=[...Array.from({length:58},(_,i)=>-67.45+i*.55),...Array.from({length:147},(_,i)=>-35.55+35.2*i/146)];
+ const xs=hillXs,zs=hillZs;
  // Keep the boundary samples that precede the original grid in ascending order.
  const pos:number[]=[],uv:number[]=[],idx:number[]=[];
  for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++){
