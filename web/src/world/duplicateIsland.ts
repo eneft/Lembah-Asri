@@ -258,7 +258,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
  const banks=new T.Mesh(northRampSides(northRamp),new T.MeshStandardMaterial({color:'#8c8f50',roughness:.99,side:T.DoubleSide}));
  banks.name='Tanggul ramp Jalur Utara';banks.receiveShadow=true;scene.add(banks);
  // Simple west-facing bench and low side rails keep the lake view unobstructed.
- const lx=-15.78,lz=-39.48,ly=hillHeight(lx,lz);
+ const lx=-14.50,lz=-39.48,ly=sampleIslandHill(colliders[1])(lx+.70,lz);
  for(const side of [-1,1]){
   staticMesh.add(box,lx+.70,ly+.24,lz+side*.54,.37,.49,.11,0,'#755637');
   const z=lz+side*.91,x=lx-.59,y=hillHeight(x,z);

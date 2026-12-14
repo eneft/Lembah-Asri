@@ -83,6 +83,10 @@ test('all six zones form one walkable island with an open river mouth and coast'
  walk(ISLAND_HILL.x,ISLAND_HILL.z,'Lookout exit');
  for(const [x,z] of ISLAND_LAKE_TRAIL.slice(1))walk(x,z,'New lake trail');
  assert.ok(body.translation().y>8.3,'the new rim lookout is above lake level');
+ walk(-16.03,-38.10,'Clear of the bench');
+ assert.ok(walk(-12.24,-38.10,'Walk onto the widened east bank').y>8.5);
+ walk(-16.03,-38.10,'Return across widened land');
+ walk(-16.05,-39.70,'Return to the trail tip');
  for(const [x,z] of [...ISLAND_LAKE_TRAIL].reverse().slice(1))walk(x,z,'Return from lake');
  walk(-14.2,-24.2,'Lookout return');
  for(const [x,z] of [[-12.1,-22.7],[-9,-22],[-3,-22.15],[3,-22.10],[9.4,-22],[12.9,-22],[16,-22]])
