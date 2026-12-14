@@ -6,8 +6,9 @@ import {nearestHeadwater,watershedHeight} from './duplicateIslandWatershed.ts';
 type Point=[number,number];
 export const ISLAND_WORLD={halfX:59,minZ:-68,maxZ:59};
 export const FISHING_VILLAGE={x:-30.4,z:43,shoreZ:48.30,endZ:54.8} as const;
+export const FISHING_VILLAGE_START={x:-29.8,z:42} as const;
 export const FISHING_TRAILS:{points:Point[];width:number}[]=[
- {points:[[7.2,26.4],[3.1,25.8],[-1.5,25.65],[-6.9,24.1],[-11.4,27.2],[-17,30.7],[-22.7,34.7],[-26.5,38.15],[-29.8,42],[-30.4,45.75],[-30.4,48.31]],width:1.20},
+ {points:[[7.2,26.4],[3.1,25.8],[-1.5,25.65],[-6.9,24.1],[-11.4,27.2],[-17,30.7],[-22.7,34.7],[-26.5,38.15],[FISHING_VILLAGE_START.x,FISHING_VILLAGE_START.z],[-30.4,45.75],[-30.4,48.31]],width:1.20},
  {points:[[-36.85,45.6],[-34,45.1],[-30.4,44.9],[-26.9,45.85],[-22.8,46.3]],width:.78},
 ];
 export function fishingBeach(x:number,z:number){return x<-16&&x>-44&&z>43.6;}

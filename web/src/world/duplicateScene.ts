@@ -12,7 +12,7 @@ import {duplicateAssetNames,duplicatePlacements,DUPLICATE_RIVER,DUPLICATE_SPAWN,
 import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LANES} from './duplicateConceptLayout.ts';
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
 import {inLakeDeepWater} from './duplicateIslandLake.ts';
-import {ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
+import {FISHING_VILLAGE_START,ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
 import {mountIsland,sampleIslandHill} from './duplicateIsland.ts';
 import {createIslandCrown,createIslandRootGrass,isIslandCrown,islandCrownProfile,isLakeRootTree,fitIslandLakeRoots,lakeTreeVisualAsset,type IslandRootGrass} from './duplicateIslandVegetation.ts';
 import {mountIslandWatershed} from './duplicateIslandWater.ts';
@@ -97,8 +97,11 @@ export async function mountDuplicateScene(root:HTMLElement){
  const query=new URLSearchParams(location.search),classic=query.get('map')==='konsep-lama';
  const fullIsland=classic&&query.get('stage')!=='2-4';
  const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
- const spawnPt=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
+ const defaultSpawn=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
  const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara',focusTrees=fullIsland&&query.get('view')==='pohon',focusLake=fullIsland&&query.get('view')==='danau',focusFishing=fullIsland&&query.get('view')==='nelayan';
+ // Camera links also choose where Jelajahi starts, without moving the default home spawn.
+ const spawnPt=focusFishing?FISHING_VILLAGE_START:focusLake?{x:-16.20,z:-37.25}:defaultSpawn;
+ const startViewOffset=focusFishing?new T.Vector3(0,5.9,-10.5):focusLake?new T.Vector3(10,6.5,3.2):followOffset;
  const overviewAt=focusFishing?new T.Vector3(-29.9,1.7,43.1):focusLake?new T.Vector3(-32,6.1,-37):focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):focusTrees?new T.Vector3(-8,2.85,27):fullIsland?new T.Vector3(-10,0,-4.5):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
  const overviewView=focusFishing?new T.Vector3(19.5,21.4,27.7):focusLake?new T.Vector3(22,35,32):focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):focusTrees?new T.Vector3(7.3,3.7,11.5):fullIsland?new T.Vector3(11,138,94):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
@@ -223,6 +226,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   let animating=true,frame=0;let update=(dt:number)=>{void dt;};let last=performance.now();let time=0;
   function render(now:number){if(!animating)return;const dt=Math.min(.045,(now-last)/1000);last=now;time+=dt;
    tickWatershed?.(time);
+   island?.tickFishing(time);
    for(const m of waterMaps)m.offset.x=time*.011%1;
    for(const c of clouds)c.m.position.x=c.x+Math.sin(time*.075+c.x*.14)*1.8;
    update(dt);orbit.update();renderer.render(scene,camera);frame=requestAnimationFrame(render);
@@ -281,8 +285,10 @@ export async function mountDuplicateScene(root:HTMLElement){
     removeBakedHipTravel(c,(['idle','walk','run','jump'] as const)[i]);const a=mixer.clipAction(c);if(i===3){a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;}return a;
    });
    let motion=0;actions[0].play();
-   const spawn=()=>({x:spawnPt.x,y:metres+.03,z:spawnPt.z});
-   const body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(spawnPt.x,metres+.03,spawnPt.z));
+   const spawnHeight=focusLake?(lakeHillSurface?.(spawnPt.x,spawnPt.z)??hillHeight(spawnPt.x,spawnPt.z)):0;
+   const spawn=()=>({x:spawnPt.x,y:spawnHeight+metres+.03,z:spawnPt.z});
+   const initial=spawn();
+   const body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(initial.x,initial.y,initial.z));
    const capsule=world.createCollider(RAPIER.ColliderDesc.capsule(.56,.28),body);
    const controller=world.createCharacterController(.012);controller.enableAutostep(.42,.10,false);controller.enableSnapToGround(.24);controller.setMaxSlopeClimbAngle(Math.PI/3);world.step();
    let follow=false,jumpQueued=false,grounded=false,vy=0,acc=0;const keys=new Set<string>(),fwd=new T.Vector3(),right=new T.Vector3(),scratch=new T.Vector3(),target=new T.Vector3(),delta=new T.Vector3();
@@ -326,11 +332,12 @@ export async function mountDuplicateScene(root:HTMLElement){
     touch.hidden=!f;footer.textContent=f?'WASD / Panah · Shift lari · Spasi lompat · Geser kamera':'Geser untuk putar kamera · Scroll untuk zoom';
     orbit.minDistance=f||focusTrees?7:22;orbit.maxDistance=f?20:fullIsland?210:85;
     orbit.target.copy(f?actor.position.clone().add(new T.Vector3(0,.88,0)):overviewAt);
-    if(f){camera.position.copy(orbit.target).add(followOffset);orbit.update();renderer.domElement.focus({preventScroll:true});}else frameOverview();
+    if(f){camera.position.copy(orbit.target).add(startViewOffset);orbit.update();renderer.domElement.focus({preventScroll:true});}else frameOverview();
    }
    let lakeSafe:T.Vector3|undefined;
    function reset(checkpoint=false){const s=checkpoint&&lakeSafe?lakeSafe:spawn();body.setTranslation(s,true);body.setNextKinematicTranslation(s);vy=0;grounded=false;}
-   actor.position.set(spawnPt.x,0,spawnPt.z);
+   actor.position.set(spawnPt.x,spawnHeight+.03,spawnPt.z);
+   if(focusLake)actor.rotation.y=-Math.PI/2;
    viewButton.disabled=false;viewButton.textContent='Jelajahi';viewButton.onclick=()=>setView(!follow);dbg.actor=true;
    const valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space']);
    addEventListener('keydown',e=>{

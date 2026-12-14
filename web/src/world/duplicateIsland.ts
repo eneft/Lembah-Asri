@@ -275,8 +275,9 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
   details.add(stone,x,hillHeight(x,z)-.09,z,s,.48,s*.83,.63,'#919482');
  }
  mountIslandWayfinding(scene);
- hit.push(...mountFishingVillage(scene));
+ const fishing=mountFishingVillage(scene);
+ hit.push(...fishing.hit);
  staticMesh.flush('Dermaga, teras sawah, dan saung bukit');
  details.flush('Batu pantai, padi, dan perabot pulau');
- return {hit,colliders};
+ return {hit,colliders,tickFishing:fishing.tick};
 }

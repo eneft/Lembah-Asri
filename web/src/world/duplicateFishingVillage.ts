@@ -122,7 +122,7 @@ function mountPalms(g:T.Group,hit:HitBox[]){
  leaves.castShadow=true;leaves.receiveShadow=true;leaves.name='Daun kelapa kampung pesisir';g.add(leaves);
 }
 
-export function mountFishingVillage(scene:T.Scene):HitBox[]{
+export function mountFishingVillage(scene:T.Scene){
  const g=new T.Group();g.name='Kampung Nelayan Pesisir Barat';scene.add(g);
  const hit=FISHING_HOUSES.map((h,i)=>fishingHouse(g,h,i));
  const objects=batch(g),{x,shoreZ,endZ}=FISHING_VILLAGE;
@@ -153,6 +153,8 @@ export function mountFishingVillage(scene:T.Scene):HitBox[]{
   hit.push({x:rx,z:rz,y:.28,hx:.585,hy:.29,hz:.30,yaw:0});
  }
  objects.flush('Dermaga kampung dan alat nelayan');
+ const afloat:((time:number)=>void)[]=[];
+ const ropeMat=new T.LineBasicMaterial({color:'#846e4d'});
  for(const [i,[bx,bz,yaw]] of [[-27.3,51.22,-.57],[-34,50.9,.47]].entries()){
   const hull=new T.Group();hull.position.set(bx,-.49,bz);hull.rotation.y=yaw;hull.name='Perahu cadik kampung '+(i+1);g.add(hull);
   const boat=batch(hull);
@@ -169,7 +171,28 @@ export function mountFishingVillage(scene:T.Scene):HitBox[]{
    for(const z of [-.69,.66])boat.add(box,s*.43,.21,z,.91,.06,.09,0,'#b19a6d',s*-.18);
   }
   boat.flush('Lambung kayu dan cadik');
+  hull.traverse(o=>{o.castShadow=false;});
+  const anchor=new T.Vector3(x+(i===0?1:-1)*1.12,.365,shoreZ+3.78);
+  const bow=new T.Vector3(),rotation=new T.Euler(0,yaw,0,'YXZ');
+  const curve=new T.BufferGeometry(),samples=new T.BufferAttribute(new Float32Array(27),3).setUsage(T.DynamicDrawUsage);
+  curve.setAttribute('position',samples);
+  const rope=new T.Line(curve,ropeMat);rope.frustumCulled=false;rope.name='Tali tambat perahu '+(i+1);g.add(rope);
+  afloat.push(time=>{
+   const phase=time*1.32+i*2.5;
+   hull.position.y=-.49+Math.sin(phase)*.046;
+   rotation.x=Math.sin(phase*.92+.3)*.027;
+   rotation.z=Math.cos(phase*.94)*.037;
+   hull.rotation.copy(rotation);
+   bow.set(0,.268,1.48).applyEuler(rotation).add(hull.position);
+   for(let k=0;k<9;k++){
+    const u=k/8;
+    samples.setXYZ(k,T.MathUtils.lerp(anchor.x,bow.x,u),T.MathUtils.lerp(anchor.y,bow.y,u)-.18*4*u*(1-u),T.MathUtils.lerp(anchor.z,bow.z,u));
+   }
+   samples.needsUpdate=true;
+  });
  }
  mountPalms(g,hit);
- return hit;
+ const tick=(time:number)=>{for(const animate of afloat)animate(time);};
+ tick(0);
+ return {hit,tick};
 }
