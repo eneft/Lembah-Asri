@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+export const FRONT_TREE_FILE='pohon_besar_depan_rumah.glb';
+
 // Additional burial, measured in world metres; collider and X/Z stay fixed.
 export const FRONT_TREE_SINK=.25;
 

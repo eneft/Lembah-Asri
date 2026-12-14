@@ -31,7 +31,7 @@ import {createMasterplanMeadow,groundSampler} from './masterplanMeadow.ts';
 import {loadImportedBanana} from './bananaImportedAsset.ts';
 import {createBridgeApproachMaterial} from './masterplanBridgeFinish.ts';
 import {loadPaintedTreeSource} from './treeAsset.ts';
-import {thickenFrontTreeCanopy,FRONT_TREE_SINK} from './frontTreeCanopy.ts';
+import {thickenFrontTreeCanopy,FRONT_TREE_SINK,FRONT_TREE_FILE} from './frontTreeCanopy.ts';
 import {loadImportedTree03,placeImportedTree03,TREE_03_TEXTURE_STATUS} from './importedTree03.ts';
 import {transferCourtyardBark} from './masterplanBarkTransfer.ts';
 import {IMPORTED_TREE_03,validImportedTree,importedTreeRadius,type ImportedTreePlacement} from './importedTreeLayout.ts';
@@ -204,7 +204,7 @@ export async function mountMasterplan(root:HTMLElement,autoPlay=false){
  }
  const loaded=await Promise.allSettled([
  model('rumah_utama_red_roof.glb',true),model('sumur_pekarangan.glb'),model('garden_tool_shed_optimized.glb',true),
- model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene),loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard'),loadImportedTree03(),model('pohon_besar_depan_rumah.glb')
+ model('pohon_pekarangan.glb'),model('pagar_bambu_asri.glb'),loader.loadAsync(MODELS+'bridge_user_reference_wood_v2.glb').then(r=>r.scene),loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard'),loadImportedTree03(),model(FRONT_TREE_FILE)
  ]);
  const missing:string[]=[];const names=['rumah','sumur','gudang','pohon','pagar','jembatan','pohon rindang','pohon buah'];
  const asset=(i:number)=>{const a=loaded[i];if(a.status==='fulfilled')return a.value;missing.push(names[i]);console.error(a.reason);return undefined};

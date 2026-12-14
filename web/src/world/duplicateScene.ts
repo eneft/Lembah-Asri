@@ -1,3 +1,5 @@
+import {FRONT_TREE_FILE} from './frontTreeCanopy.ts';
+import {ISLAND_BRIDGE_TREE_REVISION,ISLAND_TREE_TRUNK,isIslandBridgeTree,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
 import {applyGreenPigment} from './grassPalette.ts';
 import {ISLAND_SURFACE_REVISION,fitIslandTreeVisual,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
 import {mountIslandMeadow} from './duplicateIslandMeadow.ts';
@@ -150,6 +152,9 @@ export async function mountDuplicateScene(root:HTMLElement){
   let lawn:T.Texture|undefined;
   if(classic&&!fullIsland)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
   const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy())).catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
+  const bridgeTreeReady=fullIsland?new GLTFLoader().loadAsync('./models/environment/'+FRONT_TREE_FILE).then(({scene:source})=>{
+   applyHandPaintedMaterials(source,4);return source;
+  }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
   const treesReady=fullIsland?Promise.allSettled([loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard')]):undefined;
   const islandTiles=await islandTilesReady;
   const island=fullIsland?mountIsland(scene,lawn,islandTiles):undefined;
@@ -186,7 +191,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const studioPhysics=studioMode?await import('./masterplanStudioCollision.ts'):undefined;
   const authored:Record<string,readonly IslandShape[]>=shapes.assets;
   const solids:Record<string,readonly IslandShape[]>={...authored,
-   Pohon_Besar:[{type:'cylinder',center:[.1125,1.3685,.0358],radius:.51,height:2.42}],
+   Pohon_Besar:[{type:'cylinder',...ISLAND_TREE_TRUNK}],
    Pohon_Pisang_Tanpa_Buah:[{type:'cylinder',center:[.064,.7117,.1552],radius:.24,height:1.4}],
    Bedengan_Sayur:[{type:'box',center:[0,.07,0],halfExtents:[1.66,.12,1.33]}],
    Bangku_Kayu:[{type:'box',center:[0,.41,0],halfExtents:[.56,.41,.24]}]
@@ -224,6 +229,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
   const lakeTreeGround=new Map<typeof placements[number],number>();
   const treeVariants=(await treesReady)?.map(t=>t.status==='fulfilled'?t.value:undefined)??[];
+  const frontBridgeTree=await bridgeTreeReady;
   const fittedTrees=new Map<number,T.Group>();
   for(const p of placements){
    if(fullIsland&&islandTiles&&p.asset==='Jalan_Tanah')continue;
@@ -235,7 +241,11 @@ export async function mountDuplicateScene(root:HTMLElement){
     let crown=crownCache.get(key);
     if(!crown){crown=createIslandCrown(base,profile);crownCache.set(key,crown);}
     base=crown;
-    if(visualAsset==='Pohon_Besar'&&!isLakeRootTree(p)){
+    const bridgeReplacement=frontBridgeTree&&isIslandBridgeTree(p)?mountIslandBridgeTreeVisual(frontBridgeTree,crown,p.scale):undefined;
+    if(bridgeReplacement){
+     base=bridgeReplacement;
+     host.dataset.islandBridgeTree=ISLAND_BRIDGE_TREE_REVISION;
+    }else if(visualAsset==='Pohon_Besar'&&!isLakeRootTree(p)){
      const kind=profile%2,source=treeVariants[kind];
      if(source){
       let fit=fittedTrees.get(profile);
