@@ -1,4 +1,4 @@
-import {createIslandRanduBatch,frontTreeAlbedo,ISLAND_RANDU_REVISION,loadIslandRandu,prepareIslandRandu} from './duplicateIslandRandu.ts';
+import {applyIslandRanduBend,createIslandRanduBatch,frontTreeAlbedo,ISLAND_RANDU_REVISION,loadIslandRandu,prepareIslandRandu} from './duplicateIslandRandu.ts';
 import {configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,islandBazaarLook,makeIslandBazaarGrade} from './duplicateIslandBazaarLook.ts';
 import {createIslandCourtyardBatch,prepareIslandCourtyardTree} from './duplicateIslandCourtyardBatch.ts';
 import {FRONT_TREE_FILE} from './frontTreeCanopy.ts';
@@ -240,6 +240,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   const atlas=frontBridgeTree?frontTreeAlbedo(frontBridgeTree):undefined;
   let randu:T.Group|undefined;
   if(randuGeometry&&atlas)try{randu=prepareIslandRandu(randuGeometry,atlas);}catch(e){console.warn('Geometri Randu gagal; pakai pohon semula.',e);}
+  const randuBounds=randu?new T.Box3().setFromObject(randu,true):undefined;
+  const randuProfiles=new Set<string>();
   const fittedTrees=new Map<number,T.Group>();
   const courtyard=frontBridgeTree&&!randu?createIslandCourtyardBatch(await prepareIslandCourtyardTree(frontBridgeTree)):undefined;
   const randuBatch=randu?createIslandRanduBatch(matchMedia('(pointer: coarse)').matches?4:6):undefined;
@@ -255,7 +257,7 @@ export async function mountDuplicateScene(root:HTMLElement){
     if(!crown){crown=createIslandCrown(base,profile);crownCache.set(key,crown);}
     base=crown;
     const model=randu??frontBridgeTree;
-    const newTree=model&&isIslandCourtyardTree(p)?mountIslandBridgeTreeVisual(model,crown,p.scale,randu?'Randu Alas Kemarau Rimbun V3':undefined):undefined;
+    const newTree=model&&isIslandCourtyardTree(p)?mountIslandBridgeTreeVisual(model,crown,p.scale,randu?'Randu Alas Kemarau Rimbun V3':undefined,randuBounds):undefined;
     if(newTree){
      base=newTree;
      courtyardReplacement=true;
@@ -275,6 +277,7 @@ export async function mountDuplicateScene(root:HTMLElement){
     lakeTreeGround.set(p,ground);mesh.position.y=ground;
     fitIslandLakeRoots(mesh,lakeHillSurface);
    }
+   if(randu&&courtyardReplacement)randuProfiles.add(applyIslandRanduBend(mesh,p.x,p.z).join(','));
    scene.add(mesh);
    if(islandTools&&!/^(Awan|Permukaan_Air|Jalan_Tanah|Rumput_Padang|Lahan_Kebun_Kosong|Tebing_Tepian|Lumut|Jalur_Bukit)$/.test(p.asset)){
     const entry=islandTools.createIslandPlacementSlot(mesh,p,islandTools.islandStudioObjectId(p,seen),solids[p.asset]??[]);
@@ -285,7 +288,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    if(courtyardReplacement){courtyard?.add(mesh);randuBatch?.add(mesh);}
    if(p.asset==='Awan')clouds.push({m:mesh,x:p.x});
   }
-  if(randuBatch){host.dataset.islandRandu=ISLAND_RANDU_REVISION;host.dataset.islandRanduCount=String(randuBatch.count);host.dataset.islandRanduNear=String(randuBatch.update(camera));}
+  if(randuBatch){host.dataset.islandRandu=ISLAND_RANDU_REVISION;host.dataset.islandRanduCount=String(randuBatch.count);host.dataset.islandRanduBendCount=String(randuProfiles.size);host.dataset.islandRanduNear=String(randuBatch.update(camera));}
   if(courtyard){host.dataset.islandCourtyardTreeCount=String(courtyard.count);host.dataset.islandCanopy=ISLAND_CANOPY_REVISION;courtyard.update(camera);}
   const rootGrass=clustered.get('Rumpun_Rumput')??[];
   if(fullIsland)rootGrass.push(...createIslandRootGrass(placements));

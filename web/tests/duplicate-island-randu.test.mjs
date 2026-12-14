@@ -7,7 +7,7 @@ import {MeshoptDecoder} from 'meshoptimizer';
 import {islandPlacements} from '../src/world/duplicateIslandLayout.ts';
 import {isIslandCourtyardTree} from '../src/world/duplicateIslandFeatureTree.ts';
 import {islandStudioObjectId} from '../src/world/duplicateIslandStudio.ts';
-import {prepareIslandRandu,createIslandRanduBatch,ISLAND_RANDU_NEAR,ISLAND_RANDU_FAR} from '../src/world/duplicateIslandRandu.ts';
+import {applyIslandRanduBend,islandRanduBendWeights,prepareIslandRandu,createIslandRanduBatch,ISLAND_RANDU_NEAR,ISLAND_RANDU_FAR} from '../src/world/duplicateIslandRandu.ts';
 
 test('actual compressed Randu decodes, shares existing atlas, and keeps source LOD triangle counts',async()=>{
  const raw=await readFile(new URL('../public/models/environment/randu_v3_shared_atlas_lods.glb',import.meta.url));
@@ -51,4 +51,44 @@ test('distance switching is capped and uses hysteresis without moving the tree',
  cam.position.x=28;assert.equal(one.update(cam),1);
  cam.position.x=31;assert.equal(one.update(cam),1);
  cam.position.x=34;assert.equal(one.update(cam),0);
+});
+
+test('each placed tree bends differently above its roots, across both LODs with shared buffers',async()=>{
+ const raw=await readFile(new URL('../public/models/environment/randu_v3_shared_atlas_lods.glb',import.meta.url));
+ const {scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),'');
+ prepareIslandRandu(scene,new T.Texture());
+ const place=islandPlacements.filter(isIslandCourtyardTree);
+ const profiles=new Set(),trunkSilhouettes=new Set();
+ for(const pos of place){
+  const tree=scene.clone(true);
+  const weights=applyIslandRanduBend(tree,pos.x,pos.z);
+  assert.deepEqual(islandRanduBendWeights(pos.x,pos.z),weights);
+  profiles.add(weights.map(w=>w.toFixed(3)).join(','));
+  let articulation=0;
+  for(const level of [ISLAND_RANDU_NEAR,ISLAND_RANDU_FAR]){
+   const trunk=tree.getObjectByName(level).children.find(o=>o.material.name==='RanduBark');
+   const source=scene.getObjectByName(level).children.find(o=>o.material.name==='RanduBark');
+   assert.equal(trunk.geometry,source.geometry);
+   assert.deepEqual(source.morphTargetInfluences,[0,0,0,0]);
+   const p=trunk.geometry.attributes.position;
+   for(let i=0;i<p.count;i++){
+    const point=trunk.getVertexPosition(i,new T.Vector3());
+    assert.ok(trunk.geometry.boundingBox.containsPoint(point));
+    assert.ok(trunk.geometry.boundingSphere.containsPoint(point));
+    assert.equal(point.y,p.getY(i));
+    const drift=Math.hypot(point.x-p.getX(i),point.z-p.getZ(i));
+    if(point.y<=.18)assert.equal(drift,0);
+    if(point.y>.28&&point.y<.57)articulation=Math.max(articulation,drift);
+    if(level===ISLAND_RANDU_NEAR&&i===0)assert.deepEqual(trunk.morphTargetInfluences,weights);
+   }
+   tree.getObjectByName(level).traverse(o=>{if(o.isMesh)assert.deepEqual(o.morphTargetInfluences,weights);});
+  }
+  assert.ok(articulation>.025,articulation);
+  const level=tree.getObjectByName(ISLAND_RANDU_NEAR);
+  const bark=level.children.find(o=>o.material.name==='RanduBark'),p=bark.geometry.attributes.position;
+  const sample=Array.from({length:p.count},(_,i)=>i).filter(i=>p.getY(i)>.3&&p.getY(i)<.6).slice(0,30);
+  trunkSilhouettes.add(sample.map(i=>bark.getVertexPosition(i,new T.Vector3()).toArray().map(v=>v.toFixed(3)).join(',')).join('|'));
+ }
+ assert.equal(profiles.size,36);
+ assert.equal(trunkSilhouettes.size,36);
 });

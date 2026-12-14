@@ -10,8 +10,8 @@ export function isIslandBridgeTree(p:Pick<DuplicatePlacement,'asset'|'x'|'z'>){
  return p.asset==='Pohon_Besar'&&p.x===ISLAND_BRIDGE_TREE.x&&p.z===ISLAND_BRIDGE_TREE.z;
 }
 export const isIslandCourtyardTree=(p:Pick<DuplicatePlacement,'asset'>)=>p.asset==='Pohon_Besar';
-export function mountIslandBridgeTreeVisual(source:T.Group,old:T.Group,placementScale:number,label='Pohon depan rumah Map Baru'){
- const from=new T.Box3().setFromObject(source),to=new T.Box3().setFromObject(old);
+export function mountIslandBridgeTreeVisual(source:T.Group,old:T.Group,placementScale:number,label='Pohon depan rumah Map Baru',sourceBounds?:T.Box3){
+ const from=sourceBounds??new T.Box3().setFromObject(source),to=new T.Box3().setFromObject(old);
  const a=from.getSize(new T.Vector3()),b=to.getSize(new T.Vector3());
  if(Math.min(a.x,a.y,a.z,b.x,b.y,b.z,placementScale)<.01)return;
  // Same uniform fitting strategy as Map Baru; align the root to the existing cylinder, not the lopsided crown.
