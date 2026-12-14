@@ -1,16 +1,16 @@
 .duplicate-scene{font:14px system-ui,sans-serif;color:#3b3525;position:fixed;inset:0;overflow:hidden;background:#d3e2d6;touch-action:none}
 .duplicate-scene canvas{width:100%;height:100%;display:block;touch-action:none}
-.duplicate-scene header,.duplicate-scene footer,.duplicate-scene .dup-controls,.duplicate-scene .dup-notice{position:absolute;z-index:1}
-.duplicate-scene header{top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
-.duplicate-scene .dup-card,.duplicate-scene footer,.duplicate-scene .dup-notice{border:1px solid #92795560;background:#fcf4ddeb;border-radius:12px;box-shadow:0 4px 16px #302a2229;padding:10px 14px}
+.duplicate-scene > header,.duplicate-scene > footer,.duplicate-scene .dup-controls,.duplicate-scene .dup-notice{position:absolute;z-index:1}
+.duplicate-scene > header{top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.duplicate-scene .dup-card,.duplicate-scene > footer,.duplicate-scene .dup-notice{border:1px solid #92795560;background:#fcf4ddeb;border-radius:12px;box-shadow:0 4px 16px #302a2229;padding:10px 14px}
 .duplicate-scene .dup-card{pointer-events:auto}
 .duplicate-scene .dup-title small{font-size:9px;color:#596144;letter-spacing:.15em;display:block}
 .duplicate-scene h1{font:700 clamp(20px,4vw,29px)/1.1 Georgia,serif;margin:2px 0 0;white-space:nowrap}
-.duplicate-scene nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
-.duplicate-scene a,.duplicate-scene button{color:#314129;text-decoration:none;font:600 13px system-ui}
-.duplicate-scene button{appearance:none;cursor:pointer;border:1px solid #576d4b5f;border-radius:8px;background:#e8edce;padding:7px 10px;touch-action:none}
-.duplicate-scene button:focus-visible,.duplicate-scene a:focus-visible{outline:2px solid #78945b;outline-offset:3px}
-.duplicate-scene footer{left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));white-space:nowrap;font-size:12px}
+.duplicate-scene > header nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+.duplicate-scene :is(.dup-card,.dup-controls,.dup-notice) :is(a,button){color:#314129;text-decoration:none;font:600 13px system-ui}
+.duplicate-scene :is(.dup-card,.dup-controls) button{appearance:none;cursor:pointer;border:1px solid #576d4b5f;border-radius:8px;background:#e8edce;padding:7px 10px;touch-action:none}
+.duplicate-scene :is(.dup-card,.dup-controls) :is(button,a):focus-visible{outline:2px solid #78945b;outline-offset:3px}
+.duplicate-scene > footer{left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));white-space:nowrap;font-size:12px}
 .duplicate-scene .dup-notice{left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;min-width:180px}
 .duplicate-scene .dup-controls{display:none;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));left:max(16px,calc(env(safe-area-inset-left) + 10px));right:max(16px,calc(env(safe-area-inset-right) + 10px));pointer-events:none;justify-content:space-between;align-items:end;user-select:none;-webkit-user-select:none}
 .duplicate-scene .dup-stick,.duplicate-scene .dup-actions button{pointer-events:auto;touch-action:none;-webkit-touch-callout:none}
@@ -20,5 +20,8 @@
 .duplicate-scene .dup-actions button{min-width:48px;min-height:48px;border-radius:50%;background:#fcf4dfef;box-shadow:0 3px 8px #24261966}
 .duplicate-scene .dup-actions .dup-jump{min-width:66px;min-height:66px}
 .duplicate-scene .dup-actions button:active,.duplicate-scene .dup-actions button.is-held{background:#cbdca2}
-@media(any-pointer:coarse){.duplicate-scene footer{display:none}.duplicate-scene .dup-controls:not([hidden]){display:flex}}
-@media(max-width:520px){.duplicate-scene header{left:9px;right:9px}.duplicate-scene .dup-card{padding:8px}.duplicate-scene nav{gap:6px}.duplicate-scene nav a,.duplicate-scene nav button{font-size:11px}}
+@media(any-pointer:coarse){.duplicate-scene > footer{display:none}.duplicate-scene .dup-controls:not([hidden]){display:flex}}
+@media(max-width:520px){.duplicate-scene > header{left:9px;right:9px}.duplicate-scene .dup-card{padding:8px}.duplicate-scene > header nav{gap:6px}.duplicate-scene > header nav a,.duplicate-scene > header nav button{font-size:11px}}
+
+.duplicate-scene > [hidden],.duplicate-scene > .studio-workbench[hidden]{display:none!important}
+.duplicate-scene[data-studio-map=lama]{touch-action:auto}

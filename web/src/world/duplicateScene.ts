@@ -16,6 +16,11 @@ import {FISHING_VILLAGE_START,ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,
 import {mountIsland,sampleIslandHill} from './duplicateIsland.ts';
 import {createIslandCrown,createIslandRootGrass,isIslandCrown,islandCrownProfile,isLakeRootTree,fitIslandLakeRoots,lakeTreeVisualAsset,type IslandRootGrass} from './duplicateIslandVegetation.ts';
 import {mountIslandWatershed} from './duplicateIslandWater.ts';
+import type {mountMasterplanStudio} from './masterplanStudio.ts';
+import type {StudioSlot} from './masterplanStudioSlots.ts';
+import type {StudioSolid,createStudioColliderLayer} from './masterplanStudioCollision.ts';
+import type {IslandShape} from './duplicateIslandStudio.ts';
+import {STUDIO_MAPS} from './studioMaps.ts';
 import './duplicateScene.css';
 
 const href='?scene=duplicate';
@@ -96,6 +101,7 @@ function islandKitLoader(){
 export async function mountDuplicateScene(root:HTMLElement){
  const query=new URLSearchParams(location.search),classic=query.get('map')==='konsep-lama';
  const fullIsland=classic&&query.get('stage')!=='2-4';
+ const studioMode=fullIsland&&query.get('studio')==='1';
  const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
  const defaultSpawn=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
  const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara',focusTrees=fullIsland&&query.get('view')==='pohon',focusLake=fullIsland&&query.get('view')==='danau',focusFishing=fullIsland&&query.get('view')==='nelayan';
@@ -104,13 +110,15 @@ export async function mountDuplicateScene(root:HTMLElement){
  const startViewOffset=focusFishing?new T.Vector3(0,5.9,-10.5):focusLake?new T.Vector3(10,6.5,3.2):followOffset;
  const overviewAt=focusFishing?new T.Vector3(-29.9,1.7,43.1):focusLake?new T.Vector3(-32,6.1,-37):focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):focusTrees?new T.Vector3(-8,2.85,27):fullIsland?new T.Vector3(-10,0,-4.5):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
  const overviewView=focusFishing?new T.Vector3(19.5,21.4,27.7):focusLake?new T.Vector3(22,35,32):focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):focusTrees?new T.Vector3(7.3,3.7,11.5):fullIsland?new T.Vector3(11,138,94):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
- const returnRoute=classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
+ const returnRoute=studioMode?STUDIO_MAPS[1].href:classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
  host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden aria-label="Kontrol sentuh"><div class="dup-stick" role="group" aria-label="Joystick jalan"><span class="dup-stick-knob" aria-hidden="true"></span></div><div class="dup-actions"><button type="button" class="dup-run" aria-label="Tahan untuk lari">Lari</button><button type="button" class="dup-jump" aria-label="Lompat">Lompat</button></div></div>';
  if(classic){host.querySelector('h1')!.textContent='Konsep Lama';host.querySelector('.dup-title small')!.textContent=fullIsland?'LEMBAH ASRI · PULAU · 6 AREA':'LEMBAH ASRI · PULAU · AREA 2–4';}
  const mapSwitch=document.createElement('a');mapSwitch.href=classic?href:'?scene=duplicate&map=konsep-lama';
  mapSwitch.textContent=classic?'Duplicate Scene':'Konsep Lama';
  host.querySelector('nav')!.prepend(mapSwitch);
+ const header=host.querySelector<HTMLElement>(':scope > header')!;
+ if(fullIsland&&!studioMode){const link=document.createElement('a');link.href=STUDIO_MAPS[1].href;link.textContent='Edit di Studio';header.querySelector('nav')!.append(link);}
  const notice=host.querySelector<HTMLElement>('.dup-notice')!,viewButton=host.querySelector<HTMLButtonElement>('[data-view]')!,footer=host.querySelector('footer')!,touch=host.querySelector<HTMLElement>('.dup-controls')!;
  const dbg:Debug={status:'loading',loaded:0,actor:false,view:'overview',x:spawnPt.x,y:0,z:spawnPt.z};
  // Only exposed for diagnostics of this scene; there are no saves or release API calls here.
@@ -160,8 +168,24 @@ export async function mountDuplicateScene(root:HTMLElement){
   const liner=new T.Mesh(new T.PlaneGeometry(classic?78:57,6.35).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:classic?'#4e8a8b':'#6e9d7e',roughness:1}));
   liner.position.set(0,-.55,river.z);scene.add(liner);
   }
+  let studio:ReturnType<typeof mountMasterplanStudio>|undefined;
+  let colliderLayer:ReturnType<typeof createStudioColliderLayer>|undefined,activeStudioSolids:readonly StudioSolid[]=[];
+  const studioSlots:StudioSlot[]=[],studioPlacementSet=new Set<typeof placements[number]>(),seen=new Map<string,number>();
+  const islandTools=studioMode?await import('./duplicateIslandStudio.ts'):undefined;
+  const studioPhysics=studioMode?await import('./masterplanStudioCollision.ts'):undefined;
+  const authored:Record<string,readonly IslandShape[]>=shapes.assets;
+  const solids:Record<string,readonly IslandShape[]>={...authored,
+   Pohon_Besar:[{type:'cylinder',center:[.1125,1.3685,.0358],radius:.51,height:2.42}],
+   Pohon_Pisang_Tanpa_Buah:[{type:'cylinder',center:[.064,.7117,.1552],radius:.24,height:1.4}],
+   Bedengan_Sayur:[{type:'box',center:[0,.07,0],halfExtents:[1.66,.12,1.33]}],
+   Bangku_Kayu:[{type:'box',center:[0,.41,0],halfExtents:[.56,.41,.24]}]
+  };
   const conceptHits=classic?mountDuplicateConceptDressing(scene,fullIsland):[];
-  if(island)conceptHits.push(...island.hit);
+  if(island){
+   const managed=new Set(studioMode?island.fishingHouses.map(h=>h.hit):[]);
+   conceptHits.push(...island.hit.filter(hit=>!managed.has(hit)));
+   if(islandTools)for(const [i,h] of island.fishingHouses.entries())studioSlots.push(islandTools.createFishingHouseSlot(h.visual,h.hit,i));
+  }
   const bases=new Map<string,T.Group>(),loader=fullIsland&&!import.meta.env.DEV?islandKitLoader():new GLTFLoader();
   const anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
   const waterMaps=new Set<T.Texture>();const clouds:{m:T.Object3D;x:number}[]=[];
@@ -205,6 +229,10 @@ export async function mountDuplicateScene(root:HTMLElement){
     fitIslandLakeRoots(mesh,lakeHillSurface);
    }
    scene.add(mesh);
+   if(islandTools&&!/^(Awan|Permukaan_Air|Jalan_Tanah|Rumput_Padang|Lahan_Kebun_Kosong|Tebing_Tepian|Lumut|Jalur_Bukit)$/.test(p.asset)){
+    studioSlots.push(islandTools.createIslandPlacementSlot(mesh,p,islandTools.islandStudioObjectId(p,seen),solids[p.asset]??[]));
+    studioPlacementSet.add(p);
+   }
    if(p.asset==='Awan')clouds.push({m:mesh,x:p.x});
   }
   if(fullIsland)clustered.get('Rumpun_Rumput')!.push(...createIslandRootGrass(placements));
@@ -222,11 +250,38 @@ export async function mountDuplicateScene(root:HTMLElement){
     mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);
    });
   }
+  let studioWalk:HTMLButtonElement|undefined;
+  if(studioMode&&island){
+   const tools=document.createElement('div');tools.className='sw-island-camera';
+   const cameraButton=(label:string,at:T.Vector3,offset:T.Vector3)=>{
+    const button=document.createElement('button');button.type='button';button.dataset.cameraPreset=label;button.textContent=label;
+    button.onclick=()=>{overviewAt.copy(at);overviewView.copy(offset);orbit.target.copy(at);frameOverview();};
+    tools.append(button);
+   };
+   cameraButton('Keseluruhan',new T.Vector3(-10,0,-4.5),new T.Vector3(11,138,94));
+   cameraButton('Rumah',new T.Vector3(-6,1.3,12),new T.Vector3(10,14,22));
+   cameraButton('Telaga',new T.Vector3(-32,6.1,-37),new T.Vector3(22,35,32));
+   cameraButton('Nelayan',new T.Vector3(-29.9,1.7,43.1),new T.Vector3(19.5,21.4,27.7));
+   studioWalk=document.createElement('button');studioWalk.type='button';studioWalk.dataset.cameraPreset='walk';studioWalk.textContent='Uji jalan';studioWalk.disabled=true;
+   studioWalk.onclick=()=>viewButton.click();tools.append(studioWalk);
+   studio=(await import('./masterplanStudio.ts')).mountMasterplanStudio({
+    map:'lama',host,viewTools:tools,canvas:renderer.domElement,camera,ground:island.groundMeshes[0],pickGround:island.groundMeshes,scene,slots:studioSlots,
+    bounds:{minX:-ISLAND_WORLD.halfX,maxX:ISLAND_WORLD.halfX,minZ:ISLAND_WORLD.minZ,maxZ:ISLAND_WORLD.maxZ},
+    initialSelection:studioSlots.find(s=>s.label==='Rumah utama')?.id,
+    surface:(x,z)=>lakeHillSurface?.(x,z)??0,lockCamera:locked=>{orbit.enabled=!locked;},
+    testPlayer(){},testWalk:()=>viewButton.click(),
+    focus(at,close){const delta=camera.position.clone().sub(orbit.target).normalize().multiplyScalar(close?15:24);
+     overviewAt.copy(at);overviewAt.y+=1;overviewView.copy(delta);orbit.target.copy(overviewAt);frameOverview();},
+    markCaster(){renderer.shadowMap.needsUpdate=true;},onCollidersChanged(specs){activeStudioSolids=specs;colliderLayer?.replace(specs);}
+   });
+   header.hidden=true;footer.hidden=true;host.dataset.studioMap='lama';
+  }
   dbg.status='ready';notice.hidden=true;renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);
   let animating=true,frame=0;let update=(dt:number)=>{void dt;};let last=performance.now();let time=0;
   function render(now:number){if(!animating)return;const dt=Math.min(.045,(now-last)/1000);last=now;time+=dt;
    tickWatershed?.(time);
    island?.tickFishing(time);
+   studio?.update(dt);
    for(const m of waterMaps)m.offset.x=time*.011%1;
    for(const c of clouds)c.m.position.x=c.x+Math.sin(time*.075+c.x*.14)*1.8;
    update(dt);orbit.update();renderer.render(scene,camera);frame=requestAnimationFrame(render);
@@ -252,18 +307,12 @@ export async function mountDuplicateScene(root:HTMLElement){
    box(0,-.35,(southEdge+limits.maxZ)/2,xlim,.35,(limits.maxZ-southEdge)/2);
    box(xlim,1,0,.42,3,30);box(-xlim,1,0,.42,3,30);box(0,1,limits.minZ,.42+xlim,3,.42);box(0,1,limits.maxZ,.42+xlim,3,.42);
    }
-   const authored:Record<string,readonly {type:string,center:number[],halfExtents?:number[],radius?:number,height?:number,rotation?:number[]}[]>=shapes.assets;
-   const solids={...authored,
-    Pohon_Besar:[{type:'cylinder',center:[.1125,1.3685,.0358],radius:.51,height:2.42}],
-    Pohon_Pisang_Tanpa_Buah:[{type:'cylinder',center:[.064,.7117,.1552],radius:.24,height:1.4}],
-    Bedengan_Sayur:[{type:'box',center:[0,.07,0],halfExtents:[1.66,.12,1.33]}],
-    Bangku_Kayu:[{type:'box',center:[0,.41,0],halfExtents:[.56,.41,.24]}]
-   } as typeof authored;
    for(const h of conceptHits){
     qY.setFromAxisAngle(zUp,h.yaw);
     world.createCollider(RAPIER.ColliderDesc.cuboid(h.hx,h.hy,h.hz).setTranslation(h.x,h.y,h.z).setRotation(qY),fixed);
    }
    for(const p of placements){
+    if(studioPlacementSet.has(p))continue;
     qY.setFromAxisAngle(zUp,p.yaw);
     for(const c of solids[p.asset]??[]){
      v.set(c.center[0]*p.scale*p.sx,c.center[1]*p.scale,c.center[2]*p.scale*p.sz).applyQuaternion(qY);
@@ -274,6 +323,7 @@ export async function mountDuplicateScene(root:HTMLElement){
     }
     if(p.asset==='Jalur_Bukit')world.createCollider(RAPIER.ColliderDesc.trimesh(Float32Array.from(hill.positions,x=>x*p.scale),Uint32Array.from(hill.indices),RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setTranslation(p.x,p.y,p.z).setRotation(qY),fixed);
    }
+   if(studioPhysics){colliderLayer=studioPhysics.createStudioColliderLayer(world,RAPIER.ColliderDesc);colliderLayer.replace(activeStudioSolids);}
    const files=new T.FileLoader();
    const [{model,atlas},walk,run,jump]=await Promise.all([loadCharacterModel(),...['Walking.json','Running.json','Jump.json'].map(n=>files.loadAsync(characterClipURL(n)))] as const);
    const bounds=hasNewCharacterSet?characterBindBounds(model):new T.Box3().setFromObject(model);const sc=1.68/Math.max(.01,bounds.max.y-bounds.min.y);
@@ -327,8 +377,16 @@ export async function mountDuplicateScene(root:HTMLElement){
    jumpButton.onclick=e=>{if(follow&&e.detail===0)jumpQueued=true;};
    touch.oncontextmenu=e=>e.preventDefault();
    function setView(f:boolean){
+    if(f&&studio&&!studio.isReady()){studio.warn('Tunggu draf selesai dimuat.');return;}
+    if(studio){
+     studio.setPlaying(f);header.hidden=!f;footer.hidden=!f;
+     if(f){
+      const blocked=world.intersectionWithShape(body.translation(),{x:0,y:0,z:0,w:1},capsule.shape,undefined,undefined,capsule,body);
+      if(blocked){studio.setPlaying(false);header.hidden=true;footer.hidden=true;studio.warn('Titik mulai pemain tertutup objek. Geser objek dahulu.');return;}
+     }
+    }
     follow=f;dbg.view=f?'play':'overview';actor.visible=f;shadow.visible=f;clearInput();
-    viewButton.textContent=f?'Lihat peta':'Jelajahi';
+    viewButton.textContent=f?(studio?'Kembali ke Studio':'Lihat peta'):'Jelajahi';
     touch.hidden=!f;footer.textContent=f?'WASD / Panah · Shift lari · Spasi lompat · Geser kamera':'Geser untuk putar kamera · Scroll untuk zoom';
     orbit.minDistance=f||focusTrees?7:22;orbit.maxDistance=f?20:fullIsland?210:85;
     orbit.target.copy(f?actor.position.clone().add(new T.Vector3(0,.88,0)):overviewAt);
@@ -338,10 +396,10 @@ export async function mountDuplicateScene(root:HTMLElement){
    function reset(checkpoint=false){const s=checkpoint&&lakeSafe?lakeSafe:spawn();body.setTranslation(s,true);body.setNextKinematicTranslation(s);vy=0;grounded=false;}
    actor.position.set(spawnPt.x,spawnHeight+.03,spawnPt.z);
    if(focusLake)actor.rotation.y=-Math.PI/2;
-   viewButton.disabled=false;viewButton.textContent='Jelajahi';viewButton.onclick=()=>setView(!follow);dbg.actor=true;
+   viewButton.disabled=false;viewButton.textContent='Jelajahi';viewButton.onclick=()=>setView(!follow);if(studioWalk)studioWalk.disabled=false;dbg.actor=true;
    const valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space']);
    addEventListener('keydown',e=>{
-    if(!valid.has(e.code)||e.target instanceof HTMLElement&&['BUTTON','A','INPUT'].includes(e.target.tagName))return;
+    if(studio&&!follow||!valid.has(e.code)||e.target instanceof HTMLElement&&['BUTTON','A','INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
     e.preventDefault();if(!follow)setView(true);keys.add(e.code);if(e.code==='Space'&&!e.repeat)jumpQueued=true;
    });
    addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',clearInput);
@@ -381,8 +439,9 @@ export async function mountDuplicateScene(root:HTMLElement){
     shadow.position.set(p.x,Math.max(p.y-metres+.009,.012),p.z);shadow.visible=grounded;
     target.copy(actor.position);target.y+=.88;delta.copy(target).sub(orbit.target).multiplyScalar(Math.min(1,dt*8));camera.position.add(delta);orbit.target.add(delta);
    };
-   if(new URLSearchParams(location.search).get('mode')==='play')setView(true);
+   if(!studio&&query.get('mode')==='play')setView(true);
   }catch(error){
+   studio?.warn('Objek tetap bisa diedit. Uji jalan belum bisa dimuat.');
    console.error('Duplicate Scene: player failed',error);viewButton.textContent='Pemain belum tersedia';footer.textContent='Mode tinjau tersedia · Pemain gagal dimuat';
   }
  }catch(error){

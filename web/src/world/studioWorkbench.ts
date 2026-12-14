@@ -1,13 +1,14 @@
 import './studioWorkbench.css';
+import {STUDIO_MAPS,type StudioMap} from './studioMaps.ts';
 
 const icon=(path:string)=>`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const box=icon('<path d="M12 3 3.5 8v8l8.5 5 8.5-5V8L12 3Z"/><path d="m4 8 8 5 8-5m-8 5v8"/>');
 const list=icon('<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>');
-const camera=icon('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>');
+const mapIcon=icon('<path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/>');
 const sliders=icon('<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="#262c36"/><circle cx="15" cy="12" r="2" fill="#262c36"/><circle cx="10" cy="17" r="2" fill="#262c36"/>');
 const search=icon('<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>');
 
-export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
+export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,map:StudioMap='baru'){
  const panel=document.createElement('section');
  panel.className='studio-workbench';
  panel.setAttribute('aria-label','Studio Lembah Asri');
@@ -16,7 +17,7 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
    <div class="sw-brand"><span class="sw-mark">${box}</span><span><strong>Lembah Asri</strong><small>WORLD STUDIO</small></span></div>
    <div class="sw-view-controls">
     <button type="button" aria-controls="studio-outliner" data-dock-toggle="outliner" title="Tampilkan atau sembunyikan daftar objek">${list}<span>Objek</span></button>
-    <details class="sw-view" data-view-menu><summary>${camera}<span>Kamera</span></summary><div data-view-body></div></details>
+    <details class="sw-view" data-view-menu><summary>${mapIcon}<span>Map</span></summary><div data-view-body></div></details>
     <button type="button" aria-controls="studio-inspector" data-dock-toggle="inspector" title="Tampilkan atau sembunyikan properti">${sliders}<span>Properti</span></button>
    </div>
    <div class="sw-release-actions">
@@ -127,12 +128,30 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement){
   if(compact.matches&&visible)setDock(key==='outliner'?'inspector':'outliner',false);
   setDock(key,visible);
  };
- const menu=q<HTMLDetailsElement>('[data-view-menu]');
- if(viewTools){q('[data-view-body]').append(viewTools);viewTools.classList.add('sw-view-items');
+ const menu=q<HTMLDetailsElement>('[data-view-menu]'),viewBody=q('[data-view-body]');
+ const maps=document.createElement('div');maps.className='sw-map-options';maps.setAttribute('role','group');maps.setAttribute('aria-label','Pilih map yang diedit');
+ for(const entry of STUDIO_MAPS){
+  const item=document.createElement(entry.id===map?'span':'a');
+  item.textContent=entry.label;item.dataset.studioMapChoice=entry.id;
+  if(item instanceof HTMLAnchorElement)item.href=entry.href;
+  else item.setAttribute('aria-current','page');
+  maps.append(item);
+ }
+ viewBody.append(maps);
+ if(viewTools){
+  const label=document.createElement('p');label.className='sw-map-caption';label.textContent='Sudut kamera & uji jalan';
+  viewBody.append(label,viewTools);viewTools.classList.add('sw-view-items');
   menu.addEventListener('click',event=>{if(event.target instanceof Element&&event.target.closest('[data-camera-preset]'))menu.open=false;});
- }else menu.hidden=true;
+ }
+ if(map==='lama'){
+  q('.sw-brand small').textContent='KONSEP LAMA · DRAF LOKAL';
+  for(const selector of ['[data-publish]','.sw-review','[data-publish-history]','[data-property-tab="terrain"]','[data-property-tab="animation"]'])q(selector).hidden=true;
+  const reset=q('[data-discard-draft]');reset.textContent='Reset draf Konsep Lama';
+  const localNote=document.createElement('p');localNote.className='sw-map-caption';localNote.textContent='Edit objek disimpan di browser ini.';
+  viewBody.append(localNote,reset);
+ }
 
- const tabs=Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-property-tab]'));
+ const tabs=Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-property-tab]:not([hidden])'));
  function selectTab(tab:HTMLButtonElement){
   for(const t of tabs){const active=t===tab;t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;
    q(`[data-property-panel="${t.dataset.propertyTab}"]`).hidden=!active;}

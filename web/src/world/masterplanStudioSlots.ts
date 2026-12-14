@@ -3,6 +3,9 @@ import {clone as cloneSkeleton} from 'three/examples/jsm/utils/SkeletonUtils.js'
 import {applyStudioMaterial,hasStudioMaterial,restoreAuthoredStudioMaterials,type StudioMaterialMode} from './studioMaterial.ts';
 import {studioCopySource} from './studioReleaseData.ts';
 
+import {islandStudioCopySource} from './studioMaps.ts';
+import type {StudioSolid} from './masterplanStudioCollision.ts';
+
 export type StudioFootprint={halfX:number;halfY:number;halfZ:number;cylinder?:boolean};
 export type StudioSlot={
  id:string;label:string;group?:string;anchor:THREE.Group;height:number;footprint?:StudioFootprint;trunk?:boolean;
@@ -10,6 +13,7 @@ export type StudioSlot={
  fixedSpan?:{x:number;z:number};instance?:{mesh:THREE.InstancedMesh;index:number};
  preview?:(visible:boolean)=>void;
  settle?:()=>void;
+ authoredSolids?:(id:string,anchor:THREE.Group)=>StudioSolid[];
  copyVisual?:()=>THREE.Object3D;
 };
 
@@ -74,7 +78,7 @@ export function studioInstance(mesh:THREE.InstancedMesh,index:number,info:Omit<S
 
 /** Copy the authored model, never the mutable editor anchor or its batch slot. */
 export function copyStudioSlot(id:string,source:StudioSlot,original:THREE.Object3D[]=source.anchor.children):StudioSlot{
- if(studioCopySource(id)!==source.id)throw Error('Objek sumber duplikat tidak valid.');
+ if((studioCopySource(id)??islandStudioCopySource(id))!==source.id)throw Error('Objek sumber duplikat tidak valid.');
  const label=source.label+' (salinan '+id.slice(5,9)+')';
  const anchor=new THREE.Group();anchor.name=label;anchor.position.copy(source.anchor.position);
  const visual=source.copyVisual;
@@ -85,5 +89,5 @@ export function copyStudioSlot(id:string,source:StudioSlot,original:THREE.Object
   else anchor.add(...original.map(child=>cloneSkeleton(child)));
  }
  restoreAuthoredStudioMaterials(anchor);
- return {id,label,group:'Duplikat',height:source.height,anchor,footprint:source.footprint,trunk:source.trunk};
+ return {id,label,group:'Duplikat',height:source.height,anchor,footprint:source.footprint,trunk:source.trunk,authoredSolids:source.authoredSolids};
 }

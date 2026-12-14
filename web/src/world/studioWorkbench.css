@@ -187,3 +187,10 @@
 .studio-workbench .sw-quick-menu button {justify-content:flex-start;text-align:left}
 @media(max-width:850px){.studio-workbench .sw-rename input {font-size:16px}}
 .studio-workbench .sw-quick-menu kbd {margin-inline-start:auto;font-size:.84em;color:var(--sw-muted)}
+
+.studio-workbench .sw-map-options{display:flex;gap:6px;flex-wrap:wrap}
+.studio-workbench .sw-map-options>*{display:inline-flex;align-items:center;min-height:34px;padding:5px 9px;border:1px solid var(--sw-border);border-radius:5px;font-weight:650}
+.studio-workbench .sw-map-options a{background:var(--sw-input);text-decoration:none}
+.studio-workbench .sw-map-options [aria-current=page]{color:var(--sw-text);background:var(--sw-selected);border-color:#70839c}
+.studio-workbench p.sw-map-caption{margin:10px 0 6px;padding-top:8px;border-top:1px solid var(--sw-border);font-size:11px}
+.studio-workbench .sw-island-camera{display:flex;flex-wrap:wrap;gap:5px}

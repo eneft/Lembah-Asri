@@ -2,7 +2,7 @@ import {studioCopySource} from './studioReleaseData.ts';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type {StudioFootprint as Footprint} from './masterplanStudioSlots.ts';
 
-export type StudioSolid={id:string;x:number;y:number;z:number;yaw:number;halfX:number;halfY:number;halfZ:number;cylinder?:boolean};
+export type StudioSolid={id:string;x:number;y:number;z:number;yaw:number;halfX:number;halfY:number;halfZ:number;cylinder?:boolean;rotation?:[number,number,number,number]};
 const builtIn:Record<string,Footprint>={
  well:{halfX:.94,halfY:1.3,halfZ:.94},
  shed:{halfX:1.65,halfY:1.325,halfZ:1.45},
@@ -30,8 +30,8 @@ export function createStudioColliderLayer(world:RAPIER.World,ColliderDesc:typeof
    if(old?.signature===signature){next.set(s.id,old);continue;}
    if(old)world.removeCollider(old.collider,true);
    const desc=s.cylinder?ColliderDesc.cylinder(s.halfY,s.halfX):ColliderDesc.cuboid(s.halfX,s.halfY,s.halfZ);
-   const collider=world.createCollider(desc
-    .setTranslation(s.x,s.y,s.z).setRotation({x:0,y:Math.sin(s.yaw/2),z:0,w:Math.cos(s.yaw/2)}));
+   const [x,y,z,w]=s.rotation??[0,Math.sin(s.yaw/2),0,Math.cos(s.yaw/2)];
+   const collider=world.createCollider(desc.setTranslation(s.x,s.y,s.z).setRotation({x,y,z,w}));
    next.set(s.id,{signature,collider});changed=true;
   }
   for(const [id,old] of layer)if(!next.has(id)){world.removeCollider(old.collider,true);changed=true;}

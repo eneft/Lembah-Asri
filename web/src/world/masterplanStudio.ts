@@ -1,3 +1,4 @@
+import {islandStudioCopySource,studioDraftDatabase,type StudioMap} from './studioMaps.ts';
 import {createStudioTransformGizmo,type StudioGizmoMode} from './studioTransformGizmo.ts';
 import {createStudioDraftGuard} from './studioDraftGuard.ts';
 import {createStudioObjectHistory} from './studioObjectHistory.ts';
@@ -23,11 +24,10 @@ import {applyStudioMaterial,hasStudioMaterial,type StudioMaterialMode} from './s
 type Layout={x:number;y:number;z:number;yaw:number;scale:number};
 type Draft=Record<string,Layout & {asset?:File;model?:string;label?:string;height?:number;clip?:string;deleted?:boolean;materialMode?:StudioMaterialMode}>;
 type Kit=ModelKit;
-const ID='lembah-asri-studio-v1';
 type StoredDraft={objects:Draft;player:PlayerClipDraft;terrain?:ReleaseTerrainPaint|null;riverPaint?:ReleaseTerrainPaint|null;contour?:ReleaseTerrainPaint|null};
-function storage(write?:StoredDraft|'discard'):Promise<StoredDraft>{
+function storage(map:StudioMap,write?:StoredDraft|'discard'):Promise<StoredDraft>{
  return new Promise((resolve,reject)=>{
-  const open=indexedDB.open(ID,1);
+  const open=indexedDB.open(studioDraftDatabase(map),1);
   open.onupgradeneeded=()=>open.result.createObjectStore('draft');
   open.onerror=()=>reject(open.error);
   open.onsuccess=()=>{
@@ -50,12 +50,14 @@ function storage(write?:StoredDraft|'discard'):Promise<StoredDraft>{
  });
 }
 export function mountMasterplanStudio(o:{
- host:HTMLElement;viewTools?:HTMLElement;lockCamera?:(locked:boolean)=>void;canvas:HTMLCanvasElement;camera:THREE.Camera;ground:THREE.Mesh;
+ host:HTMLElement;map?:StudioMap;pickGround?:THREE.Mesh[];viewTools?:HTMLElement;lockCamera?:(locked:boolean)=>void;canvas:HTMLCanvasElement;camera:THREE.Camera;ground:THREE.Mesh;
  scene:THREE.Scene;surface:(x:number,z:number)=>number;
  bounds:{minX:number;maxX:number;minZ:number;maxZ:number};
  slots:StudioSlot[];initialSelection?:string;release?:ActiveRelease;terrainPaint?:StudioTerrainLayer;paintBank?:THREE.Mesh;paintBankHeight?:(x:number,z:number)=>number|undefined;contour?:StudioContourLayer;onTerrainChanged?:()=>void;testPlayer:(slot:PlayerClipSlot)=>void;testWalk?:()=>void;loadRelease?:()=>Promise<ActiveRelease|undefined>;focus:(p:THREE.Vector3,close?:boolean)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;checkPlacement?:()=>string|undefined;
 }){
- const workbench=createStudioWorkbench(o.host,o.viewTools),panel=workbench.panel;
+ const map=o.map??'baru',island=map==='lama';
+ const copySource=island?islandStudioCopySource:studioCopySource;
+ const workbench=createStudioWorkbench(o.host,o.viewTools,map),panel=workbench.panel;
  o.host.dataset.studioView='draft';
  const q=<T extends HTMLElement>(sel:string)=>panel.querySelector<T>(sel)!;
  const slot=q<HTMLSelectElement>('[data-slot]'),clip=q<HTMLSelectElement>('[data-clip]'),file=q<HTMLInputElement>('[data-file]'),note=q('[data-note]'),place=q<HTMLButtonElement>('[data-place]');
@@ -67,7 +69,7 @@ export function mountMasterplanStudio(o:{
  const save=q<HTMLButtonElement>('[data-save]'),remove=q<HTMLButtonElement>('[data-delete]'),dragEnabled=q<HTMLInputElement>('[data-drag]');
  const axisField=q<HTMLSelectElement>('[data-axis]'),duplicate=q<HTMLButtonElement>('[data-duplicate]');
  const dummy=new THREE.Group();dummy.position.set(-25,o.surface(-25,4),4);o.scene.add(dummy);
- const slots:StudioSlot[]=[...o.slots,{id:'actor',label:'Panggung animasi',anchor:dummy,height:1.68}];
+ const slots:StudioSlot[]=island?[...o.slots]:[...o.slots,{id:'actor',label:'Panggung animasi',anchor:dummy,height:1.68}];
  const slotsById=new Map<string,StudioSlot>();
  const initial=new Map<string,Layout & {offset:number;original:THREE.Object3D[]}>();
  const clamp=(x:number,min:number,max:number)=>Math.min(max,Math.max(min,x));
@@ -153,9 +155,9 @@ export function mountMasterplanStudio(o:{
  }
  const publish=q<HTMLButtonElement>('[data-publish]');q<HTMLAnchorElement>('[data-publish-history]').href=RELEASE_ORIGIN+'/studio-release';
  let publishBase=o.release?.version;
- let publishedCopies=new Set(Object.keys(o.release?.data.objects??{}).filter(id=>studioCopySource(id)||studioPropId(id)));
+ let publishedCopies=new Set(Object.keys(o.release?.data.objects??{}).filter(id=>copySource(id)||studioPropId(id)));
  if(!o.release){publish.title='Layanan rilis belum terhubung.';}
- const saved=storage();let playerDraft:PlayerClipDraft={},playerClips:PlayerClips={},playerBusy=false;
+ const saved=storage(map);let playerDraft:PlayerClipDraft={},playerClips:PlayerClips={},playerBusy=false;
  const playerControls=q<HTMLFieldSetElement>('[data-player-controls]');
  const playerSlot=q<HTMLSelectElement>('[data-player-slot]'),playerFile=q<HTMLInputElement>('[data-player-file]');
  const playerChoice=q<HTMLSelectElement>('[data-player-choice]'),playerChoiceRow=q('[data-player-choice-row]');
@@ -232,14 +234,16 @@ export function mountMasterplanStudio(o:{
  function colliders(){
   return slots.flatMap(s=>{const a=s.anchor;
    if(draft[s.id]?.deleted)return [];
-   const spec=studioSolid(s.id,{x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y,scale:a.scale.x},kits.get(s.id)?.footprint,s.footprint,s.trunk);
+   const fitted=kits.get(s.id)?.footprint;
+   if(s.authoredSolids&&!fitted)return s.authoredSolids(s.id,a);
+   const spec=studioSolid(s.id,{x:a.position.x,y:a.position.y,z:a.position.z,yaw:a.rotation.y,scale:a.scale.x},fitted,s.footprint,s.trunk);
    return spec?[spec]:[];
   });
  }
  function syncColliders(){
   const specs=colliders();boxGroup.clear();
   for(const s of specs){
-   const outline=new THREE.LineSegments(boxGeo,boxMat);outline.name=s.id;outline.position.set(s.x,s.y,s.z);outline.rotation.y=s.yaw;
+   const outline=new THREE.LineSegments(boxGeo,boxMat);outline.name=s.id;outline.position.set(s.x,s.y,s.z);if(s.rotation)outline.quaternion.fromArray(s.rotation);else outline.rotation.y=s.yaw;
    outline.scale.set(s.halfX*2,s.halfY*2,s.halfZ*2);outline.renderOrder=30;boxGroup.add(outline);
   }
   o.onCollidersChanged(specs);
@@ -277,7 +281,7 @@ export function mountMasterplanStudio(o:{
   if(rename.dataset.object!==id||document.activeElement!==rename)rename.value=displayName(id);
   rename.dataset.object=id;
   for(const [key,input] of controls){input.value=String(Math.round(value[key]*100)/100);input.disabled=deleted||frozen||!!chosen.movableSpan&&(key==='yaw'||key==='scale')}
-  file.disabled=deleted||busy||!!chosen.appearanceOnly;place.disabled=deleted||frozen;duplicate.disabled=deleted||id==='actor'||frozen||!!chosen.essential||busy;
+  file.disabled=deleted||busy||!!chosen.appearanceOnly||island&&!!chosen.fixedSpan;place.disabled=deleted||frozen;duplicate.disabled=deleted||id==='actor'||frozen||!!chosen.essential||busy;
   propFile.disabled=busy;refreshLibrary();refreshHistory();syncGizmo();
   const kit=kits.get(id),entry=draft[id],dims=kit?.footprint;
   const scaleInput=controls.get('scale')!,scaleMax=isGlb(entry)?STUDIO_GLB_SCALE_LIMIT:STUDIO_SCALE_LIMIT;
@@ -390,11 +394,11 @@ export function mountMasterplanStudio(o:{
   reuseAdd.disabled=busy||!reuse.value;
  }
  async function replaceFromFile(asset:File,id:string){
-  if(busy||playerBusy||playing||liveView||draft[id]?.deleted||id==='actor'||!slotsById.has(id)||slotsById.get(id)?.appearanceOnly)return;
+  if(busy||playerBusy||playing||liveView||draft[id]?.deleted||id==='actor'||!slotsById.has(id)||(slotsById.get(id)?.appearanceOnly||island&&slotsById.get(id)?.fixedSpan))return;
   finishField();const before=snapshot(id);busy=true;save.disabled=true;note.textContent='Memuat model…';
   try{await replace(id,asset);const current=draft[id]??initial.get(id)!;
    draft[id]={...transform(id,current,isGlb({...current,asset,model:undefined})),height:draft[id]?.height,asset,label:before?.label??asset.name.slice(0,80)};preview(id);commit(id);record(id,before);
-   note.textContent=/\.glb$/i.test(asset.name)?'Model siap di pratinjau. Cek ukuran dan collision, lalu simpan atau publish.':'FBX siap untuk draf lokal. Gunakan GLB untuk publish.';}
+   note.textContent=island?'Model siap. Cek collision lewat Uji jalan, lalu simpan draf lokal.':/\.glb$/i.test(asset.name)?'Model siap di pratinjau. Cek ukuran dan collision, lalu simpan atau publish.':'FBX siap untuk draf lokal. Gunakan GLB untuk publish.';}
   catch(e){note.textContent='Model gagal dimuat: '+(e instanceof Error?e.message:String(e));}
   finally{busy=false;save.disabled=playerBusy;show();showPlayer();}
  }
@@ -446,7 +450,7 @@ export function mountMasterplanStudio(o:{
   finishField();const id=slot.value,s=slotsById.get(id)!,base=initial.get(id)!,before=snapshot(id);
   if(s.appearanceOnly){void resetCatLook(true);return;}
   if(studioPropId(id)){remove.click();return;}
-  stop(id);activeClips.delete(id);kits.delete(id);s.anchor.clear();s.anchor.add(...base.original);if(studioCopySource(id))draft[id]=transform(id,base);else{delete draft[id];transform(id,base);}commit(id);record(id,before);show();note.textContent='Objek dikembalikan. Simpan untuk menyimpan perubahan.';
+  stop(id);activeClips.delete(id);kits.delete(id);s.anchor.clear();s.anchor.add(...base.original);if(copySource(id))draft[id]=transform(id,base);else{delete draft[id];transform(id,base);}commit(id);record(id,before);show();note.textContent='Objek dikembalikan. Simpan untuk menyimpan perubahan.';
  };
  remove.onclick=()=>{
   const id=slot.value;if(busy||id==='actor'||slotsById.get(id)?.fixedSpan||slotsById.get(id)?.essential)return;
@@ -456,7 +460,7 @@ export function mountMasterplanStudio(o:{
   note.textContent=draft[id].deleted?'Objek dihapus dari draf. Tekan Urungkan hapus untuk memulihkannya.':'Objek dipulihkan. Belum disimpan.';
  };
  function addCopy(id:string,entry:Layout){
-  const sourceId=studioCopySource(id),source=sourceId&&slotsById.get(sourceId);
+  const sourceId=copySource(id),source=sourceId&&slotsById.get(sourceId);
   if(!source||source.essential)return;
   const base=initial.get(source.id)!;
   const clone=copyStudioSlot(id,source,base.original);
@@ -465,10 +469,10 @@ export function mountMasterplanStudio(o:{
   return clone;
  }
  duplicate.onclick=async()=>{
-  const from=slot.value,sourceId=studioCopySource(from)??from,source=slotsById.get(sourceId),s=slotsById.get(from);
+  const from=slot.value,sourceId=copySource(from)??from,source=slotsById.get(sourceId),s=slotsById.get(from);
   if(!source||!s||busy||from==='actor'||s.fixedSpan||s.essential||draft[from]?.deleted)return;
-  const copyCount=slots.filter(slot=>studioCopySource(slot.id)).length;
-  if(copyCount>=STUDIO_COPY_LIMIT*2||Object.keys(draft).filter(id=>studioCopySource(id)&&!draft[id].deleted).length>=STUDIO_COPY_LIMIT){
+  const copyCount=slots.filter(slot=>copySource(slot.id)).length;
+  if(copyCount>=STUDIO_COPY_LIMIT*2||Object.keys(draft).filter(id=>copySource(id)&&!draft[id].deleted).length>=STUDIO_COPY_LIMIT){
    note.textContent='Batas 80 duplikat aktif. Hapus salinan yang tidak diperlukan, lalu simpan dan muat ulang bila perlu.';return;
   }
   const current=draft[from]??initial.get(from)!;
@@ -499,7 +503,7 @@ export function mountMasterplanStudio(o:{
   undo.disabled=blocked||!history.canUndo;redo.disabled=blocked||!history.canRedo;
  }
  async function restoreObject(id:string,entry:Draft[string]|undefined){
-  let s=slotsById.get(id);const previous=draft[id],added=studioPropId(id)||!!studioCopySource(id);
+  let s=slotsById.get(id);const previous=draft[id],added=studioPropId(id)||!!copySource(id);
   if(!entry&&added){
    if(s&&publishedCopies.has(id)&&previous){draft[id]={...previous,deleted:true};preview(id);commit(id);}
    else if(s){forgetProp(id);syncColliders();}
@@ -557,7 +561,7 @@ export function mountMasterplanStudio(o:{
   const b=o.canvas.getBoundingClientRect();
   ray.setFromCamera(pointer.set((event.clientX-b.left)/b.width*2-1,-(event.clientY-b.top)/b.height*2+1),o.camera);
  }
- const groundHit=()=>ray.intersectObject(o.ground,false)[0];
+ const groundHit=()=>o.pickGround?ray.intersectObjects(o.pickGround,false)[0]:ray.intersectObject(o.ground,false)[0];
  function pick(event:PointerEvent){
   o.camera.updateMatrixWorld();aim(event);
   const ground=groundHit();
@@ -590,7 +594,7 @@ export function mountMasterplanStudio(o:{
   contextSlot=target&&target.id!=='actor'?target.id:undefined;
   if(contextSlot){slot.value=contextSlot;show();}
   quickReplace.hidden=quickDuplicate.hidden=quickDelete.hidden=!contextSlot;
-  quickReplace.disabled=!!target?.appearanceOnly;quickDuplicate.disabled=duplicate.disabled;quickDelete.disabled=remove.disabled;
+  quickReplace.disabled=!!target?.appearanceOnly||island&&!!target?.fixedSpan;quickDuplicate.disabled=duplicate.disabled;quickDelete.disabled=remove.disabled;
   const lock=!!target?.essential||locked(target);
   quickDuplicate.title=quickDelete.title=lock?'Objek utama tidak bisa dihapus atau diduplikat.':'';
   quickMenu.hidden=false;
@@ -714,21 +718,21 @@ export function mountMasterplanStudio(o:{
  save.disabled=true;
  save.onclick=async()=>{
   if(busy||playerBusy)return;finishField();release();terrainBrush?.stop();contourBrush?.stop();const savedRevision=guard.revision;busy=true;save.disabled=true;
-  try{await storage({objects:Object.fromEntries(Object.entries(draft).filter(([id,entry])=>(!studioCopySource(id)&&!studioPropId(id))||!entry.deleted||publishedCopies.has(id))),player:playerDraft,terrain:terrainBrush?.draft(),riverPaint:terrainBrush?.riverDraft(),contour:contourBrush?.draft()});guard.markSaved(savedRevision);note.textContent='Draf disimpan di browser ini.'}
+  try{await storage(map,{objects:Object.fromEntries(Object.entries(draft).filter(([id,entry])=>(!copySource(id)&&!studioPropId(id))||!entry.deleted||publishedCopies.has(id))),player:playerDraft,terrain:terrainBrush?.draft(),riverPaint:terrainBrush?.riverDraft(),contour:contourBrush?.draft()});guard.markSaved(savedRevision);note.textContent='Draf disimpan di browser ini.'}
   catch{note.textContent='Browser gagal menyimpan draf. Periksa ruang penyimpanan.'}
   finally{busy=false;save.disabled=playerBusy}
  };
  discardDraft.onclick=async()=>{
   if(busy||playerBusy||playing)return;
-  if(!window.confirm('Hapus semua draf Studio di browser ini, termasuk perubahan yang belum disimpan? Versi publik dan progres bermain tidak berubah.'))return;
+  if(!window.confirm(island?'Reset draf Konsep Lama di browser ini? Draf Map Baru dan versi publik tetap utuh.':'Hapus semua draf Studio di browser ini, termasuk perubahan yang belum disimpan? Versi publik dan progres bermain tidak berubah.'))return;
   finishField();release();terrainBrush?.disable();contourBrush?.disable();
   busy=true;panel.inert=true;showPlayer();syncGizmo();
   note.textContent='Memeriksa versi live…';
   let discarded=false;
   try{
-   const live=await (o.loadRelease??getPublishedRelease)();
-   if(!live)throw Error('Versi live tidak dapat diperiksa. Draf tetap utuh; coba lagi.');
-   await storage('discard');discarded=true;
+   if(!island){const live=await (o.loadRelease??getPublishedRelease)();
+    if(!live)throw Error('Versi live tidak dapat diperiksa. Draf tetap utuh; coba lagi.');}
+   await storage(map,'discard');discarded=true;
    // The discard was confirmed and committed. Do not ask about unsaved edits again.
    guard.dispose();
    window.location.reload();
@@ -763,7 +767,7 @@ export function mountMasterplanStudio(o:{
    const riverPaint=terrainBrush?.riverDraft();
    if(riverPaint!==undefined)payload.riverPaint=riverPaint;
    for(const [id,p] of Object.entries(draft)){
-    if(id==='actor'||((studioCopySource(id)||studioPropId(id))&&p.deleted))continue;
+    if(id==='actor'||((copySource(id)||studioPropId(id))&&p.deleted))continue;
     if(id==='cat'&&!o.release.catAppearance)throw Error('Layanan publish tampilan kucing belum tersedia. Simpan draf lokal dulu.');
     if(!p.deleted&&p.asset&&!isGlb(p))throw Error('Ubah FBX pada '+(slotsById.get(id)?.label??id)+' menjadi GLB sebelum Publish.');
     const {x,y,z,yaw,scale,deleted,height,label,clip,materialMode}=p;
@@ -776,7 +780,7 @@ export function mountMasterplanStudio(o:{
      ...(label?{label}:{}),...(!deleted&&materialMode?{materialMode}:{}),...(model?{model,height,...(clip?{clip}:{})}:{})};
    }
    for(const slot of playerClipSlots){const clip=playerClips[slot];if(clip)payload.clips[slot]=serializeReleaseClip(clip);}
-   openReleasePortal(payload,publishBase,(n,version)=>{if(version){publishBase=version;publishedCopies=new Set(Object.keys(payload.objects).filter(id=>studioCopySource(id)||studioPropId(id)));}note.textContent=n;},files,tab,!!early);
+   openReleasePortal(payload,publishBase,(n,version)=>{if(version){publishBase=version;publishedCopies=new Set(Object.keys(payload.objects).filter(id=>copySource(id)||studioPropId(id)));}note.textContent=n;},files,tab,!!early);
   }catch(e){tab.close();note.textContent=e instanceof Error?e.message:String(e);}
   finally{window.removeEventListener('message',capture);busy=false;save.disabled=playerBusy;show();showPlayer();}
  };
@@ -848,7 +852,7 @@ export function mountMasterplanStudio(o:{
   const next:CompareDraft={schema:1,objects,terrain:o.terrainPaint?.encode(),riverPaint:compareTerrain?.encodeRiver?.(),contour:o.contour?.encode(),clips};
   const diff=diffStudioDraft(next,live,Object.fromEntries(initial));
   const entries:Array<[string,string[]]>=[['Objek baru',diff.objects.added],['Objek dihapus',diff.objects.removed],['Objek berubah',diff.objects.changed]];
-  const lines=entries.filter(([,ids])=>ids.length).map(([label,ids])=>label+' ('+ids.length+'): '+ids.slice(0,4).map(id=>slotsById.get(id)?.label??slotsById.get(studioCopySource(id)??'')?.label??id).join(', ')+(ids.length>4?', …':''));
+  const lines=entries.filter(([,ids])=>ids.length).map(([label,ids])=>label+' ('+ids.length+'): '+ids.slice(0,4).map(id=>slotsById.get(id)?.label??slotsById.get(copySource(id)??'')?.label??id).join(', ')+(ids.length>4?', …':''));
   if(diff.terrain)lines.push('Tekstur terrain berubah');
   if(diff.riverPaint)lines.push('Tanah basah atau kerikil tepian berubah');
   if(diff.contour)lines.push('Kontur terrain berubah');
@@ -885,7 +889,7 @@ export function mountMasterplanStudio(o:{
     const base=initial.get(s.id)!,entry=live.objects[s.id],p=entry??base;
     stop(s.id);activeClips.delete(s.id);kits.delete(s.id);s.anchor.clear();s.anchor.add(...base.original);
     if(!locked(s)){s.anchor.position.set(p.x,slotGround(s.id,p.x,p.z)+base.offset+(p.y??0),p.z);s.anchor.rotation.y=THREE.MathUtils.degToRad(s.movableSpan?base.yaw:p.yaw);s.anchor.scale.setScalar(s.movableSpan?1:p.scale);}
-    s.anchor.visible=!!s.fixedSpan||!!s.essential||s.id!=='actor'&&(entry?!entry.deleted:!studioCopySource(s.id)&&!studioPropId(s.id));
+    s.anchor.visible=!!s.fixedSpan||!!s.essential||s.id!=='actor'&&(entry?!entry.deleted:!copySource(s.id)&&!studioPropId(s.id));
     showStudioSlotMaterial(s,s.anchor.visible,!!entry?.model,entry?.materialMode);if(entry?.materialMode)o.markCaster(s.anchor);
    }
    // Published replacements use Studio's same model loader. Preserve original draft kits

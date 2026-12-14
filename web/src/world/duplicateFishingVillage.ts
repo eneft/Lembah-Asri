@@ -22,7 +22,7 @@ export const FISHING_PALMS=[
 ] as const;
 const noise=(i:number)=>{const n=Math.sin(i*81.17+2.31)*19871.7;return n-Math.floor(n);};
 
-function fishingHouse(parent:T.Object3D,h:typeof FISHING_HOUSES[number],i:number):HitBox{
+function fishingHouse(parent:T.Object3D,h:typeof FISHING_HOUSES[number],i:number){
  const g=new T.Group();g.position.set(h.x,0,h.z);g.rotation.y=h.yaw;g.scale.setScalar(h.s);parent.add(g);
  const model=batch(g),put=(x:number,y:number,z:number,w:number,b:number,d:number,c:string,az=0)=>
   model.add(box,x,y,z,w,b,d,0,c,az);
@@ -67,7 +67,8 @@ function fishingHouse(parent:T.Object3D,h:typeof FISHING_HOUSES[number],i:number
  put(0,deck+1.79+w*.62*Math.sin(.48+i*.035),0,.16,.11,depth+.55,tiles[(i+2)%4]);
  // Raised wall footprint: keep the path and porch approach clear.
  model.flush('Rumah panggung nelayan '+(i+1));
- return {x:h.x,z:h.z,y:(deck+.89)*h.s,hx:(w*.52)*h.s,hy:1.03*h.s,hz:(depth*.53)*h.s,yaw:h.yaw};
+ const hit:HitBox={x:h.x,z:h.z,y:(deck+.89)*h.s,hx:(w*.52)*h.s,hy:1.03*h.s,hz:(depth*.53)*h.s,yaw:h.yaw};
+ return {visual:g,hit};
 }
 
 function mountPalms(g:T.Group,hit:HitBox[]){
@@ -124,7 +125,8 @@ function mountPalms(g:T.Group,hit:HitBox[]){
 
 export function mountFishingVillage(scene:T.Scene){
  const g=new T.Group();g.name='Kampung Nelayan Pesisir Barat';scene.add(g);
- const hit=FISHING_HOUSES.map((h,i)=>fishingHouse(g,h,i));
+ const houses=FISHING_HOUSES.map((h,i)=>fishingHouse(g,h,i));
+ const hit=houses.map(h=>h.hit);
  const objects=batch(g),{x,shoreZ,endZ}=FISHING_VILLAGE;
  const start=shoreZ-.83,deck=.22;
  for(let z=start;z<endZ;z+=.225)
@@ -194,5 +196,5 @@ export function mountFishingVillage(scene:T.Scene){
  mountPalms(g,hit);
  const tick=(time:number)=>{for(const animate of afloat)animate(time);};
  tick(0);
- return {hit,tick};
+ return {hit,tick,houses};
 }

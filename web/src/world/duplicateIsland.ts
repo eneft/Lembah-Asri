@@ -141,7 +141,7 @@ function colorLand(g:T.BufferGeometry,kind:'land'|'hill'){
  g.setAttribute('color',new T.Float32BufferAttribute(arr,3));
 }
 export function mountIsland(scene:T.Scene,texture?:T.Texture){
- const hit:HitBox[]=[];
+ const hit:HitBox[]=[],groundMeshes:T.Mesh[]=[];
  const colliders=[islandSurfaceGeometry(),islandHillGeometry(),riceFootpathGeometry()];
  const staticMesh=batch(scene),details=batch(scene,false);
  // Coast meets lagoon: sand on the bay and stacked volcanic rocks on steeper edges.
@@ -193,7 +193,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
   }
   const m=new T.Mesh(g,mat);
   m.name=['Daratan pulau','Tepian telaga tebal keliling','Pematang naik ke sawah'][i];
-  m.receiveShadow=true;scene.add(m);
+  m.receiveShadow=true;scene.add(m);if(i<2)groundMeshes.push(m);
  }
  // Docks are scenery and walkable platforms; no new boating system.
  const {x,shoreZ,endZ}=ISLAND_DOCK;
@@ -287,5 +287,5 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
  hit.push(...fishing.hit);
  staticMesh.flush('Dermaga, teras sawah, dan saung bukit');
  details.flush('Batu pantai, padi, dan perabot pulau');
- return {hit,colliders,tickFishing:fishing.tick};
+ return {hit,colliders,groundMeshes,fishingHouses:fishing.houses,tickFishing:fishing.tick};
 }
