@@ -2,11 +2,10 @@ import {applyIslandRanduBend,createIslandRanduBatch,frontTreeAlbedo,ISLAND_RANDU
 import {configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,islandBazaarLook,makeIslandBazaarGrade} from './duplicateIslandBazaarLook.ts';
 import {createIslandCourtyardBatch,prepareIslandCourtyardTree} from './duplicateIslandCourtyardBatch.ts';
 import {FRONT_TREE_FILE} from './frontTreeCanopy.ts';
-import {ISLAND_CANOPY_REVISION,ISLAND_TREE_TRUNK,isIslandBridgeTree,isIslandCourtyardTree,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
+import {ISLAND_TREE_TRUNK,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
 import {applyGreenPigment} from './grassPalette.ts';
-import {ISLAND_SURFACE_REVISION,fitIslandTreeVisual,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
+import {ISLAND_SURFACE_REVISION,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
 import {mountIslandMeadow} from './duplicateIslandMeadow.ts';
-import {loadPaintedTreeSource} from './treeAsset.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
@@ -21,9 +20,11 @@ import {duplicateAssetNames,duplicatePlacements,DUPLICATE_RIVER,DUPLICATE_SPAWN,
 import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LANES} from './duplicateConceptLayout.ts';
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
 import {inLakeDeepWater} from './duplicateIslandLake.ts';
-import {FISHING_VILLAGE_START,ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
+import {FISHING_VILLAGE_START,ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight} from './duplicateIslandLayout.ts';
 import {mountIsland,sampleIslandHill} from './duplicateIsland.ts';
-import {createIslandCrown,createIslandRootGrass,isIslandCrown,islandCrownProfile,isLakeRootTree,fitIslandLakeRoots,lakeTreeVisualAsset,type IslandRootGrass} from './duplicateIslandVegetation.ts';
+import {createIslandCrown,createIslandRootGrass,islandCrownProfile,isLakeRootTree,fitIslandLakeRoots,type IslandRootGrass} from './duplicateIslandVegetation.ts';
+import {ISLAND_SPECIES,ISLAND_TREE_ZONES_REVISION,islandZonedPlacements,islandZonedPlacementInfo,islandZonedTrees,needsZonedTreeKit} from './duplicateIslandTreeZones.ts';
+import {createIslandZonedTreeFactory} from './duplicateIslandZonedTrees.ts';
 import {mountIslandWatershed} from './duplicateIslandWater.ts';
 import type {mountMasterplanStudio} from './masterplanStudio.ts';
 import type {StudioSlot} from './masterplanStudioSlots.ts';
@@ -115,7 +116,7 @@ export async function mountDuplicateScene(root:HTMLElement){
  const fullIsland=classic&&query.get('stage')!=='2-4';
  const studioMode=fullIsland&&query.get('studio')==='1';
  const bazaarLook=islandBazaarLook(fullIsland,query.get('look'));
- const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
+ const placements=fullIsland?islandZonedPlacements:classic?classicPlacements:duplicatePlacements;
  const defaultSpawn=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
  const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara',focusTrees=fullIsland&&query.get('view')==='pohon',focusLake=fullIsland&&query.get('view')==='danau',focusFishing=fullIsland&&query.get('view')==='nelayan';
  // Camera links also choose where Jelajahi starts, without moving the default home spawn.
@@ -162,7 +163,6 @@ export async function mountDuplicateScene(root:HTMLElement){
   const bridgeTreeReady=fullIsland?new GLTFLoader().loadAsync('./models/environment/'+FRONT_TREE_FILE).then(({scene:source})=>{
    applyHandPaintedMaterials(source,4);return source;
   }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
-  const treesReady=fullIsland?Promise.allSettled([loadPaintedTreeSource('shade'),loadPaintedTreeSource('orchard')]):undefined;
   const islandTiles=await islandTilesReady;
   const island=fullIsland?mountIsland(scene,lawn,islandTiles):undefined;
   if(islandTiles)host.dataset.islandSurface=ISLAND_SURFACE_REVISION;
@@ -203,6 +203,13 @@ export async function mountDuplicateScene(root:HTMLElement){
    Bedengan_Sayur:[{type:'box',center:[0,.07,0],halfExtents:[1.66,.12,1.33]}],
    Bangku_Kayu:[{type:'box',center:[0,.41,0],halfExtents:[.56,.41,.24]}]
   };
+  const treeFactory=fullIsland?createIslandZonedTreeFactory():undefined;
+  function placementSolids(p:typeof placements[number]):readonly IslandShape[]{
+   const t=fullIsland?islandZonedPlacementInfo.get(p):undefined;
+   if(!t||t.species==='randu')return solids[p.asset]??[];
+   if(t.species==='pisang')return solids.Pohon_Pisang_Tanpa_Buah;
+   return [{type:'cylinder',center:[0,.68,0],radius:ISLAND_SPECIES[t.species].r,height:1.36}];
+  }
   const conceptHits=classic?mountDuplicateConceptDressing(scene,fullIsland):[];
   if(island){
    const managed=new Set(studioMode?island.fishingHouses.map(h=>h.hit):[]);
@@ -213,7 +220,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
   const waterMaps=new Set<T.Texture>();const clouds:{m:T.Object3D;x:number}[]=[];
   if(duplicateAssetNames.length!==30)throw Error('Daftar Duplicate Scene tidak lengkap.');
-  const assetNames=fullIsland?[...new Set(placements.map(p=>p.asset))].filter(n=>!tinyIslandBaked.has(n)&&!(islandTiles&&n==='Jalan_Tanah')):duplicateAssetNames;
+  const assetNames=fullIsland?[...new Set(placements.filter(needsZonedTreeKit).map(p=>p.asset))].filter(n=>!tinyIslandBaked.has(n)&&!(islandTiles&&n==='Jalan_Tanah')):duplicateAssetNames;
   await Promise.all(assetNames.map(async name=>{
    const shared=fullIsland&&!import.meta.env.DEV&&islandAtlasModels.has(name);
    const assetName=shared&&islandBranchVariants.has(name)?name+'-cabang-v4':name;
@@ -235,53 +242,42 @@ export async function mountDuplicateScene(root:HTMLElement){
   const crownCache=new Map<string,T.Group>();
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
   const lakeTreeGround=new Map<typeof placements[number],number>();
-  const treeVariants=(await treesReady)?.map(t=>t.status==='fulfilled'?t.value:undefined)??[];
   const frontBridgeTree=await bridgeTreeReady,randuGeometry=await randuReady;
   const atlas=frontBridgeTree?frontTreeAlbedo(frontBridgeTree):undefined;
   let randu:T.Group|undefined;
   if(randuGeometry&&atlas)try{randu=prepareIslandRandu(randuGeometry,atlas);}catch(e){console.warn('Geometri Randu gagal; pakai pohon semula.',e);}
   const randuBounds=randu?new T.Box3().setFromObject(randu,true):undefined;
   const randuProfiles=new Set<string>();
-  const fittedTrees=new Map<number,T.Group>();
   const courtyard=frontBridgeTree&&!randu?createIslandCourtyardBatch(await prepareIslandCourtyardTree(frontBridgeTree)):undefined;
   const randuBatch=randu?createIslandRanduBatch(matchMedia('(pointer: coarse)').matches?4:6):undefined;
   for(const p of placements){
    if(fullIsland&&islandTiles&&p.asset==='Jalan_Tanah')continue;
    if(classic&&tinyDecor.has(p.asset)){let a=clustered.get(p.asset);if(!a){a=[];clustered.set(p.asset,a);}a.push(p);continue;}
-   const visualAsset=fullIsland?lakeTreeVisualAsset(p):p.asset;
-   let base=bases.get(visualAsset)!;
+   const t=fullIsland?islandZonedPlacementInfo.get(p):undefined;
+   let base=bases.get(p.asset)!;
    let courtyardReplacement=false;
-   if(fullIsland&&isIslandCrown(visualAsset)){
-    const profile=islandCrownProfile(p),key=visualAsset+':'+profile;
-    let crown=crownCache.get(key);
-    if(!crown){crown=createIslandCrown(base,profile);crownCache.set(key,crown);}
-    base=crown;
-    const model=randu??frontBridgeTree;
-    const newTree=model&&isIslandCourtyardTree(p)?mountIslandBridgeTreeVisual(model,crown,p.scale,randu?'Randu Alas Kemarau Rimbun V3':undefined,randuBounds):undefined;
-    if(newTree){
-     base=newTree;
-     courtyardReplacement=true;
-     if(isIslandBridgeTree(p))host.dataset.islandBridgeTree=randu?ISLAND_RANDU_REVISION:ISLAND_CANOPY_REVISION;
-    }else if(visualAsset==='Pohon_Besar'&&!isLakeRootTree(p)){
-     const kind=profile%2,source=treeVariants[kind];
-     if(source){
-      let fit=fittedTrees.get(profile);
-      if(!fit){fit=fitIslandTreeVisual(source,crown);fittedTrees.set(profile,fit);}
-      base=fit;
-     }
-    }
+   if(t&&treeFactory){
+    const species=t.species;
+    if(species==='randu'){
+     const crown=createIslandCrown(base,islandCrownProfile(p)),model=randu??frontBridgeTree;
+     const landmark=model?mountIslandBridgeTreeVisual(model,crown,p.scale,randu?'Randu Alas Kemarau Rimbun V3':undefined,randuBounds):undefined;
+     base=landmark??crown;
+     courtyardReplacement=!!landmark;
+    }else if(species!=='pisang')base=treeFactory.get(species,p.x,p.z);
    }
    const mesh=base.clone(true);mesh.name=p.asset;mesh.position.set(p.x,p.y,p.z);mesh.rotation.y=p.yaw;mesh.scale.set(p.scale*p.sx,p.scale,p.scale*p.sz);
-   if(lakeHillSurface&&isLakeRootTree(p)){
-    const ground=lakeHillSurface(p.x,p.z)-.11;
+   if(lakeHillSurface&&t){
+    const rooted=isLakeRootTree(p)||t.zone==='bukit'||t.zone==='telaga';
+    const ground=lakeHillSurface(p.x,p.z)-(rooted?.11:t.species==='pisang'?.055:.013);
     lakeTreeGround.set(p,ground);mesh.position.y=ground;
-    fitIslandLakeRoots(mesh,lakeHillSurface);
+    if(rooted)fitIslandLakeRoots(mesh,lakeHillSurface);
+    mesh.name=ISLAND_SPECIES[t.species].label;
    }
    if(randu&&courtyardReplacement)randuProfiles.add(applyIslandRanduBend(mesh,p.x,p.z).join(','));
    scene.add(mesh);
    if(islandTools&&!/^(Awan|Permukaan_Air|Jalan_Tanah|Rumput_Padang|Lahan_Kebun_Kosong|Tebing_Tepian|Lumut|Jalur_Bukit)$/.test(p.asset)){
-    const entry=islandTools.createIslandPlacementSlot(mesh,p,islandTools.islandStudioObjectId(p,seen),solids[p.asset]??[]);
-    if(randu&&courtyardReplacement)entry.label='Pohon Randu';
+    const entry=islandTools.createIslandPlacementSlot(mesh,p,islandTools.islandStudioObjectId(p,seen),placementSolids(p));
+    if(t){entry.label=ISLAND_SPECIES[t.species].label;entry.group='Pohon & tanaman';}
     studioSlots.push(entry);
     studioPlacementSet.add(p);
    }
@@ -289,12 +285,17 @@ export async function mountDuplicateScene(root:HTMLElement){
    if(p.asset==='Awan')clouds.push({m:mesh,x:p.x});
   }
   if(randuBatch){host.dataset.islandRandu=ISLAND_RANDU_REVISION;host.dataset.islandRanduCount=String(randuBatch.count);host.dataset.islandRanduBendCount=String(randuProfiles.size);host.dataset.islandRanduNear=String(randuBatch.update(camera));}
-  if(courtyard){host.dataset.islandCourtyardTreeCount=String(courtyard.count);host.dataset.islandCanopy=ISLAND_CANOPY_REVISION;courtyard.update(camera);}
+  if(fullIsland){
+   host.dataset.islandTreeZones=ISLAND_TREE_ZONES_REVISION;
+   host.dataset.islandTreeZoneCount=String(new Set(islandZonedTrees.map(t=>t.zone)).size);
+   host.dataset.islandZonedTreeCount=String(islandZonedTrees.length);
+  }
+  if(courtyard)courtyard.update(camera);
   const rootGrass=clustered.get('Rumpun_Rumput')??[];
   if(fullIsland)rootGrass.push(...createIslandRootGrass(placements));
   const islandMeadow=fullIsland&&lakeHillSurface?mountIslandMeadow(scene,lakeHillSurface,rootGrass,
    placements.filter(p=>p.asset==='Bunga_Liar'),placements.filter(p=>p.asset==='Semak')):undefined;
-  if(islandMeadow){host.dataset.islandGrassRoots=String(islandMeadow.roots);host.dataset.islandTreeVariants=String(fittedTrees.size);}
+  if(islandMeadow){host.dataset.islandGrassRoots=String(islandMeadow.roots);}
   const batchRoot=new T.Object3D();
   for(const [asset,plants] of clustered){
    if(fullIsland&&tinyIslandBaked.has(asset))continue;
@@ -375,7 +376,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    for(const p of placements){
     if(studioPlacementSet.has(p))continue;
     qY.setFromAxisAngle(zUp,p.yaw);
-    for(const c of solids[p.asset]??[]){
+    for(const c of placementSolids(p)){
      v.set(c.center[0]*p.scale*p.sx,c.center[1]*p.scale,c.center[2]*p.scale*p.sz).applyQuaternion(qY);
      q.copy(qY);if(c.rotation)q.multiply(new T.Quaternion().fromArray(c.rotation));
      const s=p.scale;
