@@ -13,6 +13,7 @@ import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LAN
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
 import {ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
 import {mountIsland} from './duplicateIsland.ts';
+import {createIslandCrown,createIslandRootGrass,isIslandCrown,islandCrownProfile,type IslandRootGrass} from './duplicateIslandVegetation.ts';
 import {mountIslandWatershed} from './duplicateIslandWater.ts';
 import './duplicateScene.css';
 
@@ -178,12 +179,21 @@ export async function mountDuplicateScene(root:HTMLElement){
    bases.set(name,model);dbg.loaded++;notice.textContent='Memuat aset baru… '+dbg.loaded+'/'+assetNames.length;
   }));
   const tinyDecor=new Set(['Rumpun_Rumput','Bunga_Liar','Semak']);
-  const clustered=new Map<string,typeof placements[number][]>();
+  const clustered=new Map<string,(typeof placements[number] | IslandRootGrass)[]>();
+  const crownCache=new Map<string,T.Group>();
   for(const p of placements){
    if(classic&&tinyDecor.has(p.asset)){let a=clustered.get(p.asset);if(!a){a=[];clustered.set(p.asset,a);}a.push(p);continue;}
-   const mesh=bases.get(p.asset)!.clone(true);mesh.name=p.asset;mesh.position.set(p.x,p.y,p.z);mesh.rotation.y=p.yaw;mesh.scale.set(p.scale*p.sx,p.scale,p.scale*p.sz);scene.add(mesh);
+   let base=bases.get(p.asset)!;
+   if(fullIsland&&isIslandCrown(p.asset)){
+    const profile=islandCrownProfile(p),key=p.asset+':'+profile;
+    let crown=crownCache.get(key);
+    if(!crown){crown=createIslandCrown(base,profile);crownCache.set(key,crown);}
+    base=crown;
+   }
+   const mesh=base.clone(true);mesh.name=p.asset;mesh.position.set(p.x,p.y,p.z);mesh.rotation.y=p.yaw;mesh.scale.set(p.scale*p.sx,p.scale,p.scale*p.sz);scene.add(mesh);
    if(p.asset==='Awan')clouds.push({m:mesh,x:p.x});
   }
+  if(fullIsland)clustered.get('Rumpun_Rumput')!.push(...createIslandRootGrass(placements));
   const batchRoot=new T.Object3D();
   for(const [asset,plants] of clustered){
    const base=bases.get(asset)!;base.updateMatrixWorld(true);
@@ -192,7 +202,7 @@ export async function mountDuplicateScene(root:HTMLElement){
     const mesh=new T.InstancedMesh(o.geometry,o.material,plants.length);
     mesh.name=asset;mesh.receiveShadow=true;mesh.castShadow=false;
     for(let i=0;i<plants.length;i++){
-     const p=plants[i];batchRoot.position.set(p.x,p.y,p.z);batchRoot.rotation.y=p.yaw;batchRoot.scale.set(p.scale*p.sx,p.scale,p.scale*p.sz);batchRoot.updateMatrix();
+     const p=plants[i];batchRoot.position.set(p.x,p.y,p.z);batchRoot.rotation.y=p.yaw;batchRoot.scale.set(p.scale*p.sx,p.scale*('sy' in p?p.sy:1),p.scale*p.sz);batchRoot.updateMatrix();
      mesh.setMatrixAt(i,batchRoot.matrix.clone().multiply(o.matrixWorld));
     }
     mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();scene.add(mesh);
