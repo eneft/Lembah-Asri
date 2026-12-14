@@ -10,7 +10,7 @@ export function isIslandBridgeTree(p:Pick<DuplicatePlacement,'asset'|'x'|'z'>){
  return p.asset==='Pohon_Besar'&&p.x===ISLAND_BRIDGE_TREE.x&&p.z===ISLAND_BRIDGE_TREE.z;
 }
 export const isIslandCourtyardTree=(p:Pick<DuplicatePlacement,'asset'>)=>p.asset==='Pohon_Besar';
-export function mountIslandBridgeTreeVisual(source:T.Group,old:T.Group,placementScale:number){
+export function mountIslandBridgeTreeVisual(source:T.Group,old:T.Group,placementScale:number,label='Pohon depan rumah Map Baru'){
  const from=new T.Box3().setFromObject(source),to=new T.Box3().setFromObject(old);
  const a=from.getSize(new T.Vector3()),b=to.getSize(new T.Vector3());
  if(Math.min(a.x,a.y,a.z,b.x,b.y,b.z,placementScale)<.01)return;
@@ -23,7 +23,7 @@ export function mountIslandBridgeTreeVisual(source:T.Group,old:T.Group,placement
   ISLAND_TREE_TRUNK.center[2]-trunkZ*base
  ));
  copied.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=false;}});
- copied.name='Pohon depan rumah Map Baru';
+ copied.name=label;
  fit.name=ISLAND_CANOPY_REVISION;
  fit.add(copied);
  return fit;
