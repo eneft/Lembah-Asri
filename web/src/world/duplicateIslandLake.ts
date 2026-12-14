@@ -18,13 +18,25 @@ export function lakeIsletRise(x:number,z:number){
 }
 export function lakeTerrain(x:number,z:number,base:number){
  const r=lakeRadius(x,z);
- if(r>=1.46)return base;
+ if(r>=1.85)return base;
  const a=Math.atan2((z-ISLAND_LAKE.z)/ISLAND_LAKE.rz,(x-ISLAND_LAKE.x)/ISLAND_LAKE.rx);
- const crest=8.3+3.9*smooth(.44+.41*Math.sin(2.2*a+.8)+.21*Math.cos(a*5-.5));
  const bed=ISLAND_LAKE.y-2.83+2.83*smooth(r/.98);
- const bank=ISLAND_LAKE.y+(crest-ISLAND_LAKE.y)*smooth((r-.98)/.19);
- const outer=1-smooth((r-1.10)/.36);
- return r<.98?bed+lakeIsletRise(x,z):base+(Math.max(base,bank)-base)*outer;
+ if(r<.98)return bed+lakeIsletRise(x,z);
+ const crest=8.3+3.9*smooth(.44+.41*Math.sin(2.2*a+.8)+.21*Math.cos(a*5-.5));
+ const oldBank=ISLAND_LAKE.y+(crest-ISLAND_LAKE.y)*smooth((r-.98)/.19);
+ const old=base+(Math.max(base,oldBank)-base)*(1-smooth((r-1.10)/.36));
+
+ // Widen the dry land outward on every side. Keep the waterline, islet, and
+ // near-shore bed unchanged; watershedHeight cuts the same outlet afterward.
+ const top=8.84+.87*smooth(.48+.34*Math.sin(a*2+.4)+.18*Math.cos(a*3-.8));
+ const inner=ISLAND_LAKE.y+(top-ISLAND_LAKE.y)*smooth((r-.984)/.176);
+ const breakAt=1.245+.027*Math.sin(a*3-.45)+.013*Math.sin(a*7+.42);
+ const reach=1.78-.148*smooth((Math.cos(a)-.44)/.54)+.027*Math.cos(a*4+.7);
+ const outer=1-smooth((r-breakAt)/(reach-breakAt));
+ const shoulder=base+(Math.max(base,inner)-base)*outer;
+ // Preserve the existing climb and its hillside where the rim joins the saung.
+ const approach=(1-smooth((Math.abs(x+17.55)-3.15)/2.45))*smooth((z+33.6)/3.3);
+ return old+(shoulder-old)*smooth((r-1.01)/.105)*(1-approach);
 }
 export function inLakeDeepWater(x:number,footY:number,z:number){
  return lakeRadius(x,z)<1.01&&footY<ISLAND_LAKE.y-.73;

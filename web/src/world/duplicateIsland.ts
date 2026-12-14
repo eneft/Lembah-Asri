@@ -18,8 +18,8 @@ export function islandSurfaceGeometry(){
  const shape=new T.Shape(ISLAND_COAST.map(([x,z])=>new T.Vector2(x,-z)));
  return new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
 }
-const hillXs=[...Array.from({length:48},(_,i)=>-57.62+i*.55),...Array.from({length:112},(_,i)=>-31.70+26.5*i/111)];
-const hillZs=[...Array.from({length:58},(_,i)=>-67.45+i*.55),...Array.from({length:147},(_,i)=>-35.55+35.2*i/146)];
+const hillXs=[...Array.from({length:17},(_,i)=>-66.97+i*.55),...Array.from({length:48},(_,i)=>-57.62+i*.55),...Array.from({length:112},(_,i)=>-31.70+26.5*i/111)];
+const hillZs=[...Array.from({length:16},(_,i)=>-76.25+i*.55),...Array.from({length:58},(_,i)=>-67.45+i*.55),...Array.from({length:147},(_,i)=>-35.55+35.2*i/146)];
 export function sampleIslandHill(geometry:T.BufferGeometry){
  const p=geometry.getAttribute('position'),width=hillXs.length;
  const locate=(arr:number[],v:number)=>{
@@ -120,14 +120,22 @@ function mountIslandWayfinding(scene:T.Scene){
  }
 }
 function colorLand(g:T.BufferGeometry,kind:'land'|'hill'){
- const p=g.attributes.position,arr:number[]=[];
+ const p=g.attributes.position,n=g.attributes.normal,arr:number[]=[];
  const base=hex(kind==='hill'?'#829952':'#8caa58'),low=hex('#667d44'),high=hex('#a9a45b'),
-  wet=hex('#8f9875'),ridge=hex('#727e58'),c=new T.Color();
+  wet=hex('#8f9875'),ridge=hex('#727e58'),rock=hex('#8e8e71'),c=new T.Color();
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),z=p.getZ(i),y=p.getY(i);
   const v=Math.sin(x*.18+Math.cos(z*.22))+Math.cos(z*.27-x*.13);
   c.copy(base).lerp(v>0?high:low,Math.abs(v)*.17).multiplyScalar(1-Math.min(.095,y*.015));
   if(kind==='hill'&&y>5){const r=lakeRadius(x,z);if(r>.94&&r<1.11)c.lerp(wet,Math.max(0,1-Math.abs(r-1)*10)*.58);if(y>8.8)c.lerp(ridge,Math.min(.64,(y-8.8)*.18));}
+  if(kind==='hill'&&y>.55&&y<9.8){
+   const r=lakeRadius(x,z);
+   if(r>1.21&&r<1.78){
+    const slope=Math.max(0,.91-n.getY(i))/.48;
+    const mottling=.61+.21*Math.sin(x*.79+z*.39)+.14*Math.cos(z*.91-x*.37);
+    c.lerp(rock,Math.min(.48,slope*mottling)*Math.min(1,(r-1.21)*7,(1.78-r)*8));
+   }
+  }
   arr.push(c.r,c.g,c.b);
  }
  g.setAttribute('color',new T.Float32BufferAttribute(arr,3));
@@ -184,7 +192,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
    mat.customProgramCacheKey=()=> 'island-painted-land-v1';
   }
   const m=new T.Mesh(g,mat);
-  m.name=['Daratan pulau','Bukit hutan yang dapat didaki','Pematang naik ke sawah'][i];
+  m.name=['Daratan pulau','Tepian telaga tebal keliling','Pematang naik ke sawah'][i];
   m.receiveShadow=true;scene.add(m);
  }
  // Docks are scenery and walkable platforms; no new boating system.
