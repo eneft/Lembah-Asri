@@ -1,3 +1,4 @@
+import {createIslandDraftPortal} from './studioIslandDraftClient.ts';
 import {islandStudioCopySource,studioDraftDatabase,type StudioMap} from './studioMaps.ts';
 import {createStudioTransformGizmo,type StudioGizmoMode} from './studioTransformGizmo.ts';
 import {createStudioDraftGuard} from './studioDraftGuard.ts';
@@ -722,6 +723,74 @@ export function mountMasterplanStudio(o:{
   catch{note.textContent='Browser gagal menyimpan draf. Periksa ruang penyimpanan.'}
   finally{busy=false;save.disabled=playerBusy}
  };
+ if(island){
+  type OnlineEntry=Omit<Draft[string],'asset'> & {assetName?:string};
+  let recentlySent:{revision:number;objects:Draft}|undefined;
+  const cloud=q<HTMLButtonElement>('[data-island-cloud]');
+  const portal=createIslandDraftPortal({
+   note:message=>{note.textContent=message;},
+   async snapshot(){
+    if(busy||playerBusy||playing||liveView)throw Error('Selesaikan edit atau Uji jalan dulu, lalu simpan lagi.');
+    finishField();release();
+    const revision=guard.revision;
+    const current=Object.fromEntries(Object.entries(draft).filter(([id,p])=>(!copySource(id)&&!studioPropId(id))||!p.deleted));
+    const objects:Record<string,OnlineEntry>={},files:Record<string,File>={};
+    let bytes=0;
+    for(const [id,p] of Object.entries(current)){
+     const {asset,...state}=p;
+     if(state.model&&!asset)throw Error('File GLB tidak ikut dalam draf. Muat ulang atau tambahkan kembali modelnya.');
+     if(asset){
+      if(!/\.glb$/i.test(asset.name))throw Error('Draf online hanya menerima GLB, bukan FBX.');
+      const hash=await studioGlbHash(await asset.arrayBuffer());
+      if(!files[hash]){files[hash]=asset;bytes+=asset.size;}
+      if(bytes>32*1024*1024||Object.keys(files).length>40)throw Error('Draf online maksimal 40 GLB berbeda atau total 32 MiB.');
+      objects[id]={...state,model:hash,assetName:asset.name.slice(0,-4).slice(0,251)+'.glb'};
+     }else objects[id]=state;
+    }
+    recentlySent={revision,objects:current};
+    return {draft:{schema:1,objects},files};
+   },
+   saved(changedAt){
+    const sent=recentlySent;recentlySent=undefined;
+    note.textContent='Draf online tersimpan. Game publik tidak berubah.';
+    if(!sent||guard.revision!==sent.revision)return;
+    // Serialize the matching snapshot locally only while no other editor transaction is running.
+    if(busy)return;
+    busy=true;
+    void storage(map,{objects:sent.objects,player:{}}).then(()=>guard.markSaved(sent.revision)).catch(()=>{
+     note.textContent='Draf online tersimpan, tetapi salinan di browser gagal disimpan.';
+    }).finally(()=>{busy=false;show();});
+   },
+   async restore(raw,rawFiles){
+    if(busy||playerBusy||playing||liveView)throw Error('Kembali ke mode edit sebelum membuka draf online.');
+    const incoming=raw as {schema?:number;objects?:Record<string,OnlineEntry>}|null;
+    if(incoming?.schema!==1||!incoming.objects||!rawFiles||typeof rawFiles!=='object')throw Error('Format draf online tidak valid.');
+    finishField();release();
+    if(!window.confirm('Buka draf online dan ganti draf lokal Konsep Lama di perangkat ini? Perubahan lokal yang belum disimpan online akan tertimpa.'))throw Error('Pemuatan dibatalkan. Draf lokal tetap utuh.');
+    busy=true;panel.inert=true;syncGizmo();
+    try{
+     const files=rawFiles as Record<string,Blob>,objects:Draft={};
+     const checked=new Set<string>();
+     for(const [id,p] of Object.entries(incoming.objects)){
+      const {model,assetName,...state}=p;
+      if(!slotsById.has(id)&&!islandStudioCopySource(id)&&!studioPropId(id))throw Error('Draf memakai objek dari versi map berbeda. Draf lokal tidak ditimpa.');
+      if(!model){objects[id]=state;continue;}
+      const blob=files[model];
+      if(!(blob instanceof Blob)||typeof assetName!=='string'||blob.size>STUDIO_MODEL_BYTES)throw Error('Ada aset GLB draf yang gagal dimuat.');
+      const asset=new File([blob],assetName,{type:'model/gltf-binary'});
+      if(!checked.has(model)){
+       if(await studioGlbHash(await asset.arrayBuffer())!==model)throw Error('Ada aset draf yang rusak. Draf lokal tetap utuh.');
+       await readLocalModel(asset);checked.add(model);
+      }
+      objects[id]={...state,asset};
+     }
+     await storage(map,{objects,player:{}});guard.dispose();
+     window.setTimeout(()=>window.location.reload(),100);
+    }catch(e){busy=false;panel.inert=false;show();throw e;}
+   }
+  });
+  cloud.onclick=()=>{if(!busy&&!playing&&!liveView)portal();};
+ }
  discardDraft.onclick=async()=>{
   if(busy||playerBusy||playing)return;
   if(!window.confirm(island?'Reset draf Konsep Lama di browser ini? Draf Map Baru dan versi publik tetap utuh.':'Hapus semua draf Studio di browser ini, termasuk perubahan yang belum disimpan? Versi publik dan progres bermain tidak berubah.'))return;

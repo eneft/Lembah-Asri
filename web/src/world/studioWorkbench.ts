@@ -24,6 +24,7 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
     <span class="sw-draft-badge" data-draft-status></span>
     <div class="sw-save-actions" data-edit-actions>
     <button type="button" data-save>Simpan draf lokal</button>
+    <button type="button" class="sw-primary" data-island-cloud hidden>Draf online</button>
     <button type="button" class="sw-primary" data-publish disabled>Publish ke game</button>
     </div>
    </div>
@@ -144,10 +145,11 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
   menu.addEventListener('click',event=>{if(event.target instanceof Element&&event.target.closest('[data-camera-preset]'))menu.open=false;});
  }
  if(map==='lama'){
-  q('.sw-brand small').textContent='KONSEP LAMA · DRAF LOKAL';
+  q('.sw-brand small').textContent='KONSEP LAMA';
   for(const selector of ['[data-publish]','.sw-review','[data-publish-history]','[data-property-tab="terrain"]','[data-property-tab="animation"]'])q(selector).hidden=true;
-  const reset=q('[data-discard-draft]');reset.textContent='Reset draf Konsep Lama';
-  const localNote=document.createElement('p');localNote.className='sw-map-caption';localNote.textContent='Edit objek disimpan di browser ini.';
+  q('[data-island-cloud]').hidden=false;
+  const reset=q('[data-discard-draft]');reset.textContent='Reset draf lokal Konsep Lama';
+  const localNote=document.createElement('p');localNote.className='sw-map-caption';localNote.textContent='Draf lokal disimpan di browser ini. Buka Draf online untuk menyimpan privat di perangkat lain.';
   viewBody.append(localNote,reset);
  }
 
