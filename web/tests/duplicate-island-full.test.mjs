@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import R from "../node_modules/@dimforge/rapier3d-compat/rapier.es.js";
 import {CONCEPT_SPAWN,CONCEPT_MOSQUE} from '../src/world/duplicateConceptLayout.ts';
-import {ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,islandPlacements,islandLandContains} from '../src/world/duplicateIslandLayout.ts';
+import {ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,ISLAND_LAKE_TRAIL,islandPlacements,islandLandContains} from '../src/world/duplicateIslandLayout.ts';
 import {mountIsland} from '../src/world/duplicateIsland.ts';
 import {mountDuplicateConceptDressing} from '../src/world/duplicateConceptDressing.ts';
 
@@ -80,6 +80,10 @@ test('all six zones form one walkable island with an open river mouth and coast'
  for(const [x,z] of [[18.53,-22],[18.54,-19.5],[18.78,-14],[18.7,-10.5],[19.85,-8.08],[18.65,-5.9],[16.8,-3.1],[15.4,.66],[12,1.56],[7,1.45],[3.8,1.55],[.5,.86],[-2.7,-2.5],[-5.7,-6.3],[-7.3,-10.9],[-8.25,-13.6],[-11.8,-13.83],[-13.55,-16.25],[-11.9,-19.1],[-12.1,-22.7],[-14.2,-24.2],[ISLAND_HILL.x,ISLAND_HILL.z]])walk(x,z,'Hill approach and ascent');
  assert.ok(body.translation().y>5.2,'hill can be climbed without jumping');
  assert.ok(walk(-16.65,-24.58,'Lookout floor').y>5.5);
+ walk(ISLAND_HILL.x,ISLAND_HILL.z,'Lookout exit');
+ for(const [x,z] of ISLAND_LAKE_TRAIL.slice(1))walk(x,z,'New lake trail');
+ assert.ok(body.translation().y>8.3,'the new rim lookout is above lake level');
+ for(const [x,z] of [...ISLAND_LAKE_TRAIL].reverse().slice(1))walk(x,z,'Return from lake');
  walk(-14.2,-24.2,'Lookout return');
  for(const [x,z] of [[-12.1,-22.7],[-9,-22],[-3,-22.15],[3,-22.10],[9.4,-22],[12.9,-22],[16,-22]])
   walk(x,z,'North loop behind the mosque');

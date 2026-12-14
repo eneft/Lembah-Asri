@@ -1,9 +1,10 @@
 import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
 import {classicPlacements} from './duplicateConceptLayout.ts';
+import {lakeRadius} from './duplicateIslandLake.ts';
 import {nearestHeadwater,watershedHeight} from './duplicateIslandWatershed.ts';
 
 type Point=[number,number];
-export const ISLAND_WORLD={halfX:40,minZ:-46,maxZ:44};
+export const ISLAND_WORLD={halfX:59,minZ:-68,maxZ:44};
 export const ISLAND_DOCK={x:7,shoreZ:30.95,endZ:38.2};
 export const ISLAND_HILL={x:-17.6,z:-24.5,top:4.7};
 export const ISLAND_RICE={x:23.5,z:-18.5,count:5};
@@ -18,7 +19,7 @@ export const ISLAND_ZONES=[
 // A concave coast: the two river banks meet at the inland head, not in the sea.
 export const ISLAND_COAST:Point[]=[
  [-1,31.1],[-6,32.8],[-13,31.9],[-18,28.8],[-24,25.7],[-27.4,21.5],[-29.8,16.2],[-30.1,10.1],[-28.9,4.2],[-31.3,-1.7],
- [-31.8,-8.4],[-33.1,-15.4],[-31.7,-22.6],[-28.7,-30],[-23.3,-34.7],[-17.5,-37.6],[-10.4,-36.8],[-3.7,-32.9],[4.1,-34.5],[11.6,-36],
+ [-31.8,-8.4],[-33.1,-15.4],[-31.7,-22.6],[-35,-21.4],[-40.5,-22.8],[-46.4,-25.0],[-51.4,-27.9],[-55.1,-35.3],[-56.5,-42.6],[-55.8,-50.3],[-52.0,-57.4],[-46.7,-62.9],[-39.4,-65.4],[-31.1,-64.1],[-24.1,-61.9],[-18.3,-56.8],[-14.5,-51.3],[-13.3,-45.5],[-14.2,-40.2],[-10.4,-36.8],[-3.7,-32.9],[4.1,-34.5],[11.6,-36],
  [18.1,-33.4],[24.9,-31.4],[29.1,-26.9],[32.9,-20.7],[34.1,-14.9],[32.6,-8.1],[33.8,-3.4],[31.5,-.1],[29.9,1.65],[25,2.5],[18,2.5],
  [12,2.5],[7,2.5],[1.7,2.5],[-6,2.5],[-13,2.5],[-17.3,2.42],[-18.7,1.05],[-20.20,-.45],[-20.44,-1.80],[-22.19,-1.77],[-22.52,-.04],[-22.9,2.51],[-22.2,5.75],[-20.6,7.58],
  [-17,8.48],[-11,8.5],[-4,8.5],[3,8.5],[7,8.5],[12,8.5],[18,8.5],[24,8.56],[28.4,9.16],[30.2,10.8],[32.4,14.2],[31.3,18.3],[29.8,22],[27,24.9],
@@ -35,7 +36,22 @@ export function islandLandContains(x:number,z:number){
 export function hillHeight(x:number,z:number){
  const r=Math.hypot((x-ISLAND_HILL.x)/11.5,(z-ISLAND_HILL.z)/10.3);
  const t=Math.max(0,Math.min(1,(1-r)/.82));
- return watershedHeight(x,z,ISLAND_HILL.top*t*t*(3-2*t));
+ return lakeTrailProfile(x,z,watershedHeight(x,z,ISLAND_HILL.top*t*t*(3-2*t)));
+}
+const LAKE_ASCENT=[[-17.6,-24.5,4.70],[-17.70,-26.9,4.74],[-16.85,-30.0,5.65],[-16.85,-32.65,7.34],[-17,-35,8.86],[-16.2,-37.25,9.08],[-16.05,-39.7,9.16]];
+export const ISLAND_LAKE_TRAIL:Point[]=LAKE_ASCENT.map(([x,z])=>[x,z]);
+function lakeTrailProfile(x:number,z:number,ground:number){
+ if(z>-25.15||z< -42.1||x< -20.5||x> -13.8||lakeRadius(x,z)<1.028)return ground;
+ let near=Infinity,y=ground;
+ for(let i=1;i<LAKE_ASCENT.length;i++){
+  const [ax,az,ay]=LAKE_ASCENT[i-1],[bx,bz,by]=LAKE_ASCENT[i],vx=bx-ax,vz=bz-az;
+  const t=Math.max(0,Math.min(1,((x-ax)*vx+(z-az)*vz)/(vx*vx+vz*vz)));
+  const d=Math.hypot(x-ax-t*vx,z-az-t*vz);
+  if(d<near){near=d;y=ay+(by-ay)*t;}
+ }
+ const t=Math.max(0,Math.min(1,(near-.86)/1.91));
+ const start=Math.max(0,Math.min(1,(-z-25.15)/1.65));
+ return ground+(y-ground)*(1-t*t*(3-2*t))*start;
 }
 export const ISLAND_NORTH_PATH:[number,number][]=[
  [-12.1,-22.7],[-9,-22],[-3,-22.15],[3,-22.10],[9.4,-22],[12.9,-22],[13.5,-22],
@@ -65,7 +81,8 @@ export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
  return islandLandContains(p.x,p.z)&&clearHeadwater(p.x,p.z);
 }).map(p=>p.asset==='Rumah_Desa_Latar'&&p.x===17.5&&p.z===-11.55?{...p,x:15.65,z:-15.55}:{...p,y:p.y+hillHeight(p.x,p.z)});
 function clearHeadwater(x:number,z:number){
- if(x>-16.6||z< -30.9||z>-.4)return true;
+ if(lakeRadius(x,z)<1.025)return false;
+ if(x>-16.6||z< -35.2||z>-.4)return true;
  const r=nearestHeadwater(x,z);
  return r.distance>r.width+(r.tributary?.24:z>-21.1&&z<-17?.87:.47);
 }
@@ -81,4 +98,20 @@ for(let i=0;i<135;i++){
  const a=i*2.39996,x=Math.cos(a)*(10+i%19)+2,z=Math.sin(a)*(16+i%21)-2;
  if((x>14&&z<-10&&z>-26)||(x>3.8&&x<9.5&&z>20)||(x>-15&&x<-10&&z<-12&&z>-24)||Math.abs(x-7)<1.5||i%3===0&&Math.abs(z-5.5)<3.1)continue;
  add(i%7===0?'Bunga_Liar':i%3===0?'Semak':'Rumpun_Rumput',x,z,.58+(i%11)*.047,a);
+}
+
+// Highlands dressing uses existing art, with the path and lake surface left clear.
+for(const [x,z,s] of [[-50,-40,.79],[-49,-49,.93],[-44,-58,.88],[-38,-60,.88],[-31,-58,.81],[-24,-55,.83],[-20,-49,.70],[-17,-46,.67],[-19,-37,.67],[-19,-30,.76],[-27,-27,.80],[-33,-30,.9],[-40,-32,.81],[ -39.1,-46.7,.69],[-37.4,-46,.54],[-38.2,-44.7,.48]]){
+ if(lakeRadius(x,z)<1.025&&hillHeight(x,z)>7.19)islandPlacements.push({asset:'Pohon_Besar',x,z,y:hillHeight(x,z),yaw:x*.53,scale:s,sx:1,sz:1});
+ else add('Pohon_Besar',x,z,s,x*.31);
+}
+// Thin the old forest where the new east-rim footpath runs; retain trees set back from it.
+for(let i=islandPlacements.length-1;i>=0;i--){
+ const p=islandPlacements[i];
+ if(p.z>-26||p.z<-41.1||!['Pohon_Besar','Kelompok_Pohon_Jauh','Pohon_Pisang_Tanpa_Buah','Batu_Darat'].includes(p.asset))continue;
+ for(let j=2;j<LAKE_ASCENT.length;j++){
+  const [ax,az]=LAKE_ASCENT[j-1],[bx,bz]=LAKE_ASCENT[j],dx=bx-ax,dz=bz-az;
+  const u=Math.max(0,Math.min(1,((p.x-ax)*dx+(p.z-az)*dz)/(dx*dx+dz*dz)));
+  if(Math.hypot(p.x-ax-dx*u,p.z-az-dz*u)<1.55){islandPlacements.splice(i,1);break;}
+ }
 }

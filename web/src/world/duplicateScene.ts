@@ -11,7 +11,8 @@ import hill from './duplicateSceneHill.json';
 import {duplicateAssetNames,duplicatePlacements,DUPLICATE_RIVER,DUPLICATE_SPAWN,DUPLICATE_WORLD} from './duplicateSceneLayout.ts';
 import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LANES} from './duplicateConceptLayout.ts';
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
-import {ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
+import {inLakeDeepWater} from './duplicateIslandLake.ts';
+import {ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight,islandPlacements} from './duplicateIslandLayout.ts';
 import {mountIsland} from './duplicateIsland.ts';
 import {createIslandCrown,createIslandRootGrass,isIslandCrown,islandCrownProfile,type IslandRootGrass} from './duplicateIslandVegetation.ts';
 import {mountIslandWatershed} from './duplicateIslandWater.ts';
@@ -97,9 +98,9 @@ export async function mountDuplicateScene(root:HTMLElement){
  const fullIsland=classic&&query.get('stage')!=='2-4';
  const placements=fullIsland?islandPlacements:classic?classicPlacements:duplicatePlacements;
  const spawnPt=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
- const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara',focusTrees=fullIsland&&query.get('view')==='pohon';
- const overviewAt=focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):focusTrees?new T.Vector3(-8,2.85,27):fullIsland?new T.Vector3(1,0,2.8):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
- const overviewView=focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):focusTrees?new T.Vector3(7.3,3.7,11.5):fullIsland?new T.Vector3(6,93,66):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
+ const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara',focusTrees=fullIsland&&query.get('view')==='pohon',focusLake=fullIsland&&query.get('view')==='danau';
+ const overviewAt=focusLake?new T.Vector3(-32,6.1,-37):focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):focusTrees?new T.Vector3(-8,2.85,27):fullIsland?new T.Vector3(-10,0,-9.5):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
+ const overviewView=focusLake?new T.Vector3(22,35,32):focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):focusTrees?new T.Vector3(7.3,3.7,11.5):fullIsland?new T.Vector3(11,125,85):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
  host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden aria-label="Kontrol sentuh"><div class="dup-stick" role="group" aria-label="Joystick jalan"><span class="dup-stick-knob" aria-hidden="true"></span></div><div class="dup-actions"><button type="button" class="dup-run" aria-label="Tahan untuk lari">Lari</button><button type="button" class="dup-jump" aria-label="Lompat">Lompat</button></div></div>';
@@ -145,6 +146,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    if(fullIsland){
     for(const t of ISLAND_TRAILS)paintedTrail(scene,t.points,t.width,t.hill?.029:.012,t.hill?hillHeight:undefined);
     paintedTrail(scene,ISLAND_NORTH_PATH,.72,.026,hillHeight,true);
+    paintedTrail(scene,ISLAND_LAKE_TRAIL,.71,.030,hillHeight,true);
    }
   }else{
    paintedTrail(scene,[[4,8.5],[4,12],[4,16],[4.1,21]],1.30);
@@ -317,7 +319,8 @@ export async function mountDuplicateScene(root:HTMLElement){
     orbit.target.copy(f?actor.position.clone().add(new T.Vector3(0,.88,0)):overviewAt);
     if(f){camera.position.copy(orbit.target).add(followOffset);orbit.update();renderer.domElement.focus({preventScroll:true});}else frameOverview();
    }
-   function reset(){const s=spawn();body.setTranslation(s,true);body.setNextKinematicTranslation(s);vy=0;grounded=false;}
+   let lakeSafe:T.Vector3|undefined;
+   function reset(checkpoint=false){const s=checkpoint&&lakeSafe?lakeSafe:spawn();body.setTranslation(s,true);body.setNextKinematicTranslation(s);vy=0;grounded=false;}
    actor.position.set(spawnPt.x,0,spawnPt.z);
    viewButton.disabled=false;viewButton.textContent='Jelajahi';viewButton.onclick=()=>setView(!follow);dbg.actor=true;
    const valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space']);
@@ -344,6 +347,8 @@ export async function mountDuplicateScene(root:HTMLElement){
     if(grounded&&vy<0)vy=0;
     body.setNextKinematicTranslation({x:pos.x+d.x,y:pos.y+d.y,z:pos.z+d.z});world.step();
     const p=body.translation();if(p.y<-.25){reset();return;}
+    if(fullIsland&&inLakeDeepWater(p.x,p.y-metres,p.z)){reset(true);return;}
+    if(fullIsland&&grounded&&p.z<-28&&p.x>-20&&p.x<-15&&p.y-metres>7.45)lakeSafe=new T.Vector3(p.x,p.y+.035,p.z);
     if(moving){
      const yaw=Math.atan2(scratch.x,scratch.z),a=actor.rotation.y;
      actor.rotation.y=a+Math.atan2(Math.sin(yaw-a),Math.cos(yaw-a))*.25;

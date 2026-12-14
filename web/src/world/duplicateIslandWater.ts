@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {hillHeight} from './duplicateIslandLayout.ts';
-import {ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_SPRING,ISLAND_UPPER_POOL,ISLAND_UPPER_FEEDERS,type WaterPoint} from './duplicateIslandWatershed.ts';
+import {ISLAND_LAKE,lakePoint} from './duplicateIslandLake.ts';
+import {ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_UPPER_POOL,type WaterPoint} from './duplicateIslandWatershed.ts';
 const bankColors=['#878c80','#929486','#9a9b87','#777f75','#a7a18c'];
 const stone=new T.DodecahedronGeometry(.62);
 const leaf=new T.IcosahedronGeometry(.56,0);
@@ -11,7 +12,7 @@ function sample(path:readonly WaterPoint[],i:number,s:number):WaterPoint{
  const p=path[i],q=path[i+1];
  return {x:a(p.x,q.x,s),y:a(p.y,q.y,s),z:a(p.z,q.z,s),halfWidth:a(p.halfWidth,q.halfWidth,s),foam:a(p.foam??0,q.foam??0,s)};
 }
-/** One continuous mesh from the spring, over the fall and through the estuary. */
+/** One continuous mesh from the lake outlet, over the fall and through the estuary. */
 export function watershedGeometry(path:readonly WaterPoint[]=ISLAND_WATER_PATH){
  const xyz:number[]=[],rgb:number[]=[],uv:number[]=[],idx:number[]=[];
  const fresh=new T.Color('#61b8b4'),shallow=new T.Color('#8fcbc3'),white=new T.Color('#dceddf'),ocean=new T.Color('#438e90');
@@ -31,7 +32,7 @@ export function watershedGeometry(path:readonly WaterPoint[]=ISLAND_WATER_PATH){
     const fine=Math.max(0,Math.min(1,1-r.halfWidth*.9));
     const c=fresh.clone().lerp(new T.Color('#6b9e93'),fine*.37).lerp(shallow,Math.abs(u)*.52).lerp(white,foam).lerp(ocean,br*br);
     const curvature=(Math.abs(u)-.34)*.004;
-    xyz.push(r.x+nx*u*r.halfWidth,r.y+curvature,r.z+nz*u*r.halfWidth);
+    xyz.push(r.x+nx*u*r.halfWidth,r.y+curvature-(r.z< -31.4?.018:0),r.z+nz*u*r.halfWidth);
     uv.push(len,u*.5+.5);rgb.push(c.r,c.g,c.b);
    }
    if(off>0)for(let k=0;k<5;k++){const c=off+k,b=c-6;idx.push(b,c,b+1,b+1,c,c+1);}
@@ -88,48 +89,21 @@ export function mountIslandWatershed(scene:T.Scene){
  };
  material.customProgramCacheKey=()=> 'island-watershed-impact-foam-v2';
  const stream=new T.Mesh(watershedGeometry(),material);stream.name='Hulu, air terjun, sungai dan muara timur';scene.add(stream);
- // Two additional springs feed the upper pool, before a single widened outlet.
- const upper=new T.Group();upper.name='Kolam hulu tiga aliran';scene.add(upper);
- const upperRocks=batch(upper);
- for(const path of ISLAND_UPPER_FEEDERS){
-  const feeder=new T.Mesh(watershedGeometry(path),material);
-  feeder.name='Anak sungai bukit menuju kolam hulu';upper.add(feeder);
-  // Orient the short rocky spring mouth toward its actual downhill outlet.
-  const p=path[0],q=path[1],length=Math.hypot(q.x-p.x,q.z-p.z);
-  const dx=(q.x-p.x)/length,dz=(q.z-p.z)/length,angle=Math.atan2(dx,dz);
-  const put=(u:number,v:number,y:number,sx:number,sy:number,sz:number,color:string,g=stone)=>
-   upperRocks.add(g,p.x+u*dz+v*dx,p.y+y,p.z-u*dx+v*dz,sx,sy,sz,angle,color);
-  put(0,-.17,.04,.35,.30,.41,'#434e43');
-  put(-.26,-.12,.08,.56,.59,.67,'#8c9180');
-  put(.25,-.18,.11,.64,.52,.70,'#969780');
-  put(.01,-.18,.29,.83,.34,.66,'#a29e86');
-  put(.18,-.23,.42,.50,.14,.46,'#7d9354',leaf);
-  put(-.19,.21,-.10,.29,.22,.32,'#777f75');
-  put(.19,.34,-.16,.28,.24,.34,'#929486');
+ const lake=new T.Mesh(islandLakeGeometry(),lakeMaterial(time));
+ lake.name='Danau Bukit Pandang';scene.add(lake);
+ const upperRocks=batch(scene);
+ for(let i=0;i<52;i++){
+  const angle=i/52*Math.PI*2,seed=random(i+145),[x,z]=lakePoint(angle,1.007+seed*.036);
+  if(Math.hypot(x+24.6,z+29.6)<3.1||x>-19)continue; // channel and east footpath
+  const y=hillHeight(x,z),s=.35+seed*.85;
+  upperRocks.add(stone,x,y-.09,z,s,.29+seed*.36,s*.86,seed*6,bankColors[i%5]);
  }
  const pool=ISLAND_UPPER_POOL;
  for(const side of [-1,1])for(let k=0;k<4;k++){
-  const x=pool.x+side*(1.30+(k%2)*.16),z=pool.z+.22+k*.39;
-  const y=hillHeight(x,z);
-  upperRocks.add(stone,x,y,z,.43+k*.044,.39,.48,k*.67,bankColors[k%5]);
-  if(k%2===0)upperRocks.add(leaf,x+.03,y+.18,z,.43,.11,.37,k*.8,'#809351');
+  const x=pool.x+side*(1.4+(k%2)*.16),z=pool.z+.22+k*.39;
+  upperRocks.add(stone,x,hillHeight(x,z),z,.41+k*.044,.33,.45,k*.67,bankColors[k%5]);
  }
- upperRocks.flush('Mata air samping dan tepian kolam hulu');
- const spring=new T.Group();spring.name='Mata air dari celah batu';spring.position.set(ISLAND_SPRING.x,ISLAND_SPRING.y,ISLAND_SPRING.z);scene.add(spring);
- const source=batch(spring);
- // A dark recess between wet boulders makes the first visible drop emerge from rock.
- source.add(stone,0,.055,-.11,.51,.28,.40,0,'#374a3e');
- for(const [x,y,z,sx,sy,sz,col] of [
-  [-.43,.11,-.05,.73,.78,.77,'#7e8476'],[.44,.14,-.025,.82,.75,.79,'#838b79'],
-  [.035,.40,-.13,1.33,.60,.87,'#979a85'],[-.41,.45,-.29,.80,.44,.84,'#7e826e'],
-  [.27,.25,-.48,.75,.88,.88,'#7d8373'],[-.30,.40,-.69,.88,.89,.92,'#90937a'],
- ] as const)source.add(stone,x,y,z,sx,sy,sz,.31,col,.19);
- for(let i=0;i<6;i++){
-  const x=(i<3?-1:1)*(.30+.073*random(i+18)),z=.22+(i%3)*.34;
-  source.add(stone,x,-.35+(2-i%3)*.040,z,.34,.24,.42,random(i)*6,bankColors[i%5],.13);
-  if(i%2===0)source.add(leaf,x,-.24,z,.31,.10,.38,.04,'#81945a');
- }
- source.flush('Rembesan pendek dari celah batu');
+ upperRocks.flush('Batu tepian danau dan saluran limpasan');
  const rocks=batch(scene);
  // Wet stone shelves sit behind the thread and leave its face unobstructed.
  for(const [x,y,z,w,h,d] of [[-22.72,5.53,-20.71,.91,.61,.55],[-22.69,4.65,-20.56,.93,1.18,.58],[-22.64,3.62,-20.43,.87,1.12,.61],[-22.61,2.78,-20.30,1.09,.99,.68],[-22.53,1.80,-20.02,.99,.96,.57]]){
@@ -151,4 +125,39 @@ export function mountIslandWatershed(scene:T.Scene){
  }
  rocks.flush('Batu lembap dan buih kolam terjun');
  return (seconds:number)=>{time.value=seconds;};
+}
+
+export function islandLakeGeometry(){
+ const xyz:number[]=[],colors:number[]=[],idx:number[]=[],n=112;
+ const deep=new T.Color('#326f78'),mid=new T.Color('#46898c'),edge=new T.Color('#89b5a1');
+ for(const [row,r] of [.001,.33,.68,.88,.97,1.07].entries()){
+  for(let i=0;i<n;i++){
+   const a=i/n*2*Math.PI,[x,z]=lakePoint(a,r);
+   const col=deep.clone().lerp(mid,r*.85).lerp(edge,Math.max(0,(r-.82)/.25)*.76);
+   col.multiplyScalar(.965+.035*Math.sin(a*4+r*11));
+   xyz.push(x,ISLAND_LAKE.y,z);colors.push(col.r,col.g,col.b);
+   if(row>0){const v=row*n+i,k=row*n+(i+1)%n;idx.push(v-n,k-n,v,k-n,k,v);}
+  }
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ g.setIndex(idx);g.computeVertexNormals();
+ return g;
+}
+function lakeMaterial(time:{value:number}){
+ const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.43,metalness:.08});
+ mat.customProgramCacheKey=()=> 'island-lake-toba-v1';
+ mat.onBeforeCompile=shader=>{
+  shader.uniforms.lakeTime=time;
+  shader.vertexShader='varying vec2 vLakeXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLakeXZ = position.xz;');
+  shader.fragmentShader='uniform float lakeTime; varying vec2 vLakeXZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   vec2 p=vLakeXZ;
+   float longW=pow(max(0.0,sin(p.y*3.5+p.x*.53+sin(p.x*.46)*.71-lakeTime*.8)),12.0);
+   float chop=pow(max(0.0,sin(p.y*18.4-p.x*.92+sin(p.x*3.2)*.7-lakeTime*1.26)),9.0);
+   float mask=smoothstep(-.13,.83,sin(p.x*.94+p.y*.075)*cos(p.y*.55-p.x*.43));
+   float glint=(longW*.18+chop*.075)*mask;
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.87,.84),glint);
+  `);
+ };
+ return mat;
 }

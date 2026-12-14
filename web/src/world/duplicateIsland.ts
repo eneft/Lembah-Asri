@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {lakeRadius} from './duplicateIslandLake.ts';
 import {batch,type HitBox} from './duplicateConceptDressing.ts';
 import {ISLAND_COAST,ISLAND_DOCK,ISLAND_HILL,ISLAND_NORTH_RAMP,ISLAND_RICE,riceLaneSection,hillHeight,islandLandContains} from './duplicateIslandLayout.ts';
 
@@ -17,10 +18,20 @@ export function islandSurfaceGeometry(){
  return new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
 }
 export function islandHillGeometry(){
- const g=new T.PlaneGeometry(26.5,35.2,111,146).rotateX(-Math.PI/2).translate(-18.45,0,-17.95);
- const p=g.attributes.position;
- for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,islandLandContains(x,z)?hillHeight(x,z)+.006:-.61);}
- g.computeVertexNormals();return g;
+ // Preserve the original sampling grid at the waterfall and existing path.
+ // Further west/north the wider land uses coarser, stitched columns and rows.
+ const xs=[...Array.from({length:48},(_,i)=>-57.62+i*.55),...Array.from({length:112},(_,i)=>-31.70+26.5*i/111)];
+ const zs=[...Array.from({length:58},(_,i)=>-67.45+i*.55),...Array.from({length:147},(_,i)=>-35.55+35.2*i/146)];
+ // Keep the boundary samples that precede the original grid in ascending order.
+ const pos:number[]=[],uv:number[]=[],idx:number[]=[];
+ for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++){
+  const x=xs[i],z=zs[j],k=j*xs.length+i;
+  pos.push(x,islandLandContains(x,z)?hillHeight(x,z)+.006:-.61,z);uv.push(x/4.8,z/4.8);
+  if(i&&j)idx.push(k-xs.length-1,k-1,k-xs.length,k-xs.length,k-1,k);
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ g.setIndex(idx);g.computeVertexNormals();return g;
 }
 export function riceFootpathGeometry(){
  const verts:number[]=[],faces:number[]=[];
@@ -90,11 +101,13 @@ function mountIslandWayfinding(scene:T.Scene){
 }
 function colorLand(g:T.BufferGeometry,kind:'land'|'hill'){
  const p=g.attributes.position,arr:number[]=[];
- const base=hex(kind==='hill'?'#829952':'#8caa58'),low=hex('#667d44'),high=hex('#a9a45b'),c=new T.Color();
+ const base=hex(kind==='hill'?'#829952':'#8caa58'),low=hex('#667d44'),high=hex('#a9a45b'),
+  wet=hex('#8f9875'),ridge=hex('#727e58'),c=new T.Color();
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),z=p.getZ(i),y=p.getY(i);
   const v=Math.sin(x*.18+Math.cos(z*.22))+Math.cos(z*.27-x*.13);
   c.copy(base).lerp(v>0?high:low,Math.abs(v)*.17).multiplyScalar(1-Math.min(.095,y*.015));
+  if(kind==='hill'&&y>5){const r=lakeRadius(x,z);if(r>.94&&r<1.11)c.lerp(wet,Math.max(0,1-Math.abs(r-1)*10)*.58);if(y>8.8)c.lerp(ridge,Math.min(.64,(y-8.8)*.18));}
   arr.push(c.r,c.g,c.b);
  }
  g.setAttribute('color',new T.Float32BufferAttribute(arr,3));
@@ -227,6 +240,20 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture){
  rampTop.name='Ramp tanah penghubung Bukit–Sawah';rampTop.position.y=.013;rampTop.receiveShadow=true;scene.add(rampTop);
  const banks=new T.Mesh(northRampSides(northRamp),new T.MeshStandardMaterial({color:'#8c8f50',roughness:.99,side:T.DoubleSide}));
  banks.name='Tanggul ramp Jalur Utara';banks.receiveShadow=true;scene.add(banks);
+ // Simple west-facing bench and low side rails keep the lake view unobstructed.
+ const lx=-15.78,lz=-39.48,ly=hillHeight(lx,lz);
+ for(const side of [-1,1]){
+  staticMesh.add(box,lx+.70,ly+.24,lz+side*.54,.37,.49,.11,0,'#755637');
+  const z=lz+side*.91,x=lx-.59,y=hillHeight(x,z);
+  staticMesh.add(post,x,y+.39,z,.14,.79,.14,0,'#795837');
+ }
+ staticMesh.add(box,lx+.70,ly+.51,lz,.45,.10,1.44,0,'#a78050');
+ staticMesh.add(box,lx+.87,ly+.78,lz,.11,.35,1.44,0,'#966e43');
+ hit.push({x:lx+.70,y:ly+.46,z:lz,hx:.24,hy:.45,hz:.72,yaw:0});
+ for(const [dx,dz,s] of [[-.42,-1.2,.65],[-.88,1.22,.61],[.85,-.97,.46]]){
+  const x=lx+dx,z=lz+dz;
+  details.add(stone,x,hillHeight(x,z)-.09,z,s,.48,s*.83,.63,'#919482');
+ }
  mountIslandWayfinding(scene);
  staticMesh.flush('Dermaga, teras sawah, dan saung bukit');
  details.flush('Batu pantai, padi, dan perabot pulau');
