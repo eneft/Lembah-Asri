@@ -52,6 +52,12 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
      <div class="sw-inspector-content" data-property-panel="object" id="studio-panel-object" role="tabpanel" aria-labelledby="studio-tab-object">
       <div class="sw-selected">${box}<strong data-selected-name>Objek terpilih</strong></div>
       <form class="sw-rename" data-rename-form><label>Nama objek <input type="text" data-rename maxlength="80" autocomplete="off" spellcheck="false"></label><button type="submit" data-rename-submit>Ubah nama</button></form>
+      <section class="sw-block" data-material-row hidden aria-label="Material">
+       <h3>Material</h3>
+       <label data-material-part-row hidden>Bagian model <select data-material-part aria-label="Bagian material GLB"></select></label>
+       <p data-material-count hidden></p>
+       <label>Finishing <select data-material aria-label="Material objek"><option value="">Asli dari model</option><option value="hand-painted">Hand-painted · warna lebih terjaga</option><option value="matte">Dof · pantulan minimal</option><option value="satin">Satin · kilap lembut</option><option value="glossy">Glossy · mengilap</option></select></label>
+      </section>
       <section class="sw-block"><h3>Transform</h3>
        <div class="sw-gizmo-modes" aria-label="Alat viewport">
         <button type="button" data-gizmo-mode="translate" aria-pressed="true" title="Geser lewat panah XYZ">Geser XYZ</button>
@@ -68,7 +74,6 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
        <label>Pakai ulang aset <select data-reuse></select></label><button type="button" data-reuse-add>Tambah ke map</button><p data-model-info></p>
       </details>
       <section class="sw-block"><h3>Tampilan dan fisika</h3>
-       <label data-material-row hidden>Material <select data-material aria-label="Material objek"><option value="">Asli dari model</option><option value="hand-painted">Hand-painted · warna lebih terjaga</option><option value="matte">Dof · pantulan minimal</option><option value="satin">Satin · kilap lembut</option><option value="glossy">Glossy · mengilap</option></select></label>
        <div data-cat-texture-row hidden>
         <label>Tekstur kucing <input data-cat-texture type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label>
         <p>PNG/JPG, maks. 4 MiB dan 2048 × 2048. Pakai susunan UV tekstur kucing yang sama.</p>

@@ -18,12 +18,13 @@ import type {StudioContourLayer} from './studioContourLayer.ts';
 import {studioPaintHit} from './studioTerrainBrushHit.ts';
 import {mountStudioTerrainBrush} from './studioTerrainBrush.ts';
 import type {StudioTerrainLayer} from './studioTerrainLayer.ts';
-import {STUDIO_SCALE_LIMIT,STUDIO_GLB_SCALE_LIMIT,STUDIO_MODEL_BYTES,STUDIO_PROP_LIMIT,studioGlbHash,studioPropId} from './studioAssetData.ts';
+import {STUDIO_SCALE_LIMIT,STUDIO_GLB_SCALE_LIMIT,STUDIO_MODEL_BYTES,STUDIO_PROP_LIMIT,STUDIO_HASH,studioGlbHash,studioPropId} from './studioAssetData.ts';
 import {createStudioPropSlot,fitStudioModel,readStudioModel,type ModelKit,type StudioModel} from './studioModelKit.ts';
 import {makeStudioCatTexture} from './studioCatTexture.ts';
-import {applyStudioMaterial,hasStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
+import {applyStudioMaterial,hasStudioMaterial,type StudioMaterialMode,type StudioMaterialSlots} from './studioMaterial.ts';
+import {writeStudioGlbMaterialSlots} from './studioMaterialSlotsData.ts';
 type Layout={x:number;y:number;z:number;yaw:number;scale:number};
-type Draft=Record<string,Layout & {asset?:File;model?:string;label?:string;height?:number;clip?:string;deleted?:boolean;materialMode?:StudioMaterialMode}>;
+type Draft=Record<string,Layout & {asset?:File;model?:string;label?:string;height?:number;clip?:string;deleted?:boolean;materialMode?:StudioMaterialMode;materialSlots?:StudioMaterialSlots}>;
 type Kit=ModelKit;
 type StoredDraft={objects:Draft;player:PlayerClipDraft;terrain?:ReleaseTerrainPaint|null;riverPaint?:ReleaseTerrainPaint|null;contour?:ReleaseTerrainPaint|null};
 function storage(map:StudioMap,write?:StoredDraft|'discard'):Promise<StoredDraft>{
@@ -64,6 +65,10 @@ export function mountMasterplanStudio(o:{
  const slot=q<HTMLSelectElement>('[data-slot]'),clip=q<HTMLSelectElement>('[data-clip]'),file=q<HTMLInputElement>('[data-file]'),note=q('[data-note]'),place=q<HTMLButtonElement>('[data-place]');
  const modelInfo=q('[data-model-info]'),propFile=q<HTMLInputElement>('[data-prop-file]'),reuse=q<HTMLSelectElement>('[data-reuse]'),reuseAdd=q<HTMLButtonElement>('[data-reuse-add]');
  const material=q<HTMLSelectElement>('[data-material]'),materialRow=q('[data-material-row]');
+ const materialPart=q<HTMLSelectElement>('[data-material-part]'),materialPartRow=q('[data-material-part-row]'),materialCount=q('[data-material-count]');
+ const finishOptions:Array<[string,string]>=Array.from(material.options,o=>[o.value,o.textContent??'']);
+ let materialObject='';
+
  const catTextureRow=q('[data-cat-texture-row]'),catTextureFile=q<HTMLInputElement>('[data-cat-texture]'),catRestoreTexture=q<HTMLButtonElement>('[data-cat-restore-texture]');
  const discardDraft=q<HTMLButtonElement>('[data-discard-draft]');
  const rename=q<HTMLInputElement>('[data-rename]'),renameForm=q<HTMLFormElement>('[data-rename-form]'),renameSubmit=q<HTMLButtonElement>('[data-rename-submit]');
@@ -148,7 +153,7 @@ export function mountMasterplanStudio(o:{
  const snapshot=(id:string)=>draft[id]?{...draft[id]}:undefined;
  const same=(a:Draft[string]|undefined,b:Draft[string]|undefined)=>!a||!b?a===b:
   a.x===b.x&&a.y===b.y&&a.z===b.z&&a.yaw===b.yaw&&a.scale===b.scale&&a.asset===b.asset&&a.model===b.model&&
-  a.clip===b.clip&&a.height===b.height&&a.label===b.label&&a.materialMode===b.materialMode&&!!a.deleted===!!b.deleted;
+  a.clip===b.clip&&a.height===b.height&&a.label===b.label&&a.materialMode===b.materialMode&&a.materialSlots===b.materialSlots&&!!a.deleted===!!b.deleted;
  function record(id:string,before:Draft[string]|undefined){
   const after=snapshot(id);
   if(same(before,after))return;
@@ -289,8 +294,15 @@ export function mountMasterplanStudio(o:{
   scaleInput.min='0.1';scaleInput.max=String(scaleMax);scaleInput.title='Skala maksimal '+scaleMax+'×';
   modelInfo.textContent=(chosen.appearanceOnly?'Posisi, rig, dan animasi NPC tidak berubah. ':chosen.movableSpan?'Jembatan, ramp, dan pijakan ikut bergeser. Cek lewat Uji jalan. ':frozen?'Bentang tetap. ':dims?'Ukuran model: '+[dims.halfX,dims.halfY,dims.halfZ].map(n=>(n*2*value.scale).toFixed(2)).join(' × ')+' m (X × Y × Z). ':'')+(entry?.asset?.name??entry?.label??'');
   materialRow.hidden=id==='actor'||!(kit?hasStudioMaterial(kit.root):canEditStudioSlotMaterial(chosen));
-  material.disabled=materialRow.hidden||deleted||busy||playing||liveView;material.value=entry?.materialMode??'';
-  material.options[0].textContent=kit?'Asli dari file':'Bawaan objek';
+  const parts=isGlb(entry)?kit?.materials??[]:[];
+  const part=materialObject===id?materialPart.value:'';materialObject=id;
+  materialPartRow.hidden=materialCount.hidden=!parts.length;
+  const edits=entry?.materialSlots??kit?.embeddedMaterialSlots;
+  select(materialPart,[['','Seluruh model'],...parts.map(p=>[p.id,p.name+(edits?.[p.id]?' · diedit':'')] as [string,string])]);
+  materialPart.value=parts.some(p=>p.id===part)?part:'';
+  materialCount.textContent=parts.length+' material dari GLB'+(parts.length&&materialPart.value===''&&Object.keys(edits??{}).length?' · perubahan per bagian tetap berlaku':'');
+  materialPart.disabled=materialRow.hidden||deleted||busy||playing||liveView;
+  showMaterialMode(id);
   catTextureRow.hidden=!chosen.appearanceOnly;
   catTextureFile.disabled=catTextureRow.hidden||busy||playing||liveView;
   catRestoreTexture.disabled=catTextureFile.disabled||!isGlb(entry);
@@ -341,17 +353,36 @@ export function mountMasterplanStudio(o:{
   if(draft[id])draft[id].clip=activeClips.get(id)||undefined;record(id,before);
   note.textContent='Belum disimpan.';
  };
+ function showMaterialMode(id:string){
+  const kit=kits.get(id),part=materialPart.value,entry=draft[id];
+  const item=kit?.materials.find(m=>m.id===part);
+  select(material,part?[['','Ikuti seluruh model'],['original','Asli dari file'],...finishOptions.slice(1)]:
+   [[ '',kit?'Asli dari file':'Bawaan objek'],...finishOptions.slice(1)]);
+  material.value=part?(entry?.materialSlots??kit?.embeddedMaterialSlots)?.[part]??'':entry?.materialMode??'';
+  material.disabled=materialRow.hidden||!!entry?.deleted||busy||playing||liveView||!!item&&!item.editable;
+ }
+ materialPart.onchange=()=>show();
  material.onchange=()=>{
-  const id=slot.value,kit=kits.get(id),selected=slotsById.get(id);
+  const id=slot.value,kit=kits.get(id),selected=slotsById.get(id),part=materialPart.value;
   if(material.disabled||busy||playing||liveView||!selected||draft[id]?.deleted)return;
   finishField();
   const before=snapshot(id),{x,y=0,z,yaw,scale}=before??initial.get(id)!;
-  const materialMode=isStudioMaterialMode(material.value)?material.value:undefined;
-  if(before?.materialMode===materialMode)return;
-  draft[id]={...before,x,y,z,yaw,scale,materialMode};
-  if(kit)applyStudioMaterial(kit.root,materialMode);
-  preview(id);record(id,before);
-  note.textContent='Material diterapkan ke objek ini. Belum disimpan.';
+  let materialMode=before?.materialMode, materialSlots=before?.materialSlots;
+  const value=isStudioMaterialMode(material.value)?material.value:undefined;
+  if(part&&kit){
+   const current=materialSlots??kit.embeddedMaterialSlots??{};
+   const mode=material.value==='original'?'original':value;
+   if(current[part]===mode)return;
+   const next={...current};if(mode)next[part]=mode;else delete next[part];
+   materialSlots=next;
+  }else{
+   if(materialMode===value)return;
+   materialMode=value;
+  }
+  draft[id]={...before,x,y,z,yaw,scale,materialMode,materialSlots};
+  if(kit)applyStudioMaterial(kit.root,materialMode,materialSlots??kit.embeddedMaterialSlots);
+  preview(id);record(id,before);show();
+  note.textContent=part?'Material bagian ini diubah. Belum disimpan.':'Material seluruh model diubah. Belum disimpan.';
  };
  const hashes=new WeakMap<File,Promise<string>>();
  function hashModel(file:File){let hash=hashes.get(file);if(!hash){hash=file.arrayBuffer().then(studioGlbHash);hashes.set(file,hash);}return hash;}
@@ -365,11 +396,11 @@ export function mountMasterplanStudio(o:{
   }
   return model;
  }
- async function replace(id:string,asset?:File,model?:string,prepared?:StudioModel,materialMode?:StudioMaterialMode){
+ async function replace(id:string,asset?:File,model?:string,prepared?:StudioModel,materialMode?:StudioMaterialMode,materialSlots?:StudioMaterialSlots){
   const s=slotsById.get(id)!;
   const source=prepared??(asset?await readLocalModel(asset):model?await loadPublishedStudioModel(model):undefined);
   if(!source)throw Error('Model tidak tersedia.');
-  const kit=fitStudioModel(source,s,materialMode);
+  const kit=fitStudioModel(source,s,materialMode,materialSlots);
   if(!s.anchor.parent)o.scene.add(s.anchor);
   stop(id);activeClips.delete(id);s.anchor.clear();s.anchor.add(kit.pivot);o.markCaster(s.anchor);kits.set(id,kit);
  }
@@ -384,6 +415,18 @@ export function mountMasterplanStudio(o:{
   options.get(id)?.remove();options.delete(id);delete draft[id];
  }
  function isGlb(p:Draft[string]|undefined){return !!p?.model||!!p?.asset&&/\.glb$/i.test(p.asset.name);}
+ async function materialTravelFile(entry:Draft[string]){
+  const {asset,model,materialSlots}=entry;
+  if(!materialSlots)return asset;
+  let source=asset;
+  if(!source&&model&&STUDIO_HASH.test(model)){
+   const res=await fetch(RELEASE_ORIGIN+'/api/model/'+model,{mode:'cors',credentials:'omit',signal:AbortSignal.timeout(8000)});
+   if(!res.ok)throw Error('GLB publik tidak bisa disalin untuk menyimpan material.');
+   source=new File([await res.arrayBuffer()],(entry.label??'model')+'.glb',{type:'model/gltf-binary'});
+  }
+  if(!source||!/\.glb$/i.test(source.name))throw Error('Perubahan per material memerlukan file GLB.');
+  return new File([writeStudioGlbMaterialSlots(await source.arrayBuffer(),materialSlots)],source.name,{type:'model/gltf-binary'});
+ }
  function refreshLibrary(){
   const previous=reuse.value,listed=new Set<string>();
   select(reuse,Object.entries(draft).filter(([id,p])=>id!=='cat'&&!p.deleted&&isGlb(p)).flatMap(([id,p])=>{
@@ -409,9 +452,10 @@ export function mountMasterplanStudio(o:{
   finishField();const before=snapshot('cat'),base=initial.get('cat')!;
   busy=true;save.disabled=true;show();note.textContent='Memuat tekstur kucing…';
   try{
+   const materialSlots=before?.materialSlots??kits.get('cat')?.embeddedMaterialSlots;
    const asset=await makeStudioCatTexture(image);
-   await replace('cat',asset,undefined,undefined,before?.materialMode);
-   draft.cat={...(before??transform('cat',base)),asset,model:undefined,clip:undefined};
+   await replace('cat',asset,undefined,undefined,before?.materialMode,materialSlots);
+   draft.cat={...(before??transform('cat',base)),asset,model:undefined,clip:undefined,materialSlots};
    preview('cat');record('cat',before);note.textContent='Tekstur kucing diterapkan. Simpan draf atau Publish jika sudah cocok.';
   }catch(e){note.textContent=e instanceof Error?e.message:String(e);}
   finally{busy=false;save.disabled=playerBusy;show();}
@@ -421,14 +465,14 @@ export function mountMasterplanStudio(o:{
   finishField();const before=snapshot('cat');if(!before)return;
   busy=true;save.disabled=true;show();
   try{
-   const next={...before,asset:undefined,model:undefined,clip:undefined,materialMode:alsoMaterial?undefined:before.materialMode};
+   const next={...before,asset:undefined,model:undefined,clip:undefined,materialSlots:undefined,materialMode:alsoMaterial?undefined:before.materialMode};
    await restoreObject('cat',next);record('cat',before);note.textContent='Tekstur asli kucing dipulihkan. Belum disimpan.';
   }catch(e){note.textContent=e instanceof Error?e.message:String(e);}
   finally{busy=false;save.disabled=playerBusy;show();}
  }
  catRestoreTexture.onclick=()=>{if(slot.value==='cat')void resetCatLook();};
  file.onchange=()=>{const asset=file.files?.[0];file.value='';if(asset)void replaceFromFile(asset,slot.value);};
- async function insertProp(asset?:File,model?:string,label?:string,at?:Layout,height?:number,clip?:string,materialMode?:StudioMaterialMode){
+ async function insertProp(asset?:File,model?:string,label?:string,at?:Layout,height?:number,clip?:string,materialMode?:StudioMaterialMode,materialSlots?:StudioMaterialSlots){
   if(busy||(!asset&&!model))return;
   if(Object.entries(draft).filter(([id,p])=>studioPropId(id)&&!p.deleted).length>=STUDIO_PROP_LIMIT){note.textContent='Batas '+STUDIO_PROP_LIMIT+' objek GLB aktif.';return;}
   busy=true;save.disabled=true;note.textContent='Memuat aset GLB…';let id:string|undefined;
@@ -438,14 +482,14 @@ export function mountMasterplanStudio(o:{
    const entry=at??{x:clamp(selected.x+3,minX,maxX),y:0,z:clamp(selected.z+2,minZ,maxZ),yaw:0,scale:1};
    id='prop:'+Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join('');
    height=height??clamp(source.bounds.getSize(new THREE.Vector3()).y,.1,16);
-   addProp(id,{...entry,height,label});await replace(id,asset,model,source,materialMode);
-   draft[id]={...transform(id,entry,true),height,label,asset,model,clip,materialMode};
+   addProp(id,{...entry,height,label});await replace(id,asset,model,source,materialMode,materialSlots);
+   draft[id]={...transform(id,entry,true),height,label,asset,model,clip,materialMode,materialSlots};
    if(clip)play(id,clip);slot.value=id;commit(id);record(id,undefined);o.focus(slotsById.get(id)!.anchor.position);note.textContent='Objek ditambahkan. Seret atau pilih titik di map untuk menempatkannya.';
   }catch(e){if(id)forgetProp(id);note.textContent=e instanceof Error?e.message:String(e);}
   finally{busy=false;save.disabled=playerBusy;show();showPlayer();}
  }
  propFile.onchange=()=>{const asset=propFile.files?.[0];propFile.value='';if(asset&&/\.glb$/i.test(asset.name))void insertProp(asset,undefined,asset.name.slice(0,80));};
- reuseAdd.onclick=()=>{const entry=draft[reuse.value];if(entry&&isGlb(entry))void insertProp(entry.asset,entry.model,entry.label??entry.asset?.name,undefined,undefined,undefined,entry.materialMode);};
+ reuseAdd.onclick=()=>{const entry=draft[reuse.value];if(entry&&isGlb(entry))void insertProp(entry.asset,entry.model,entry.label??entry.asset?.name,undefined,undefined,undefined,entry.materialMode,entry.materialSlots);};
  q('[data-reset]').onclick=()=>{
   if(busy)return;
   finishField();const id=slot.value,s=slotsById.get(id)!,base=initial.get(id)!,before=snapshot(id);
@@ -485,13 +529,13 @@ export function mountMasterplanStudio(o:{
   const id='copy:'+Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,'0')).join('')+':'+sourceId;
   const entry={x:clamp(next[0],minX,maxX),y:current.y??0,z:clamp(next[1],minZ,maxZ),yaw:current.yaw,scale:current.scale};
   const copyName=(name:string)=>name.slice(0,69)+' · Salinan';
-  if(studioPropId(from)){const p=draft[from];if(p)await insertProp(p.asset,p.model,copyName(displayName(from)),entry,p.height,p.clip,p.materialMode);return;}
+  if(studioPropId(from)){const p=draft[from];if(p)await insertProp(p.asset,p.model,copyName(displayName(from)),entry,p.height,p.clip,p.materialMode,p.materialSlots);return;}
   const copy=addCopy(id,entry);if(!copy)return;
   busy=true;save.disabled=true;duplicate.disabled=true;placing=false;place.textContent='Pilih titik di map';
   try{
-   const {asset,model,clip,label,materialMode}=draft[from]??{};
-   if(asset||model)await replace(id,asset,model,undefined,materialMode);
-   draft[id]={...transform(id,entry,isGlb({...entry,asset,model})),asset,model,clip,label:label?copyName(label):undefined,materialMode};
+   const {asset,model,clip,label,materialMode,materialSlots}=draft[from]??{};
+   if(asset||model)await replace(id,asset,model,undefined,materialMode,materialSlots);
+   draft[id]={...transform(id,entry,isGlb({...entry,asset,model})),asset,model,clip,label:label?copyName(label):undefined,materialMode,materialSlots};
    preview(id);if(clip)play(id,clip);
    slot.value=id;commit(id);record(id,undefined);note.textContent='Duplikat dipilih. Seret atau atur posisinya, lalu simpan.';
   }catch{
@@ -514,10 +558,10 @@ export function mountMasterplanStudio(o:{
   const source=entry&&modelChanged?(entry.asset?await readLocalModel(entry.asset):entry.model?await loadPublishedStudioModel(entry.model):undefined):undefined;
   if(!s&&entry)s=studioPropId(id)?addProp(id,entry):addCopy(id,entry);
   if(!s)throw Error('Objek tidak ditemukan.');
-  if(source)await replace(id,entry?.asset,entry?.model,source,entry?.materialMode);
+  if(source)await replace(id,entry?.asset,entry?.model,source,entry?.materialMode,entry?.materialSlots);
   else if(!entry?.asset&&!entry?.model&&kits.has(id)){stop(id);kits.delete(id);s.anchor.clear();s.anchor.add(...initial.get(id)!.original);}
   if(entry)draft[id]={...entry};else delete draft[id];
-  const kit=kits.get(id);if(kit)applyStudioMaterial(kit.root,entry?.materialMode);
+  const kit=kits.get(id);if(kit)applyStudioMaterial(kit.root,entry?.materialMode,entry?.materialSlots??kit.embeddedMaterialSlots);
   transform(id,entry??initial.get(id)!);play(id,entry?.clip??'');commit(id);slot.value=id;
  }
  async function stepHistory(direction:'undo'|'redo'){
@@ -737,7 +781,8 @@ export function mountMasterplanStudio(o:{
     const objects:Record<string,OnlineEntry>={},files:Record<string,File>={};
     let bytes=0;
     for(const [id,p] of Object.entries(current)){
-     const {asset,...state}=p;
+     const {asset:original,materialSlots,...state}=p;
+     const asset=materialSlots?await materialTravelFile(p):original;
      if(state.model&&!asset)throw Error('File GLB tidak ikut dalam draf. Muat ulang atau tambahkan kembali modelnya.');
      if(asset){
       if(!/\.glb$/i.test(asset.name))throw Error('Draf online hanya menerima GLB, bukan FBX.');
@@ -840,11 +885,12 @@ export function mountMasterplanStudio(o:{
     if(id==='cat'&&!o.release.catAppearance)throw Error('Layanan publish tampilan kucing belum tersedia. Simpan draf lokal dulu.');
     if(!p.deleted&&p.asset&&!isGlb(p))throw Error('Ubah FBX pada '+(slotsById.get(id)?.label??id)+' menjadi GLB sebelum Publish.');
     const {x,y,z,yaw,scale,deleted,height,label,clip,materialMode}=p;
-    const model=deleted?undefined:p.asset?await hashModel(p.asset):p.model;
+    const outgoing=deleted?undefined:await materialTravelFile(p);
+    const model=deleted?undefined:outgoing?await hashModel(outgoing):p.model;
     if(model&&!o.release.models)throw Error('Layanan publish GLB belum tersedia. Draf bisa disimpan lokal.');
     if(model&&scale>(o.release.glbScaleMax??STUDIO_SCALE_LIMIT))throw Error('Layanan publish belum mendukung skala GLB ini. Simpan draf lokal dulu.');
     if(!deleted&&materialMode&&!(model&&materialMode==='hand-painted'?o.release.materialModes:o.release.objectMaterials))throw Error('Layanan publish material belum tersedia. Simpan draf lokal dulu.');
-    if(model&&p.asset)files[model]=p.asset;
+    if(model&&outgoing)files[model]=outgoing;
     payload.objects[id]={x,...(y?{y}:{}),z,yaw,scale:deleted?Math.min(scale,STUDIO_SCALE_LIMIT):scale,deleted,
      ...(label?{label}:{}),...(!deleted&&materialMode?{materialMode}:{}),...(model?{model,height,...(clip?{clip}:{})}:{})};
    }
@@ -858,7 +904,7 @@ export function mountMasterplanStudio(o:{
   let failed=false;
   try{const current=await saved;terrainBrush?.restore(current.terrain,current.riverPaint);contourBrush?.restore(current.contour);if(!playerConnection)playerDraft={...current.player};for(const [id,entry] of Object.entries({...o.release?.data.objects,...current.objects} as Draft)){
    if(!slotsById.has(id)){if(studioPropId(id)&&(entry.model||entry.asset)){addProp(id,{...entry,y:entry.y??0});}else if(!addCopy(id,{...entry,y:entry.y??0}))continue;}
-   try{draft[id]=entry;if(entry.asset||entry.model)await replace(id,entry.asset,entry.model,undefined,entry.materialMode);draft[id]={...entry,...transform(id,entry)};slotsById.get(id)!.settle?.();if(entry.clip)play(id,entry.clip);}
+   try{draft[id]=entry;if(entry.asset||entry.model)await replace(id,entry.asset,entry.model,undefined,entry.materialMode,entry.materialSlots);draft[id]={...entry,...transform(id,entry)};slotsById.get(id)!.settle?.();if(entry.clip)play(id,entry.clip);}
    catch{failed=true;}
   }}catch{failed=true;}
   finally{busy=false;save.disabled=playerBusy;for(const [id,opt] of options)opt.textContent=displayName(id)+(draft[id]?.deleted?' (dihapus)':'');syncColliders();show();showPlayer();if(failed)note.textContent='Sebagian draf lokal tidak dapat dipulihkan.';}
@@ -912,8 +958,9 @@ export function mountMasterplanStudio(o:{
   const clips:CompareDraft['clips']={};
   for(const slot of playerClipSlots){const c=playerClips[slot];if(c)clips[slot]=serializeReleaseClip(c);}
   const objects:CompareDraft['objects']={...draft};
-  await Promise.all(Object.entries(objects).map(async([id,p])=>{
+  await Promise.all(Object.entries(draft).map(async([id,p])=>{
    const asset=p.asset,model=live.objects[id]?.model;
+   if(!p.deleted&&p.materialSlots){try{const changed=await materialTravelFile(p);if(changed){const hash=await comparisonAssetHash(changed);objects[id]={...p,asset:undefined,model:hash};}}catch{objects[id]={...p,model:undefined};}return;}
    if(!p.deleted&&asset&&model&&/\.glb$/i.test(asset.name)){
     try{if(await comparisonAssetHash(asset)===model)objects[id]={...p,asset:undefined,model};}catch{/* Treat unreadable assets as differences. */}
    }

@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {readStudioModel,fitStudioModel} from '../src/world/studioModelKit.ts';
+import {applyStudioMaterial,listStudioGlbMaterials} from '../src/world/studioMaterial.ts';
+import {inspectStudioGlb} from '../src/world/studioAssetData.ts';
+import {studioGlbMaterialSlots,writeStudioGlbMaterialSlots} from '../src/world/studioMaterialSlotsData.ts';
+import {multiMaterialGlb} from './fixtures/studio-multi-material.mjs';
+
+const slot={anchor:new T.Group(),height:2,id:'well',label:'Sumur'};
+const mats=root=>{const a=[];root.traverse(o=>{if(o.isMesh)a.push(o.material)});return a;};
+test('all nine authored slots are listed; same IDs across clones, reused slots and duplicate names',async()=>{
+ const src=await readStudioModel(multiMaterialGlb(),'fixture.glb'),kit=fitStudioModel(src,slot);
+ assert.equal(kit.materials.length,9);
+ assert.deepEqual(kit.materials.slice(0,3).map(m=>m.name),['Kayu','Daun · 2','Daun · 3']);
+ assert.equal(kit.materials[7].name,'Material 8');
+ const original=mats(kit.root),copy=fitStudioModel(src,slot);
+ applyStudioMaterial(kit.root,'satin',{m1:'glossy',m3:'original',m6:'hand-painted'});
+ const actual=mats(kit.root);
+ assert.equal(actual[0].roughness,.55);
+ assert.equal(actual[1].roughness,.22);assert.equal(actual[1].alphaTest,.4);assert.equal(actual[1].side,T.DoubleSide);
+ assert.equal(actual[9],actual[1]);assert.equal(actual[3],original[3]);
+ assert.equal(actual[6].toneMapped,false);
+ assert.deepEqual(mats(copy.root),original);assert.deepEqual(listStudioGlbMaterials(kit.root),kit.materials);
+ applyStudioMaterial(kit.root,undefined,{});
+ assert.deepEqual(mats(kit.root),original);
+});
+test('finishes survive GLB transport without altering the original material or binary',async()=>{
+ const raw=multiMaterialGlb(),packed=writeStudioGlbMaterialSlots(raw,{m1:'matte',m2:'original',m5:'glossy',bad:'satin',m7:'bogus'});
+ const before=inspectStudioGlb(raw),after=inspectStudioGlb(packed);
+ assert.deepEqual(before.materials,after.materials);assert.equal(after.extras.fixture,'kept');
+ const bin=buf=>new Uint8Array(buf,20+new DataView(buf).getUint32(12,true));
+ assert.deepEqual(bin(raw),bin(packed));
+ assert.deepEqual(studioGlbMaterialSlots(after),{m1:'matte',m2:'original',m5:'glossy'});
+ const src=await readStudioModel(packed,'shared.glb'),kit=fitStudioModel(src,slot,'satin');
+ assert.deepEqual(mats(kit.root).slice(0,6).map(m=>m.roughness),[.55,1,.78,.55,.55,.22]);
+ const clean=writeStudioGlbMaterialSlots(packed,{});
+ assert.deepEqual(studioGlbMaterialSlots(inspectStudioGlb(clean)),{});
+ assert.deepEqual(bin(clean),bin(raw));
+});

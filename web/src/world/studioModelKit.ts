@@ -6,28 +6,32 @@ import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import {inspectStudioGlb,STUDIO_HASH} from './studioAssetData.ts';
 import type {StudioSlot,StudioFootprint} from './masterplanStudioSlots.ts';
 
-import {applyStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
+import {applyStudioMaterial,indexStudioGlbMaterials,listStudioGlbMaterials,type StudioMaterialMode,type StudioMaterialSlots} from './studioMaterial.ts';
 
-export type StudioModel={root:THREE.Object3D;clips:THREE.AnimationClip[];bounds:THREE.Box3};
-export type ModelKit={root:THREE.Object3D;pivot:THREE.Group;clips:THREE.AnimationClip[];footprint:StudioFootprint};
+import {studioGlbMaterialSlots} from './studioMaterialSlotsData.ts';
+
+export type StudioModel={root:THREE.Object3D;clips:THREE.AnimationClip[];bounds:THREE.Box3;embeddedMaterialSlots?:StudioMaterialSlots};
+export type ModelKit={root:THREE.Object3D;pivot:THREE.Group;clips:THREE.AnimationClip[];footprint:StudioFootprint;embeddedMaterialSlots?:StudioMaterialSlots;materials:ReturnType<typeof listStudioGlbMaterials>};
 const manager=new THREE.LoadingManager();
 manager.setURLModifier(url=>{if(!/^(blob:|data:)/i.test(url))throw Error('Tekstur harus tertanam di dalam file.');return url});
 const loader=new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
 export async function readStudioModel(buffer:ArrayBuffer,name:string,publishable=true):Promise<StudioModel>{
- let root:THREE.Object3D,clips:THREE.AnimationClip[];
+ let root:THREE.Object3D,clips:THREE.AnimationClip[],embeddedMaterialSlots:StudioMaterialSlots|undefined;
  if(/\.glb$/i.test(name)){if(publishable)inspectStudioGlb(buffer);
   const glb=await loader.parseAsync(buffer,'');root=glb.scene;clips=glb.animations;
+  indexStudioGlbMaterials(root,material=>glb.parser.associations.get(material)?.materials);
+  embeddedMaterialSlots=studioGlbMaterialSlots(glb.parser.json);
  }else if(!publishable&&/\.fbx$/i.test(name)){root=new FBXLoader(manager).parse(buffer,'');clips=root.animations;}
  else throw Error('Gunakan file GLB mandiri. FBX hanya untuk draf lokal.');
  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3());
  if(![size.x,size.y,size.z].every(Number.isFinite)||size.y<1e-4)throw Error('Model tidak memiliki ukuran yang valid.');
- return {root,clips,bounds};
+ return {root,clips,bounds,embeddedMaterialSlots};
 }
-export function fitStudioModel(model:StudioModel,slot:StudioSlot,materialMode?:StudioMaterialMode):ModelKit{
+export function fitStudioModel(model:StudioModel,slot:StudioSlot,materialMode?:StudioMaterialMode,materialSlots?:StudioMaterialSlots):ModelKit{
  const root=clone(model.root),size=model.bounds.getSize(new THREE.Vector3()),center=model.bounds.getCenter(new THREE.Vector3()),h=slot.height/size.y;
  const x=slot.fixedSpan?slot.fixedSpan.x/Math.max(size.x,.01):h,z=slot.fixedSpan?slot.fixedSpan.z/Math.max(size.z,.01):h;
- const pivot=new THREE.Group();pivot.scale.set(x,h,z);pivot.position.set(-center.x*x,-model.bounds.min.y*h,-center.z*z);pivot.add(root);applyStudioMaterial(root,materialMode);
- return {root,pivot,clips:model.clips,footprint:{halfX:Math.max(.03,size.x*x/2),halfY:slot.height/2,halfZ:Math.max(.03,size.z*z/2)}};
+ const pivot=new THREE.Group();pivot.scale.set(x,h,z);pivot.position.set(-center.x*x,-model.bounds.min.y*h,-center.z*z);pivot.add(root);applyStudioMaterial(root,materialMode,materialSlots??model.embeddedMaterialSlots);
+ return {root,pivot,clips:model.clips,embeddedMaterialSlots:model.embeddedMaterialSlots,materials:listStudioGlbMaterials(root),footprint:{halfX:Math.max(.03,size.x*x/2),halfY:slot.height/2,halfZ:Math.max(.03,size.z*z/2)}};
 }
 export function studioPublishedModels(origin:string){
  const cache=new Map<string,Promise<StudioModel>>();

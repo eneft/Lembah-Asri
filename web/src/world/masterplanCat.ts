@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {clone} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {readStudioModel,type StudioModel} from './studioModelKit.ts';
-import {applyStudioMaterial,type StudioMaterialMode} from './studioMaterial.ts';
+import {applyStudioMaterial,copyStudioGlbMaterialIndex,type StudioMaterialMode} from './studioMaterial.ts';
 import {CAT_MODEL_URL} from './studioCatTexture.ts';
 import type {StudioSlot} from './masterplanStudioSlots.ts';
 import {CAT_STEP_CYCLE,catPatrolMotion,createCatGait} from './masterplanCatGait.ts';
@@ -43,7 +43,7 @@ export function paintCatRig(rig:THREE.Object3D,painted:THREE.Object3D){
  if(!sourceUv||!targetUv||sourceUv.array.length!==targetUv.array.length||
   !targetUv.array.every((uv,i)=>uv===sourceUv.array[i]))return false;
  const material=target.material.clone() as THREE.MeshStandardMaterial;
- material.map=source.material.map;target.material=material;
+ material.map=source.material.map;copyStudioGlbMaterialIndex(source.material,material);target.material=material;
  return true;
 }
 export async function createStudioCat(scene:THREE.Scene,surface:Terrain):Promise<StudioSlot>{
@@ -85,7 +85,7 @@ export async function createMasterplanCat(scene:THREE.Scene,surface:Terrain,soli
   visual=catVisual(appearance.model);
  }
  const root=new THREE.Group();root.name='Kucing NPC';root.userData.masterplanRuntimeOnly=true;root.userData.catGait='patroli-postur-v3';
- root.add(visual.root);applyStudioMaterial(visual.root,appearance?.material);
+ root.add(visual.root);applyStudioMaterial(visual.root,appearance?.material,appearance?.model?.embeddedMaterialSlots);
  const shadow=createCharacterContactShadow();shadow.name='Bayangan kontak kucing';
  shadow.scale.set(.48,.86,1);shadow.material.opacity=.40;shadow.position.set(0,.026,.025);shadow.renderOrder=7;root.add(shadow);
  const [x,z]=CAT_PATROL[previous];root.position.set(x,surface(x,z),z);root.rotation.y=.74;
