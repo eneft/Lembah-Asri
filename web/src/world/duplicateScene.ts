@@ -1,3 +1,4 @@
+import {createGrassBrushLayer,mountStudioGrass} from './studioGrassBrushLayer.ts';
 import {ISLAND_RIVER_BANKS,mountIslandRiverBanks} from './duplicateIslandRiverBanks.ts';
 import {ISLAND_BACKDROP,mountIslandBackdrop} from './duplicateIslandBackdrop.ts';
 import {mountIslandMusic} from './duplicateIslandMusic.ts';
@@ -212,6 +213,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   const riverArt=await riverArtReady;
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
   if(island&&query.get('banks')!=='classic'){mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface);host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;}
+  const grass3d=lakeHillSurface&&(studioMode||islandRelease?.data.grass3d)?createGrassBrushLayer(islandBounds,lakeHillSurface,undefined,islandRelease?.data.grass3d):undefined;
+  const tickStudioGrass=grass3d?mountStudioGrass(scene,grass3d,host):undefined;
   const softFalls=sunShade&&query.get('fallrocks')!=='classic'?lakeHillSurface:undefined;
   const continuousWater=!!riverArt&&query.get('riverflow')!=='classic';
   const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade,riverArt,rockArt,softFalls,softStones,continuousWater):undefined;
@@ -401,6 +404,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    cameraButton('Keseluruhan',new T.Vector3(-10,0,-4.5),new T.Vector3(11,138,94));
    cameraButton('Rumah',new T.Vector3(-6,1.3,12),new T.Vector3(10,14,22));
    cameraButton('Telaga',new T.Vector3(-32,6.1,-37),new T.Vector3(22,35,32));
+   cameraButton('Air terjun',new T.Vector3(-22.2,2.75,-20.9),new T.Vector3(9.2,9.8,16.5));
    cameraButton('Puskesmas',new T.Vector3(...ISLAND_CLINIC_TARGET),new T.Vector3(7.7,12.2,19.6));
    cameraButton('Alun-alun',new T.Vector3(...ISLAND_PLAZA_TARGET),new T.Vector3(8.4,21,24.0));
    cameraButton('Nelayan',new T.Vector3(-29.9,1.7,43.1),new T.Vector3(19.5,21.4,27.7));
@@ -408,7 +412,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    studioWalk.onclick=()=>viewButton.click();tools.append(studioWalk);
    studio=(await import('./masterplanStudio.ts')).mountMasterplanStudio({
     map:'lama',host,viewTools:tools,canvas:renderer.domElement,camera,ground:island.groundMeshes[0],pickGround:island.groundMeshes,scene,slots:studioSlots,
-    bounds:islandBounds,terrainPaint,
+    bounds:islandBounds,terrainPaint,grass3d,
     initialSelection:studioSlots.find(s=>s.label==='Rumah utama')?.id,
     surface:(x,z)=>lakeHillSurface?.(x,z)??0,lockCamera:locked=>{orbit.enabled=!locked;},
     testPlayer(){},testWalk:()=>viewButton.click(),
@@ -434,7 +438,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    studio?.update(dt);
    for(const m of waterMaps)m.offset.x=time*.011%1;
    for(const c of clouds)c.m.position.x=c.x+Math.sin(time*.075+c.x*.14)*1.8;
-   update(dt);orbit.update();tickBackdrop?.(camera,time);islandMeadow?.update(camera,time);courtyard?.update(camera);if(randuBatch){const n=String(randuBatch.update(camera));if(host.dataset.islandRanduNear!==n)host.dataset.islandRanduNear=n;}renderer.render(scene,camera);frame=requestAnimationFrame(render);
+   update(dt);orbit.update();tickBackdrop?.(camera,time);tickStudioGrass?.(time);islandMeadow?.update(camera,time);courtyard?.update(camera);if(randuBatch){const n=String(randuBatch.update(camera));if(host.dataset.islandRanduNear!==n)host.dataset.islandRanduNear=n;}renderer.render(scene,camera);frame=requestAnimationFrame(render);
   }
   frame=requestAnimationFrame(render);
   addEventListener('pagehide',e=>{if(e.persisted)return;animating=false;cancelAnimationFrame(frame);ro.disconnect();orbit.dispose();renderer.dispose();},{once:true});

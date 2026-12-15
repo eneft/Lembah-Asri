@@ -10,7 +10,7 @@ import type {StudioMaterialMode} from './studioMaterial.ts';
 
 export const ISLAND_PUBLIC_RELEASE='konsep-lama-published-draft-v1';
 export type IslandPublicObject={x:number;y?:number;z:number;yaw:number;scale:number;deleted?:boolean;label?:string;model?:string;height?:number;clip?:string;materialMode?:StudioMaterialMode};
-export type IslandPublicRelease={version:string;changedAt?:string|null;data:{schema:1;terrain?:ReleaseTerrainPaint|null;objects:Record<string,IslandPublicObject>}};
+export type IslandPublicRelease={version:string;changedAt?:string|null;data:{schema:1;terrain?:ReleaseTerrainPaint|null;grass3d?:ReleaseTerrainPaint|null;objects:Record<string,IslandPublicObject>}};
 const getModel=studioPublishedModels(RELEASE_ORIGIN,'/api/konsep-lama-live/model/');
 export async function getIslandPublicRelease():Promise<IslandPublicRelease|undefined>{
  try{
@@ -19,6 +19,7 @@ export async function getIslandPublicRelease():Promise<IslandPublicRelease|undef
   const result=await r.json() as IslandPublicRelease;
   if(!/^[0-9a-f-]{36}$/.test(result.version)||result.data?.schema!==1||!result.data.objects||Array.isArray(result.data.objects))return undefined;
   if(result.data.terrain!=null)result.data.terrain=validateTerrainPaint(result.data.terrain);
+  if(result.data.grass3d!=null){try{result.data.grass3d=validateTerrainPaint(result.data.grass3d);}catch{delete result.data.grass3d;}}
   return result;
  }catch{return undefined;}
 }

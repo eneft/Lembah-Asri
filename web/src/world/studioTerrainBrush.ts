@@ -1,41 +1,54 @@
 import * as THREE from 'three';
+import {GRASS_ROOT_LIMIT,type StudioGrassLayer} from './studioGrassBrushLayer.ts';
 import type {StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {isRiverPaint,type PaintLayer,type PaintBrush} from './studioTerrainMask.ts';
 import type {ReleaseTerrainPaint} from './studioReleaseData.ts';
 
 export function mountStudioTerrainBrush(o:{
  container:HTMLElement;canvas:HTMLCanvasElement;scene:THREE.Scene;surface:(x:number,z:number)=>number;
- terrain:StudioTerrainLayer;bankTools?:boolean;hit:(event:PointerEvent,bankOnly?:boolean)=>THREE.Vector3|undefined;
+ terrain:StudioTerrainLayer;grass3d?:StudioGrassLayer;bankTools?:boolean;hit:(event:PointerEvent,bankOnly?:boolean)=>THREE.Vector3|undefined;
  onDirty?:()=>void;canEdit:()=>boolean;enabled:()=>void;note:(message:string)=>void;
 }){
  const field=o.container;
- field.innerHTML=`<summary><strong>Cat tekstur terrain</strong></summary>
+ field.innerHTML=`<summary><strong>Cat tekstur terrain${o.grass3d?' &amp; rumput 3D':''}</strong></summary>
   <label><input type="checkbox" data-paint-enable> Aktifkan kuas di map</label>
-  <label style="display:block">Tekstur <select data-paint-layer>
-   <option value="grass">Rumput</option><option value="earth">Tanah</option><option value="wet-earth">Tanah basah · tepian</option><option value="gravel">Kerikil · tepian</option><option value="erase">Penghapus · tekstur bawaan</option>
+  <label style="display:block">Mode kuas <select data-paint-layer>
+   <option value="grass">Warna rumput</option>${o.grass3d?'<option value="grow">Tanam / atur tinggi rumput 3D</option><option value="trim">Hapus rumput 3D tambahan</option>':''}<option value="earth">Tanah</option><option value="wet-earth">Tanah basah · tepian</option><option value="gravel">Kerikil · tepian</option><option value="erase">Penghapus · tekstur bawaan</option>
   </select></label>
+  ${o.grass3d?'<label data-paint-height-row hidden>Panjang rumput <output data-paint-height-label>60 cm</output><input aria-label="Panjang rumput" data-paint-height type="range" min="15" max="120" step="5" value="60" style="width:96%"></label>':''}
   <label style="display:block">Radius <output data-paint-size-label>3 m</output>
    <input aria-label="Radius kuas" data-paint-size type="range" min="1" max="14" step=".5" value="3" style="width:96%">
   </label>
-  <label style="display:block">Kekuatan
+  <label data-paint-strength-row>Kekuatan
    <input aria-label="Kekuatan kuas" data-paint-strength type="range" min="10" max="100" value="100" style="width:96%">
   </label>
-  <label style="display:block">Tepi kuas
+  <label data-paint-hardness-row>Tepi kuas
    <input aria-label="Ketegasan tepi kuas" data-paint-hardness type="range" min="0" max="95" value="45" style="width:96%">
   </label>
   <button type="button" data-paint-undo>Urungkan cat</button> <button type="button" data-paint-redo>Ulangi cat</button>
   <button type="button" data-paint-clear>Pulihkan semua tekstur</button>
+  ${o.grass3d?'<p data-paint-grass-help hidden>Sapu tanah untuk menanam. Sapu ulang dengan panjang lain untuk mengubah rumpun yang sudah ditanam. Jalan dan air tetap bersih.</p>':''}
   <p style="margin:4px 0">Seret di tanah untuk mengecat. Klik kanan + seret untuk geser kamera. ${o.bankTools===false?'':'Tanah basah dan Kerikil hanya untuk tepian di atas air. '}Kuas tidak mengubah bentuk terrain atau objek.</p>`;
  const q=<T extends HTMLElement>(key:string)=>field.querySelector<T>('[data-paint-'+key+']')!;
  const enable=q<HTMLInputElement>('enable'),layer=q<HTMLSelectElement>('layer'),size=q<HTMLInputElement>('size');
  const strength=q<HTMLInputElement>('strength'),hardness=q<HTMLInputElement>('hardness');
  const undo=q<HTMLButtonElement>('undo'),redo=q<HTMLButtonElement>('redo'),clear=q<HTMLButtonElement>('clear');
- type PaintState={base:Uint8Array;river:Uint8Array};
- const snapshot=():PaintState=>({base:o.terrain.snapshot(),river:o.terrain.riverSnapshot()});
- const replace=(state:PaintState)=>{o.terrain.replace(state.base);o.terrain.replaceRiver(state.river);};
+ const height=field.querySelector<HTMLInputElement>('[data-paint-height]');
+ const heightRow=field.querySelector<HTMLElement>('[data-paint-height-row]');
+ const grassHelp=field.querySelector<HTMLElement>('[data-paint-grass-help]');
+ const isGrassBrush=(value:string)=>value==='grow'||value==='trim';
+ const displayBrush=()=>{if(heightRow)heightRow.hidden=layer.value!=='grow';if(grassHelp)grassHelp.hidden=layer.value!=='grow';
+  for(const key of ['strength-row','hardness-row'])q(key).style.display=isGrassBrush(layer.value)?'none':'block';
+ };
+ displayBrush();
+ layer.onchange=displayBrush;if(height)height.oninput=()=>{q('height-label').textContent=height.value+' cm';};
+ type PaintState={base:Uint8Array;river:Uint8Array;grass?:ReleaseTerrainPaint|null};
+ type StudioBrush=Omit<PaintBrush,'layer'>&{layer:PaintLayer|'grow'|'trim';height:number};
+ const snapshot=():PaintState=>({base:o.terrain.snapshot(),river:o.terrain.riverSnapshot(),grass:o.grass3d?.encode()});
+ const replace=(state:PaintState)=>{o.terrain.replace(state.base);o.terrain.replaceRiver(state.river);o.grass3d?.apply(state.grass);};
  const history:PaintState[]=[],future:PaintState[]=[];
- let edited=false,riverEdited=false;
- let stroke:{id:number;before:PaintState;last:THREE.Vector3;brush:PaintBrush;changed:boolean;interrupted?:boolean}|undefined;
+ let edited=false,riverEdited=false,grassEdited=false;
+ let stroke:{id:number;before:PaintState;last:THREE.Vector3;brush:StudioBrush;changed:boolean;interrupted?:boolean}|undefined;
  let point:THREE.Vector3|undefined,brushEnabled=false;
  const segments=48,positions=new THREE.BufferAttribute(new Float32Array(segments*3),3);
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',positions);
@@ -56,12 +69,16 @@ export function mountStudioTerrainBrush(o:{
  function changeMarker(before:PaintState){
   edited||=o.terrain.snapshot().some((value,i)=>value!==before.base[i]);
   riverEdited||=o.terrain.riverSnapshot().some((value,i)=>value!==before.river[i]);
+  const grassChanged=JSON.stringify(o.grass3d?.encode())!==JSON.stringify(before.grass);
+  grassEdited||=grassChanged;
   o.onDirty?.();
-  refresh();o.note('Cat terrain berubah. Simpan draf lokal atau Publish ke game.');
+  refresh();o.note(grassChanged?(o.grass3d?.count()===GRASS_ROOT_LIMIT?'Batas rumput tambahan tercapai. Hapus sebagian rumpun untuk menambah lagi.':'Rumput 3D berubah. Simpan draf lokal atau online.'):'Cat terrain berubah. Simpan draf lokal atau Publish ke game.');
  }
- function stamp(x:number,z:number,brush:PaintBrush,before:PaintState){
-  if(isRiverPaint(brush.layer))return o.terrain.stampRiver(x,z,brush,before.river);
-  const base=o.terrain.stamp(x,z,brush,before.base);
+ function stamp(x:number,z:number,brush:StudioBrush,before:PaintState){
+  if(isGrassBrush(brush.layer))return o.grass3d?.stamp(x,z,brush.radius,brush.height,brush.layer==='trim')??false;
+  const paint={...brush,layer:brush.layer as PaintLayer};
+  if(isRiverPaint(paint.layer))return o.terrain.stampRiver(x,z,paint,before.river);
+  const base=o.terrain.stamp(x,z,paint,before.base);
   const river=o.terrain.stampRiver(x,z,{...brush,layer:'erase'},before.river);
   return base||river;
  }
@@ -85,16 +102,17 @@ export function mountStudioTerrainBrush(o:{
  o.canvas.addEventListener('pointerdown',e=>{
   if(!active()||!e.isPrimary||e.button!==0)return;
   e.preventDefault();e.stopImmediatePropagation();
-  const brush={layer:layer.value as PaintLayer,radius:size.valueAsNumber,strength:strength.valueAsNumber/100,hardness:hardness.valueAsNumber/100};
-  const bankOnly=isRiverPaint(brush.layer),p=o.hit(e,bankOnly);
+  const brush:StudioBrush={height:height?.valueAsNumber??60,layer:layer.value as StudioBrush['layer'],radius:size.valueAsNumber,strength:strength.valueAsNumber/100,hardness:hardness.valueAsNumber/100};
+  const bankOnly=isRiverPaint(brush.layer as PaintLayer),p=o.hit(e,bankOnly);
   if(!p){if(bankOnly)o.note('Arahkan kuas ke tepian sungai yang terlihat di atas air.');return;}
   const before=snapshot();
   stroke={id:e.pointerId,before,last:p.clone(),brush,changed:stamp(p.x,p.z,brush,before)};
+  if(isGrassBrush(brush.layer)&&brush.layer==='grow'&&!stroke.changed&&o.grass3d?.count()===GRASS_ROOT_LIMIT)o.note('Batas rumput tambahan tercapai. Hapus sebagian rumpun dulu.');
   o.terrain.flush();draw(p);o.canvas.setPointerCapture(e.pointerId);
  },true);
  o.canvas.addEventListener('pointermove',e=>{
   if(!active()||!e.isPrimary)return;
-  const p=o.hit(e,isRiverPaint(stroke?.brush.layer??layer.value as PaintLayer));draw(p);
+  const p=o.hit(e,isRiverPaint((stroke?.brush.layer??layer.value) as PaintLayer));draw(p);
   if(stroke?.id!==e.pointerId)return;
   e.preventDefault();e.stopImmediatePropagation();
   if(!p){stroke.interrupted=true;return;}
@@ -110,14 +128,15 @@ export function mountStudioTerrainBrush(o:{
  o.canvas.addEventListener('pointerleave',()=>draw());
  o.canvas.addEventListener('pointerup',e=>{if(e.pointerId===stroke?.id){
   e.stopImmediatePropagation();
-  const p=o.hit(e,isRiverPaint(stroke.brush.layer));
+  const p=o.hit(e,isRiverPaint(stroke.brush.layer as PaintLayer));
   if(p&&stamp(p.x,p.z,stroke.brush,stroke.before)){stroke.changed=true;o.terrain.flush();}
   stop();
  }},true);
  o.canvas.addEventListener('pointercancel',e=>{if(e.pointerId===stroke?.id)stop(true);},true);
  o.canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===stroke?.id)stop(true);});
- return {active,stepHistory(direction:'undo'|'redo'){(direction==='undo'?undo:redo).click();},stop,disable:()=>toggle(false),restore(data?:ReleaseTerrainPaint|null,river?:ReleaseTerrainPaint|null){
+ return {active,stepHistory(direction:'undo'|'redo'){(direction==='undo'?undo:redo).click();},stop,disable:()=>toggle(false),restore(data?:ReleaseTerrainPaint|null,river?:ReleaseTerrainPaint|null,grass?:ReleaseTerrainPaint|null){
   if(data!==undefined){o.terrain.apply(data);edited=true;}
   if(river!==undefined){o.terrain.applyRiver(river);riverEdited=true;}
- },draft:()=>edited?o.terrain.encode():undefined,riverDraft:()=>riverEdited?o.terrain.encodeRiver():undefined};
+  if(grass!==undefined){o.grass3d?.apply(grass);grassEdited=true;}
+ },draft:()=>edited?o.terrain.encode():undefined,riverDraft:()=>riverEdited?o.terrain.encodeRiver():undefined,grassDraft:()=>grassEdited?o.grass3d?.encode():undefined};
 }

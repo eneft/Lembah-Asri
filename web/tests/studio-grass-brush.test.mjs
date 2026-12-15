@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGrassBrushLayer,GRASS_ROOT_LIMIT} from '../src/world/studioGrassBrushLayer.ts';
+const bounds={minX:-64,maxX:64,minZ:-64,maxZ:64};
+const surface=(x,z)=>1+.07*x-.04*z;
+test('height painting, re-brush, storage, undo and erasing only added grass',()=>{
+ const field=createGrassBrushLayer(bounds,surface,(x,z)=>x>0);
+ assert.equal(field.stamp(4,8,3,35,false),true);
+ const saved=field.encode(),length=field.count();
+ assert.ok(length>25);
+ assert.ok([...field.placements()].every(p=>Math.abs(p.height-.35)<1e-6&&Math.abs(p.y-(surface(p.x,p.z)-.015))<1e-6));
+ assert.equal(field.stamp(4,8,3,85,false),true);
+ assert.equal(field.count(),length);
+ assert.ok([...field.placements()].every(p=>Math.abs(p.height-.85)<1e-6));
+ const restored=createGrassBrushLayer(bounds,surface,x=>x>0,field.encode());
+ assert.deepEqual(restored.encode(),field.encode());
+ restored.apply(saved);
+ assert.deepEqual(restored.encode(),saved);
+ assert.equal(restored.stamp(0,8,2,60,false),true);
+ assert.ok([...restored.placements()].every(p=>p.x>0));
+ assert.equal(restored.stamp(3,8,8,60,true),true);
+ assert.equal(restored.encode(),null);
+});
+test('preview grass stays inexpensive and never plants on sharp slopes',()=>{
+ const field=createGrassBrushLayer(bounds,(x)=>x>0?x*2:0,()=>true);
+ field.stamp(-20,0,36,120,false);
+ assert.equal(field.count(),GRASS_ROOT_LIMIT);
+ assert.ok([...field.placements()].every(p=>p.x<.22));
+ const restored=createGrassBrushLayer(bounds,(x)=>x>0?x*2:0,()=>true,field.encode());
+ assert.equal(restored.count(),GRASS_ROOT_LIMIT);
+});

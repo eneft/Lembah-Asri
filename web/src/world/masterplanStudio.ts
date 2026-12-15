@@ -1,3 +1,4 @@
+import type {StudioGrassLayer} from './studioGrassBrushLayer.ts';
 import {createIslandDraftPortal} from './studioIslandDraftClient.ts';
 import {islandStudioCopySource,studioDraftDatabase,type StudioMap} from './studioMaps.ts';
 import {createStudioTransformGizmo,type StudioGizmoMode} from './studioTransformGizmo.ts';
@@ -29,7 +30,7 @@ import {writeStudioGlbMaterialSlots} from './studioMaterialSlotsData.ts';
 type Layout={x:number;y:number;z:number;yaw:number;scale:number};
 type Draft=Record<string,Layout & {asset?:File;model?:string;label?:string;height?:number;clip?:string;deleted?:boolean;materialMode?:StudioMaterialMode;materialSlots?:StudioMaterialSlots}>;
 type Kit=ModelKit;
-type StoredDraft={objects:Draft;player:PlayerClipDraft;terrain?:ReleaseTerrainPaint|null;riverPaint?:ReleaseTerrainPaint|null;contour?:ReleaseTerrainPaint|null};
+type StoredDraft={objects:Draft;player:PlayerClipDraft;terrain?:ReleaseTerrainPaint|null;grass3d?:ReleaseTerrainPaint|null;riverPaint?:ReleaseTerrainPaint|null;contour?:ReleaseTerrainPaint|null};
 function storage(map:StudioMap,write?:StoredDraft|'discard'):Promise<StoredDraft>{
  return new Promise((resolve,reject)=>{
   const open=indexedDB.open(studioDraftDatabase(map),1);
@@ -42,7 +43,7 @@ function storage(map:StudioMap,write?:StoredDraft|'discard'):Promise<StoredDraft
    if(write==='discard'){
     // Remove overrides instead of saving null terrain layers, which mask live layers.
     tx.oncomplete=()=>{db.close();resolve({objects:{},player:{}})};
-    for(const key of ['masterplan','player-animation','masterplan-terrain-paint','masterplan-river-paint','masterplan-contour'])store.delete(key);
+    for(const key of ['masterplan','player-animation','masterplan-terrain-paint','masterplan-river-paint','masterplan-contour','konsep-lama-grass3d'])store.delete(key);
     return;
    }
    const entry=write?store.put(write.objects,'masterplan'):store.get('masterplan');
@@ -50,7 +51,8 @@ function storage(map:StudioMap,write?:StoredDraft|'discard'):Promise<StoredDraft
    const paint=write?store.put(write.terrain,'masterplan-terrain-paint'):store.get('masterplan-terrain-paint');
    const riverPaint=write?store.put(write.riverPaint,'masterplan-river-paint'):store.get('masterplan-river-paint');
    const contour=write?store.put(write.contour,'masterplan-contour'):store.get('masterplan-contour');
-   tx.oncomplete=()=>{db.close();resolve(write??{objects:entry.result??{},player:player.result??{},terrain:paint.result,riverPaint:riverPaint.result,contour:contour.result})};
+   const grass3d=write?store.put(write.grass3d,'konsep-lama-grass3d'):store.get('konsep-lama-grass3d');
+   tx.oncomplete=()=>{db.close();resolve(write??{objects:entry.result??{},player:player.result??{},terrain:paint.result,grass3d:grass3d.result,riverPaint:riverPaint.result,contour:contour.result})};
   };
  });
 }
@@ -58,7 +60,7 @@ export function mountMasterplanStudio(o:{
  host:HTMLElement;map?:StudioMap;pickGround?:THREE.Mesh[];viewTools?:HTMLElement;lockCamera?:(locked:boolean)=>void;canvas:HTMLCanvasElement;camera:THREE.Camera;ground:THREE.Mesh;
  scene:THREE.Scene;surface:(x:number,z:number)=>number;
  bounds:{minX:number;maxX:number;minZ:number;maxZ:number};
- slots:StudioSlot[];initialSelection?:string;release?:ActiveRelease;terrainPaint?:StudioTerrainLayer;paintBank?:THREE.Mesh;paintBankHeight?:(x:number,z:number)=>number|undefined;contour?:StudioContourLayer;onTerrainChanged?:()=>void;testPlayer:(slot:PlayerClipSlot)=>void;testWalk?:()=>void;loadRelease?:()=>Promise<ActiveRelease|undefined>;focus:(p:THREE.Vector3,close?:boolean)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;checkPlacement?:()=>string|undefined;
+ slots:StudioSlot[];initialSelection?:string;release?:ActiveRelease;terrainPaint?:StudioTerrainLayer;grass3d?:StudioGrassLayer;paintBank?:THREE.Mesh;paintBankHeight?:(x:number,z:number)=>number|undefined;contour?:StudioContourLayer;onTerrainChanged?:()=>void;testPlayer:(slot:PlayerClipSlot)=>void;testWalk?:()=>void;loadRelease?:()=>Promise<ActiveRelease|undefined>;focus:(p:THREE.Vector3,close?:boolean)=>void;markCaster:(m:THREE.Object3D)=>void;onCollidersChanged:(spec:readonly StudioSolid[])=>void;checkPlacement?:()=>string|undefined;
 }){
  const map=o.map??'baru',island=map==='lama';
  const copySource=island?islandStudioCopySource:studioCopySource;
@@ -670,7 +672,7 @@ export function mountMasterplanStudio(o:{
  quickDuplicate.onclick=()=>{if(contextSlot&&canQuickEdit()&&!quickDuplicate.disabled){slot.value=contextSlot;closeQuickMenu();duplicate.click();}};
  quickDelete.onclick=()=>{if(contextSlot&&canQuickEdit()&&!quickDelete.disabled&&!draft[contextSlot]?.deleted){slot.value=contextSlot;closeQuickMenu();remove.click();}};
  const brushPanel=q<HTMLDetailsElement>('[data-terrain-paint]');
- const terrainBrush=o.terrainPaint?mountStudioTerrainBrush({container:brushPanel,canvas:o.canvas,scene:o.scene,surface:(x,z)=>Math.max(o.surface(x,z),o.paintBankHeight?.(x,z)??-Infinity),terrain:o.terrainPaint,bankTools:!island,onDirty:()=>guard.markDirty(),
+ const terrainBrush=o.terrainPaint?mountStudioTerrainBrush({container:brushPanel,canvas:o.canvas,scene:o.scene,surface:(x,z)=>Math.max(o.surface(x,z),o.paintBankHeight?.(x,z)??-Infinity),terrain:o.terrainPaint,grass3d:o.grass3d,bankTools:!island,onDirty:()=>guard.markDirty(),
   hit:(event,bankOnly)=>{o.camera.updateMatrixWorld();aim(event);
    if(!island||!o.pickGround)return studioPaintHit(ray,o.ground,o.paintBank,bankOnly);
    if(bankOnly)return;
@@ -775,20 +777,20 @@ export function mountMasterplanStudio(o:{
  save.disabled=true;
  save.onclick=async()=>{
   if(busy||playerBusy)return;finishField();release();terrainBrush?.stop();contourBrush?.stop();const savedRevision=guard.revision;busy=true;save.disabled=true;
-  try{await storage(map,{objects:Object.fromEntries(Object.entries(draft).filter(([id,entry])=>(!copySource(id)&&!studioPropId(id))||!entry.deleted||publishedCopies.has(id))),player:playerDraft,terrain:terrainBrush?.draft(),riverPaint:terrainBrush?.riverDraft(),contour:contourBrush?.draft()});guard.markSaved(savedRevision);note.textContent='Draf disimpan di browser ini.'}
+  try{await storage(map,{objects:Object.fromEntries(Object.entries(draft).filter(([id,entry])=>(!copySource(id)&&!studioPropId(id))||!entry.deleted||publishedCopies.has(id))),player:playerDraft,terrain:terrainBrush?.draft(),grass3d:terrainBrush?.grassDraft(),riverPaint:terrainBrush?.riverDraft(),contour:contourBrush?.draft()});guard.markSaved(savedRevision);note.textContent='Draf disimpan di browser ini.'}
   catch{note.textContent='Browser gagal menyimpan draf. Periksa ruang penyimpanan.'}
   finally{busy=false;save.disabled=playerBusy}
  };
  if(island){
   type OnlineEntry=Omit<Draft[string],'asset'> & {assetName?:string};
-  let recentlySent:{revision:number;objects:Draft;terrain?:ReleaseTerrainPaint|null}|undefined;
+  let recentlySent:{revision:number;objects:Draft;terrain?:ReleaseTerrainPaint|null;grass3d?:ReleaseTerrainPaint|null}|undefined;
   const cloud=q<HTMLButtonElement>('[data-island-cloud]');
   const portal=createIslandDraftPortal({
    note:message=>{note.textContent=message;},
    async snapshot(){
     if(busy||playerBusy||playing||liveView)throw Error('Selesaikan edit atau Uji jalan dulu, lalu simpan lagi.');
     finishField();release();terrainBrush?.stop();
-    const terrain=o.terrainPaint?.encode();
+    const terrain=o.terrainPaint?.encode(),grass3d=terrainBrush?.grassDraft();
     const revision=guard.revision;
     const current=Object.fromEntries(Object.entries(draft).filter(([id,p])=>(!copySource(id)&&!studioPropId(id))||!p.deleted));
     const objects:Record<string,OnlineEntry>={},files:Record<string,File>={};
@@ -805,8 +807,8 @@ export function mountMasterplanStudio(o:{
       objects[id]={...state,model:hash,assetName:asset.name.slice(0,-4).slice(0,251)+'.glb'};
      }else objects[id]=state;
     }
-    recentlySent={revision,objects:current,terrain};
-    return {draft:{schema:1,objects,terrain},files};
+    recentlySent={revision,objects:current,terrain,grass3d};
+    return {draft:{schema:1,objects,terrain,grass3d},files};
    },
    saved(changedAt){
     const sent=recentlySent;recentlySent=undefined;
@@ -815,13 +817,13 @@ export function mountMasterplanStudio(o:{
     // Serialize the matching snapshot locally only while no other editor transaction is running.
     if(busy)return;
     busy=true;
-    void storage(map,{objects:sent.objects,player:{},terrain:sent.terrain}).then(()=>guard.markSaved(sent.revision)).catch(()=>{
+    void storage(map,{objects:sent.objects,player:{},terrain:sent.terrain,grass3d:sent.grass3d}).then(()=>guard.markSaved(sent.revision)).catch(()=>{
      note.textContent='Draf online tersimpan, tetapi salinan di browser gagal disimpan.';
     }).finally(()=>{busy=false;show();});
    },
    async restore(raw,rawFiles){
     if(busy||playerBusy||playing||liveView)throw Error('Kembali ke mode edit sebelum membuka draf online.');
-    const incoming=raw as {schema?:number;objects?:Record<string,OnlineEntry>;terrain?:unknown}|null;
+    const incoming=raw as {schema?:number;objects?:Record<string,OnlineEntry>;terrain?:unknown;grass3d?:unknown}|null;
     if(incoming?.schema!==1||!incoming.objects||!rawFiles||typeof rawFiles!=='object')throw Error('Format draf online tidak valid.');
     finishField();release();
     if(!window.confirm('Buka draf online dan ganti draf lokal Konsep Lama di perangkat ini? Perubahan lokal yang belum disimpan online akan tertimpa.'))throw Error('Pemuatan dibatalkan. Draf lokal tetap utuh.');
@@ -843,7 +845,8 @@ export function mountMasterplanStudio(o:{
       objects[id]={...state,asset};
      }
      const terrain=incoming.terrain==null?incoming.terrain as null|undefined:validateTerrainPaint(incoming.terrain);
-     await storage(map,{objects,player:{},terrain});guard.dispose();
+     const grass3d=incoming.grass3d==null?incoming.grass3d as null|undefined:validateTerrainPaint(incoming.grass3d);
+     await storage(map,{objects,player:{},terrain,grass3d});guard.dispose();
      window.setTimeout(()=>window.location.reload(),100);
     }catch(e){busy=false;panel.inert=false;show();throw e;}
    }
@@ -917,7 +920,7 @@ export function mountMasterplanStudio(o:{
  show();
  void (async()=>{
   let failed=false;
-  try{const current=await saved;terrainBrush?.restore(current.terrain,current.riverPaint);contourBrush?.restore(current.contour);if(!playerConnection)playerDraft={...current.player};for(const [id,entry] of Object.entries({...o.release?.data.objects,...current.objects} as Draft)){
+  try{const current=await saved;terrainBrush?.restore(current.terrain,current.riverPaint,current.grass3d);contourBrush?.restore(current.contour);if(!playerConnection)playerDraft={...current.player};for(const [id,entry] of Object.entries({...o.release?.data.objects,...current.objects} as Draft)){
    if(!slotsById.has(id)){if(studioPropId(id)&&(entry.model||entry.asset)){addProp(id,{...entry,y:entry.y??0});}else if(!addCopy(id,{...entry,y:entry.y??0}))continue;}
    try{draft[id]=entry;if(entry.asset||entry.model)await replace(id,entry.asset,entry.model,undefined,entry.materialMode,entry.materialSlots);draft[id]={...entry,...transform(id,entry)};slotsById.get(id)!.settle?.();if(entry.clip)play(id,entry.clip);}
    catch{failed=true;}
