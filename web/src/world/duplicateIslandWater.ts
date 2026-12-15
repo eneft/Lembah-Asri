@@ -3,6 +3,9 @@ import {batch} from './duplicateConceptDressing.ts';
 import {hillHeight} from './duplicateIslandLayout.ts';
 import {ISLAND_LAKE,lakePoint} from './duplicateIslandLake.ts';
 import {ISLAND_WATER_PATH,ISLAND_WATERFALL,ISLAND_UPPER_POOL,type WaterPoint} from './duplicateIslandWatershed.ts';
+export const ISLAND_REFERENCE_STONES='konsep-lama-rocks-reference-v2';
+const referenceWetRock=['#626965','#747674','#535f63','#6c6864','#84776e'];
+const referenceDryRock=['#a3937d','#c2ab87','#9c907b','#ad9e86','#908478'];
 const bankColors=['#878c80','#929486','#9a9b87','#777f75','#a7a18c'];
 const stone=new T.DodecahedronGeometry(.62);
 const leaf=new T.IcosahedronGeometry(.56,0);
@@ -41,7 +44,7 @@ export function watershedGeometry(path:readonly WaterPoint[]=ISLAND_WATER_PATH){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
  return g;
 }
-export function mountIslandWatershed(scene:T.Scene){
+export function mountIslandWatershed(scene:T.Scene,referencePaint=false){
  const time={value:0};
  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:0,transparent:true,depthWrite:false});
  material.onBeforeCompile=shader=>{
@@ -96,18 +99,18 @@ export function mountIslandWatershed(scene:T.Scene){
   const angle=i/52*Math.PI*2,seed=random(i+145),[x,z]=lakePoint(angle,1.007+seed*.036);
   if(Math.hypot(x+24.6,z+29.6)<3.1||x>-19)continue; // channel and east footpath
   const y=hillHeight(x,z),s=.35+seed*.85;
-  upperRocks.add(stone,x,y-.09,z,s,.29+seed*.36,s*.86,seed*6,bankColors[i%5]);
+  upperRocks.add(stone,x,y-.09,z,s,.29+seed*.36,s*.86,seed*6,(referencePaint?referenceWetRock:bankColors)[i%5]);
  }
  const pool=ISLAND_UPPER_POOL;
  for(const side of [-1,1])for(let k=0;k<4;k++){
   const x=pool.x+side*(1.4+(k%2)*.16),z=pool.z+.22+k*.39;
-  upperRocks.add(stone,x,hillHeight(x,z),z,.41+k*.044,.33,.45,k*.67,bankColors[k%5]);
+  upperRocks.add(stone,x,hillHeight(x,z),z,.41+k*.044,.33,.45,k*.67,(referencePaint?referenceDryRock:bankColors)[k%5]);
  }
  upperRocks.flush('Batu tepian danau dan saluran limpasan');
  const rocks=batch(scene);
  // Wet stone shelves sit behind the thread and leave its face unobstructed.
  for(const [x,y,z,w,h,d] of [[-22.72,5.53,-20.71,.91,.61,.55],[-22.69,4.65,-20.56,.93,1.18,.58],[-22.64,3.62,-20.43,.87,1.12,.61],[-22.61,2.78,-20.30,1.09,.99,.68],[-22.53,1.80,-20.02,.99,.96,.57]]){
-  rocks.add(stone,x,y,z-.24,w,h,d,.28,'#737d70',.17);
+  rocks.add(stone,x,y,z-.24,w,h,d,.28,referencePaint?'#606d70':'#737d70',.17);
  }
  // Outcrops bracket the vertical curtain; there is no prop wall crossing its face.
  for(const side of [-1,1])for(let k=0;k<20;k++){
@@ -115,7 +118,7 @@ export function mountIslandWatershed(scene:T.Scene){
   const z=ISLAND_WATERFALL.z+(k%10-4.4)*.34;
   const x=ISLAND_WATERFALL.x+side*(1.15+r*.91),y=hillHeight(x,z);
   const size=.64+r*1.18;
-  rocks.add(stone,x,y-.04,z,size,.46+r*.92,size*.86,r*6,bankColors[k%5],r*.44);
+  rocks.add(stone,x,y-.04,z,size,.46+r*.92,size*.86,r*6,(referencePaint?referenceWetRock:bankColors)[k%5],r*.44);
   if(k%2===0)rocks.add(leaf,x+.14,y+.25,z+.13,size*.77,.27,size*.66,r*6,k%3===0?'#7d9c56':'#6d894b');
  }
  const p=ISLAND_WATER_PATH.reduce((a,b)=>Math.abs(b.z+18.20)<Math.abs(a.z+18.20)?b:a);

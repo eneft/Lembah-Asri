@@ -1,11 +1,17 @@
 import * as T from 'three';
 
 export const ISLAND_BAZAAR_LOOK='island-bazaar-daylight-v1';
+export const ISLAND_SUN_SHADE_LOOK='konsep-lama-sun-shade-v2';
 /** An original, inexpensive art direction pass, not a reproduction of a proprietary shader.
  * Only the six-area Konsep Lama uses it; retain an exact baseline for comparison. */
 export function islandBazaarLook(fullIsland:boolean,look:string|null){return fullIsland&&look!=='classic';}
 
-export function configureIslandBazaarDaylight(scene:T.Scene,renderer:Pick<T.WebGLRenderer,'toneMappingExposure'>,hemi:T.HemisphereLight,sun:T.DirectionalLight){
+// Keep a one-click A/B to compare the old soft look with the new default.
+export function islandSunShadeLook(fullIsland:boolean,look:string|null){
+ return islandBazaarLook(fullIsland,look)&&look!=='soft';
+}
+
+export function configureIslandBazaarDaylight(scene:T.Scene,renderer:Pick<T.WebGLRenderer,'toneMappingExposure'>,hemi:T.HemisphereLight,sun:T.DirectionalLight,sunShade=false){
  scene.background=new T.Color('#9fd6f0');
  scene.fog=new T.FogExp2('#bddfe7',.0040);
  renderer.toneMappingExposure=1.03;
@@ -13,6 +19,14 @@ export function configureIslandBazaarDaylight(scene:T.Scene,renderer:Pick<T.WebG
  // and keep the same single shadow map rather than adding more lights/passes.
  hemi.color.set('#edf8ff');hemi.groundColor.set('#a8b2a1');hemi.intensity=2.10;
  sun.color.set('#fff5df');sun.intensity=1.97;sun.shadow.intensity=.82;
+ if(sunShade){
+  // Directional daylight supplies the highlights; cooler, lower bounce leaves
+  // shaded porches and cliff faces legible without washing out the terrain.
+  renderer.toneMappingExposure=1.055;
+  hemi.color.set('#dcecff');hemi.groundColor.set('#80929b');hemi.intensity=1.20;
+  sun.color.set('#fff0d2');sun.intensity=2.68;
+  sun.shadow.intensity=.96;sun.shadow.normalBias=.024;
+ }
 }
 const landGrade=`
    vec3 asriDay = max(gl_FragColor.rgb,vec3(0.));
@@ -25,11 +39,40 @@ const landGrade=`
    asriDay = mix(asriDay,vec3(asriValue)+vec3(.019,.016,.012),.032);
    gl_FragColor.rgb = max(asriDay,vec3(0.));
 `;
+const sunShadeGrade=`
+   vec3 shadeRgb = max(gl_FragColor.rgb,vec3(0.));
+   float shadeY = dot(shadeRgb,vec3(.2126,.7152,.0722));
+   float shadeDark = 1.-smoothstep(.04,.33,shadeY);
+   float shadePlant = smoothstep(.012,.19,shadeRgb.g-shadeRgb.r)*smoothstep(.02,.23,shadeRgb.g-shadeRgb.b);
+   float sunPlant = shadePlant*smoothstep(.16,.72,shadeY);
+   // Keep olive/yellow-green in the light and cool color in the darker greenery.
+   shadeRgb *= mix(vec3(1.),vec3(.88,.94,1.04),shadeDark*.64);
+   shadeRgb *= mix(vec3(1.),vec3(1.085,1.045,.91),sunPlant*.75);
+   gl_FragColor.rgb = shadeRgb;
+`;
+// Added after the terrain's textured shader. No extra passes or samples; the
+// same terrain normal that blends grass and dirt also brings out the slopes.
+const slopeGrade=`
+   vec3 asriSlopeN=normalize(islandNorm);
+   float asriSlope=1.-smoothstep(.44,.94,asriSlopeN.y);
+   float asriSlopeAway=smoothstep(-.25,.75,dot(asriSlopeN.xz,vec2(.76,-.65)));
+   float asriSlopeShade=asriSlope*asriSlopeAway*smoothstep(.18,1.40,islandWorld.y);
+   gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*vec3(.77,.83,.94),asriSlopeShade*.76);
+`;
 const waterGrade=`
    vec3 asriWater = max(gl_FragColor.rgb,vec3(0.));
    float asriCyan = smoothstep(.018,.20,asriWater.b-asriWater.r);
    // Keep white falling water, translucent edges, and foam authored.
    gl_FragColor.rgb = mix(asriWater,asriWater*vec3(.99,1.06,1.11)+vec3(.014,.023,.025),.38+.21*asriCyan);
+`;
+const referenceWaterGrade=`
+   vec3 clearWater=max(gl_FragColor.rgb,vec3(0.));
+   float waterY=dot(clearWater,vec3(.2126,.7152,.0722));
+   float waterColor=max(clearWater.g,clearWater.b)-clearWater.r;
+   float tintWater=smoothstep(.015,.17,waterColor)*(1.-smoothstep(.50,.92,waterY));
+   // Keep fast water and foam pale, deepen the blue-green of the water beneath.
+   vec3 blueBody=clearWater*vec3(.76,.88,1.005)+vec3(.002,.007,.018);
+   gl_FragColor.rgb=mix(clearWater,blueBody,tintWater*.72);
 `;
 const waterName=/Laut sekitar pulau|Hulu, air terjun, sungai dan muara|Danau Bukit|Telaga Bukit|Permukaan_Air/i;
 
@@ -52,7 +95,7 @@ export function applyIslandBananaBase(root:T.Object3D){
  });
  return seen.size;
 }
-export function makeIslandBazaarGrade(){
+export function makeIslandBazaarGrade(sunShade=false){
  const changed=new WeakSet<T.Material>();
  const grade=(root:T.Object3D)=>{
   root.traverse(o=>{
@@ -62,14 +105,15 @@ export function makeIslandBazaarGrade(){
     if(material.userData.islandBaseColor===ISLAND_BANANA_BASE||changed.has(material)||!(material instanceof T.MeshBasicMaterial||material instanceof T.MeshStandardMaterial))continue;
     changed.add(material);
     const water=waterName.test(o.name);
+    const slope=sunShade&&material.name==='island-map-baru-surface-v1 turf';
     const before=material.onBeforeCompile;
     const baseKey=material.customProgramCacheKey();
     material.onBeforeCompile=function(shader,renderer){
      before.call(this,shader,renderer);
      shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>',
-      (water?waterGrade:landGrade)+'\n#include <tonemapping_fragment>');
+      (water?(sunShade?referenceWaterGrade:waterGrade):sunShade?sunShadeGrade:landGrade)+(slope?slopeGrade:'')+'\n#include <tonemapping_fragment>');
     };
-    material.customProgramCacheKey=()=>baseKey+'|'+ISLAND_BAZAAR_LOOK+(water?'-water':'-land');
+    material.customProgramCacheKey=()=>baseKey+'|'+(sunShade?ISLAND_SUN_SHADE_LOOK:ISLAND_BAZAAR_LOOK)+(water?'-water':slope?'-slope':'-land');
     material.needsUpdate=true;
    }
   });

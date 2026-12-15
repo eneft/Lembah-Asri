@@ -3,6 +3,20 @@ import {masterplanGroundPaint} from './masterplanGroundPaint.ts';
 import {MEADOW_STYLE} from './masterplanMeadowStyle.ts';
 
 export const ISLAND_SURFACE_REVISION='island-map-baru-surface-v1';
+export const ISLAND_REFERENCE_SURFACE='konsep-lama-terrain-reference-v2';
+const referenceTurfPaint=`
+   float grassBank=(1.-smoothstep(.52,.83,n.y))*smoothstep(.18,1.72,islandWorld.y);
+   float grassPatch=smoothstep(.16,.86,islandPatch);
+   vec3 green=painted*mix(vec3(.73,1.11,.81),vec3(1.045,1.24,.68),grassPatch);
+   float cliffVeins=sin(islandWorld.y*7.1+xz.x*.72+xz.y*.47+2.3*sin(xz.x*1.22-xz.y*.59))*sin(xz.x*1.71+xz.y*1.29+islandWorld.y*1.35);
+   float cliffMottle=sin(xz.x*1.12+xz.y*.63+sin(islandWorld.y*1.72+xz.x*.7))*cos(xz.y*.97-islandWorld.y*2.1);
+   vec3 cliffGrey=mix(vec3(.175,.170,.163),vec3(.275,.229,.18),grassPatch);
+   vec3 cliff=cliffGrey*(.97+.17*cliffMottle+.055*cliffVeins)+painted*.26;
+   painted=mix(green,cliff,smoothstep(.17,.74,grassBank));
+`;
+const referenceEarthPaint=`
+   painted*=mix(vec3(1.13,1.10,.94),vec3(1.25,1.19,1.03),islandPatch);
+`;
 export type IslandGroundTiles={grass:T.Texture;earth:T.Texture};
 export async function loadIslandGroundTiles(anisotropy:number):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
@@ -21,7 +35,7 @@ export function islandMeadowPigment(x:number,z:number,out:T.Color){
  const t=islandMeadowPatch(x,z),a=MEADOW_STYLE.low,b=MEADOW_STYLE.high;
  return out.setRGB(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t).multiplyScalar(.94);
 }
-export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'earth'|'trail'){
+export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'earth'|'trail',referencePaint=false){
  const trail=mode==='trail';
  const material=new T.MeshStandardMaterial({color:0xffffff,roughness:1,toneMapped:false,side:mode==='turf'?T.FrontSide:T.DoubleSide,transparent:trail,depthWrite:!trail,forceSinglePass:trail});
  material.name=ISLAND_SURFACE_REVISION+' '+mode;
@@ -43,12 +57,13 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    vec3 n=normalize(islandNorm);
    float dirt=${trail?'vTrailWeight':mode==='earth'?'1.':'(1.-smoothstep(.48,.82,n.y))*smoothstep(.2,1.6,islandWorld.y)*.76'};
    vec3 painted=terrainPaint(xz,dirt,n,vec2(islandPatch,0.));
+   ${referencePaint?(mode==='turf'?referenceTurfPaint:referenceEarthPaint):''}
    // Keep this scene's real shadow reception without multiplying the shared pigment by full sunlight.
    diffuseColor.rgb=painted*.78;
    ${trail?'diffuseColor.a*=smoothstep(.06,.42,vTrailWeight);':''}
   `);
  };
- material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode;
+ material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'');
  return material;
 }
 

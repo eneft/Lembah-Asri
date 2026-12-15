@@ -14,6 +14,7 @@ const post=new T.CylinderGeometry(.46,.52,1,6);
 const stone=new T.DodecahedronGeometry(.60);
 const leaf=new T.IcosahedronGeometry(.57,0);
 const planks=['#9f734b','#b08a57','#ac7b4e','#b99563','#886540'];
+const dampCoastColors=['#757d78','#687475','#848078','#606c6c','#8d8980'];
 const rockColors=['#8c9082','#7e897d','#a19b81','#757c71','#a4a294'];
 const greens=['#597c34','#6d8f39','#7a973f','#87a044','#9da748'];
 
@@ -143,7 +144,7 @@ function colorLand(g:T.BufferGeometry,kind:'land'|'hill'){
  }
  g.setAttribute('color',new T.Float32BufferAttribute(arr,3));
 }
-export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGroundTiles){
+export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGroundTiles,referencePaint=false){
  const hit:HitBox[]=[],groundMeshes:T.Mesh[]=[];
  const colliders=[islandSurfaceGeometry(),islandHillGeometry(),riceFootpathGeometry()];
  const staticMesh=batch(scene),details=batch(scene,false);
@@ -174,7 +175,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
     edgePts.push(x+(aa[0]+(bb[0]-aa[0])*t)*s,y,z+(aa[1]+(bb[1]-aa[1])*t)*s);const col=hex(c).multiplyScalar(.98+.04*Math.sin(x*1.2+z*.6));edgeColors.push(col.r,col.g,col.b);
    }
    if(k>0)for(let q=0;q<3;q++){const a=first+(k-1)*4+q,b=a+4;edgeIdx.push(a,b,a+1,a+1,b,b+1);}
-   if(!beach&&k<count&&(k%2===0||v>.76))details.add(stone,x-ux*.16,-.17+(v-.5)*.25,z-uz*.16,.58+v*.56,.45+v*.59,.53+v*.39,v*6.28,rockColors[seed%5],v*.55);
+   if(!beach&&k<count&&(k%2===0||v>.76))details.add(stone,x-ux*.16,-.17+(v-.5)*.25,z-uz*.16,.58+v*.56,.45+v*.59,.53+v*.39,v*6.28,(referencePaint?dampCoastColors:rockColors)[seed%5],v*.55);
    if(k%3===1)details.add(leaf,x-ux*(beach?1.48:.94),-.555,z-uz*(beach?1.48:.94),.50+v*.89,.01,.14,z*Math.PI*.2,'#c4daca');
   }
  }
@@ -194,7 +195,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
    mat.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;','diffuseColor *= vec4(mix(vec3(1.0), sampledDiffuseColor.rgb, 0.20), sampledDiffuseColor.a);'));};
    mat.customProgramCacheKey=()=> 'island-painted-land-v1';
   }
-  const m=new T.Mesh(g,tiles?makeIslandSurfaceMaterial(tiles,i===2?'earth':'turf'):mat);
+  const m=new T.Mesh(g,tiles?makeIslandSurfaceMaterial(tiles,i===2?'earth':'turf',referencePaint):mat);
   m.name=['Daratan pulau','Tepian telaga tebal keliling','Pematang naik ke sawah'][i];
   m.receiveShadow=true;scene.add(m);if(i<2)groundMeshes.push(m);
  }
@@ -255,7 +256,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
   approachX,foot,approachZ-.65,deckX,hy+.204,approachZ-.65,
  ],3));slope.setIndex([0,2,1,1,2,3]);slope.computeVertexNormals();
  colliders.push(slope);
- const ramp=new T.Mesh(slope.clone(),tiles?makeIslandSurfaceMaterial(tiles,'earth'):new T.MeshStandardMaterial({color:'#a78b5a',roughness:.99,side:T.DoubleSide}));
+ const ramp=new T.Mesh(slope.clone(),tiles?makeIslandSurfaceMaterial(tiles,'earth',referencePaint):new T.MeshStandardMaterial({color:'#a78b5a',roughness:.99,side:T.DoubleSide}));
  ramp.name='Pijakan masuk saung';ramp.receiveShadow=true;scene.add(ramp);
  
  for(const sx of [-1,1])for(const sz of [-1,1]){
@@ -267,7 +268,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
  staticMesh.add(box,hx-1.05,hy+.50,hz, .56,.12,1.6,0,'#ae8654');
  const northRamp=northRiceRampGeometry();
  colliders.push(northRamp);
- const rampTop=new T.Mesh(northRamp.clone(),tiles?makeIslandSurfaceMaterial(tiles,'earth'):new T.MeshStandardMaterial({color:'#a88d5a',roughness:.98,side:T.DoubleSide}));
+ const rampTop=new T.Mesh(northRamp.clone(),tiles?makeIslandSurfaceMaterial(tiles,'earth',referencePaint):new T.MeshStandardMaterial({color:'#a88d5a',roughness:.98,side:T.DoubleSide}));
  rampTop.name='Ramp tanah penghubung Bukit–Sawah';rampTop.position.y=.013;rampTop.receiveShadow=true;scene.add(rampTop);
  const banks=new T.Mesh(northRampSides(northRamp),new T.MeshStandardMaterial({color:'#8c8f50',roughness:.99,side:T.DoubleSide}));
  banks.name='Tanggul ramp Jalur Utara';banks.receiveShadow=true;scene.add(banks);

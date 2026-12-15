@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from 'three';
-import {applyIslandBananaBase,ISLAND_BANANA_BASE,configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,islandBazaarLook,makeIslandBazaarGrade} from '../src/world/duplicateIslandBazaarLook.ts';
+import {makeIslandSurfaceMaterial,ISLAND_REFERENCE_SURFACE} from '../src/world/duplicateIslandSurfaceArt.ts';
+import {applyIslandBananaBase,ISLAND_BANANA_BASE,configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,ISLAND_SUN_SHADE_LOOK,islandBazaarLook,islandSunShadeLook,makeIslandBazaarGrade} from '../src/world/duplicateIslandBazaarLook.ts';
 
 test('only full Konsep Lama gets the new look; classic is a stable comparison path',()=>{
  assert.equal(islandBazaarLook(true,null),true);
@@ -45,4 +46,46 @@ test('banana keeps the original color atlas, UVs and leaf faces, without the sce
  assert.equal(mat.color.getHex(),0xffffff);assert.equal(mat.roughness,1);assert.equal(mat.metalness,0);
  assert.equal(mat.normalMap,null);assert.equal(mat.roughnessMap,null);assert.equal(mat.emissive.getHex(),0);
  assert.equal(mat.side,T.DoubleSide);assert.equal(mat.alphaTest,.4);assert.ok(mesh.castShadow&&mesh.receiveShadow);
+});
+
+
+test('reference daylight strengthens shadow definition without changing water or banana Base Color',()=>{
+ assert.equal(islandSunShadeLook(true,null),true);
+ for(const mode of ['soft','classic'])assert.equal(islandSunShadeLook(true,mode),false);
+ assert.equal(islandSunShadeLook(false,null),false);
+ const scene=new T.Scene(),renderer={toneMappingExposure:1},hemi=new T.HemisphereLight(),sun=new T.DirectionalLight();
+ const originalMapSize=sun.shadow.mapSize.clone();
+ configureIslandBazaarDaylight(scene,renderer,hemi,sun,true);
+ assert.ok(sun.intensity>2.5&&hemi.intensity<1.35);assert.equal(sun.shadow.intensity,.96);
+ assert.ok(sun.shadow.mapSize.equals(originalMapSize));
+ const dry=new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial());
+ const water=new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial());water.name='Danau Bukit';
+ const hill=new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial());hill.material.name='island-map-baru-surface-v1 turf';
+ const banana=new T.Mesh(new T.PlaneGeometry(),new T.MeshStandardMaterial({map:new T.Texture()}));
+ applyIslandBananaBase(banana);
+ const grade=makeIslandBazaarGrade(true);for(const mesh of [dry,water,hill,banana])grade(mesh);
+ const compiled=mat=>{const s={fragmentShader:'#include <tonemapping_fragment>'};mat.onBeforeCompile(s);return s.fragmentShader;};
+ assert.match(compiled(dry.material),/shadeDark/);assert.ok(dry.material.customProgramCacheKey().includes(ISLAND_SUN_SHADE_LOOK));
+ assert.match(compiled(water.material),/tintWater/);assert.doesNotMatch(compiled(water.material),/shadeDark/);
+ assert.doesNotMatch(compiled(banana.material),/shadeDark/);
+ assert.match(compiled(hill.material),/asriSlopeShade/);
+ assert.doesNotMatch(compiled(dry.material),/asriSlopeShade/);
+ assert.match(hill.material.customProgramCacheKey(),/-slope$/);
+});
+
+test('reference terrain keeps existing atlases and blends the bright grass, dirt and cliff by surface',()=>{
+ const tiles={grass:new T.Texture(),earth:new T.Texture()};
+ const compile=(mode,reference)=>{
+  const mat=makeIslandSurfaceMaterial(tiles,mode,reference);
+  const shader={vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <map_fragment>\n#include <tonemapping_fragment>',uniforms:{}};
+  const mesh=new T.Mesh(new T.PlaneGeometry(),mat);
+  makeIslandBazaarGrade(reference)(mesh);
+  mat.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.grass.value,tiles.grass);assert.equal(shader.uniforms.earth.value,tiles.earth);
+  return {key:mat.customProgramCacheKey(),code:shader.fragmentShader};
+ };
+ const turf=compile('turf',true),trail=compile('trail',true),before=compile('turf',false);
+ assert.ok(turf.key.includes(ISLAND_REFERENCE_SURFACE));assert.match(turf.code,/cliffVeins/);assert.match(turf.code,/asriSlopeShade/);
+ assert.match(trail.code,/diffuseColor\.a\*=smoothstep/);assert.doesNotMatch(trail.code,/cliffVeins|asriSlopeShade/);
+ assert.doesNotMatch(before.code,/cliffVeins|asriSlopeShade/);
 });
