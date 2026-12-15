@@ -49,7 +49,7 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
    shader.uniforms.bankSoil={value:soil};shader.uniforms.bankGrass={value:grass};if(paint)Object.assign(shader.uniforms,paint.uniforms);
    const vary='varying vec3 oldBankPoint;varying vec2 oldBankUv;varying float oldBankTurf;\n';
    shader.vertexShader='attribute float bankTurf;\n'+vary+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\noldBankPoint=position;oldBankUv=uv;oldBankTurf=bankTurf;');
-   shader.fragmentShader=vary+'uniform sampler2D bankSoil,bankGrass;\n'+(paint?terrainMaskGLSL:'')+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   shader.fragmentShader=vary+'uniform sampler2D bankSoil,bankGrass;\n'+(paint?terrainMaskGLSL+'\n':'')+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec3 soil=texture2D(bankSoil,oldBankUv).rgb;
     vec3 turf=texture2D(bankGrass,oldBankPoint.xz*.25).rgb;
     float edge=oldBankTurf+.17*sin(oldBankPoint.x*6.5+oldBankPoint.z*8.3)*cos(oldBankPoint.x*3.2);
