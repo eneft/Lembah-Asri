@@ -1,3 +1,4 @@
+import {ISLAND_VILLAGE_ROAD} from './duplicateIslandRoadArt.ts';
 import * as T from 'three';
 import {masterplanGroundPaint} from './masterplanGroundPaint.ts';
 import {MEADOW_STYLE} from './masterplanMeadowStyle.ts';
@@ -55,6 +56,21 @@ const reliefNormals=`
 const referenceEarthPaint=`
    painted*=mix(vec3(1.13,1.10,.94),vec3(1.25,1.19,1.03),islandPatch);
 `;
+const villageRoadPaint=`
+   // Same loam color source, shaped like a compacted lane with broken grassy shoulders.
+   float innerRoad=1.-smoothstep(.56,.96,abs(vTrailCross));
+   vec2 rotatedRoad=mat2(.92,-.39,.39,.92)*xz;
+   vec3 compact=.64*texture2D(earth,xz*.63).rgb+.36*texture2D(earth,rotatedRoad*.242+vec2(.13,.61)).rgb;
+   float usage=.5+.29*sin(xz.x*.43+xz.y*.51+sin(xz.y*.21))+.19*cos(xz.x*.77-xz.y*.31);
+   vec3 pathBase=compact*mix(vec3(.83,.84,.86),vec3(1.38,1.31,1.13),innerRoad*.86+usage*.14)+vec3(.049,.047,.032)*innerRoad;
+   // As the dirt thins, patches of exposed root/grass break up the edge instead of a painted stroke.
+   float fray=.14*(sin(xz.x*2.1+xz.y*1.68)*cos(xz.x*.62-xz.y*2.5)+.37*sin(xz.x*8.4+xz.y*5.4));
+   float roadCover=1.-smoothstep(.70,.99,abs(vTrailCross)+fray);
+   vec3 shoulder=painted*.86+vec3(.027,.018,.007);
+   painted=mix(shoulder,pathBase,innerRoad*.91+.06);
+   float endCover=smoothstep(.045,.52,vTrailTip-abs(vTrailCross)*.20+fray*.55);
+   diffuseColor.a*=roadCover*endCover;
+`;
 export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;cliff?:T.Texture;loam?:boolean};
 export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false,withLoam=false):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
@@ -83,8 +99,8 @@ export function islandMeadowPigment(x:number,z:number,out:T.Color){
  const t=islandMeadowPatch(x,z),a=MEADOW_STYLE.low,b=MEADOW_STYLE.high;
  return out.setRGB(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t).multiplyScalar(.94);
 }
-export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'earth'|'trail',referencePaint=false){
- const trail=mode==='trail', relief=referencePaint&&mode==='turf'&&!!tiles.cliff;
+export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'earth'|'trail',referencePaint=false,villageRoad=false){
+ const trail=mode==='trail', road=trail&&villageRoad, relief=referencePaint&&mode==='turf'&&!!tiles.cliff;
  const material=new T.MeshStandardMaterial({color:0xffffff,roughness:1,toneMapped:false,side:mode==='turf'?T.FrontSide:T.DoubleSide,transparent:trail,depthWrite:!trail,forceSinglePass:trail});
  material.name=ISLAND_SURFACE_REVISION+' '+mode;
  material.onBeforeCompile=shader=>{
@@ -92,14 +108,17 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
   if(relief) shader.uniforms.cliffRelief={value:tiles.cliff};
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
    varying vec3 islandWorld; varying vec3 islandNorm;
+   ${road?'attribute float trailCross; attribute float trailTip; varying float vTrailCross; varying float vTrailTip;':''}
    ${trail?'attribute float trailWeight; varying float vTrailWeight;':''}
   `).replace('#include <begin_vertex>',`#include <begin_vertex>
    islandWorld=(modelMatrix*vec4(position,1.)).xyz; islandNorm=normal;
+   ${road?'vTrailCross=trailCross; vTrailTip=trailTip;':''}
    ${trail?'vTrailWeight=trailWeight;':''}
   `);
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
    varying vec3 islandWorld; varying vec3 islandNorm;
    ${relief?'uniform sampler2D cliffRelief;':''}
+   ${road?'varying float vTrailCross; varying float vTrailTip;':''}
    ${trail?'varying float vTrailWeight;':''}
   `+masterplanGroundPaint).replace('#include <map_fragment>',`#include <map_fragment>
    vec2 xz=islandWorld.xz;
@@ -108,13 +127,14 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    float dirt=${trail?'vTrailWeight':mode==='earth'?'1.':'(1.-smoothstep(.48,.82,n.y))*smoothstep(.2,1.6,islandWorld.y)*.76'};
    vec3 painted=terrainPaint(xz,dirt,n,vec2(islandPatch,0.));
    ${referencePaint?(mode==='turf'?(relief?reliefTurfPaint:referenceTurfPaint):referenceEarthPaint):''}
+   ${road?villageRoadPaint:''}
    // Keep this scene's real shadow reception without multiplying the shared pigment by full sunlight.
    diffuseColor.rgb=painted*.78;
-   ${trail?'diffuseColor.a*=smoothstep(.06,.42,vTrailWeight);':''}
+   ${trail&&!road?'diffuseColor.a*=smoothstep(.06,.42,vTrailWeight);':''}
   `);
   if(relief) shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',reliefNormals);
  };
- material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(relief?'|'+ISLAND_CLIFF_RELIEF:'');
+ material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(relief?'|'+ISLAND_CLIFF_RELIEF:'')+(road?'|'+ISLAND_VILLAGE_ROAD:'');
  return material;
 }
 

@@ -1,3 +1,4 @@
+import {ISLAND_VILLAGE_ROAD,mountVillageRoadChips,villageRoadCrown,villageRoadSpan} from './duplicateIslandRoadArt.ts';
 import {ISLAND_FALL_STONES} from './duplicateIslandFallStones.ts';
 import {ISLAND_HANGING_GRASS,mountIslandHangingGrass} from './duplicateIslandHangingGrass.ts';
 import {ISLAND_ROCK_ALBEDO,applyIslandRockArt,loadIslandRockArt} from './duplicateIslandRockArt.ts';
@@ -69,16 +70,17 @@ function softMap(mat:T.MeshStandardMaterial,strength:number){
  mat.customProgramCacheKey=()=>`concept-map-${strength}`;
 }
 /** The sculpted tile GLBs carry center detail. This color layer joins their edges. */
-function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.011,elevate?:(x:number,z:number)=>number,feather=false,tiles?:IslandGroundTiles,referencePaint=false){
+function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.011,elevate?:(x:number,z:number)=>number,feather=false,tiles?:IslandGroundTiles,referencePaint=false,villageRoad=false){
  const curves=new T.CatmullRomCurve3(pts.map(([x,z])=>new T.Vector3(x,0,z)));
- const pos:number[]=[],indices:number[]=[],colors:number[]=[],weights:number[]=[];const steps=pts.length*8;
- const edges=[-1,-.70,-.31,.28,.68,1];const grass=new T.Color('#8a9651'),earth=new T.Color('#b89765');
+ const pos:number[]=[],indices:number[]=[],colors:number[]=[],weights:number[]=[],crosses:number[]=[],tips:number[]=[];const metres=curves.getLength(),steps=villageRoad?Math.max(12,Math.ceil(metres*3.1)):pts.length*8;
+ const edges=villageRoad?[-1,-.82,-.57,-.29,0,.29,.57,.82,1]:[-1,-.70,-.31,.28,.68,1];const grass=new T.Color('#8a9651'),earth=new T.Color('#b89765');
  for(let i=0;i<=steps;i++){
   const t=i/steps,c=curves.getPoint(t),d=curves.getTangent(t);
-  const span=width*(.91+.09*Math.sin(i*.63)+.037*Math.cos(i*1.13));
+  const span=villageRoad?villageRoadSpan(c.x,c.z,width):width*(.91+.09*Math.sin(i*.63)+.037*Math.cos(i*1.13));
   for(const u of edges){
    const p=c.clone().addScaledVector(new T.Vector3(-d.z,0,d.x),span*u);
-   pos.push(p.x,level+(elevate?.(p.x,p.z)??0),p.z);
+   pos.push(p.x,level+(elevate?.(p.x,p.z)??0)+(villageRoad?villageRoadCrown(u):0),p.z);
+   if(villageRoad){crosses.push(u);tips.push(Math.min(t,1-t)*metres);}
    const hue=grass.clone().lerp(earth,Math.min(1,Math.max(0,(1-Math.abs(u))/.53)));
    hue.multiplyScalar(.97+.031*Math.sin(i*.72+u*7));colors.push(hue.r,hue.g,hue.b);
    if(feather)colors.push(Math.min(1,(1-Math.abs(u))*4));
@@ -90,7 +92,8 @@ function paintedTrail(scene:T.Scene,pts:[number,number][],width:number,level=.01
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,feather?4:3));g.setIndex(indices);g.computeVertexNormals();
  if(tiles)g.setAttribute('trailWeight',new T.Float32BufferAttribute(weights,1));
- const m=new T.Mesh(g,tiles?makeIslandSurfaceMaterial(tiles,'trail',referencePaint):new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide,transparent:feather,depthWrite:!feather,forceSinglePass:feather}));m.receiveShadow=true;scene.add(m);
+ if(villageRoad){g.setAttribute('trailCross',new T.Float32BufferAttribute(crosses,1));g.setAttribute('trailTip',new T.Float32BufferAttribute(tips,1));}
+ const m=new T.Mesh(g,tiles?makeIslandSurfaceMaterial(tiles,'trail',referencePaint,villageRoad):new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide,transparent:feather,depthWrite:!feather,forceSinglePass:feather}));m.receiveShadow=true;scene.add(m);
 }
 function shadowBlob(){
  const cn=document.createElement('canvas');cn.width=64;cn.height=64;
@@ -207,11 +210,13 @@ export async function mountDuplicateScene(root:HTMLElement){
   islandFloor(scene,0,limits.maxZ+7,classic?94:87,14,'#829157',lawn);
   for(const side of [-1,1])islandFloor(scene,side*(xlim+7),-.05,14,limits.maxZ-limits.minZ,'#869554',lawn);
   }
+  const villageRoad=!!islandTiles&&sunShade&&query.get('road')!=='classic';
+  if(villageRoad){mountVillageRoadChips(scene);host.dataset.islandRoad=ISLAND_VILLAGE_ROAD;}
   if(classic){
    for(const [i,{points,width,level}] of (fullIsland?CONCEPT_LANES.slice(0,-1):CONCEPT_LANES).entries())
-    paintedTrail(scene,points,width,level,undefined,fullIsland&&i<3,islandTiles,sunShade);
+    paintedTrail(scene,points,width,level,undefined,fullIsland&&i<3,islandTiles,sunShade,villageRoad);
    if(fullIsland){
-    for(const t of ISLAND_TRAILS)paintedTrail(scene,t.points,t.width,t.hill?.029:.012,t.hill?hillHeight:undefined,true,islandTiles,sunShade);
+    for(const t of ISLAND_TRAILS)paintedTrail(scene,t.points,t.width,t.hill?.029:.012,t.hill?(villageRoad?(lakeHillSurface??hillHeight):hillHeight):undefined,true,islandTiles,sunShade,villageRoad);
     paintedTrail(scene,ISLAND_NORTH_PATH,.72,.026,hillHeight,true,islandTiles,sunShade);
     paintedTrail(scene,ISLAND_LAKE_TRAIL,.71,.030,hillHeight,true,islandTiles,sunShade);
    }

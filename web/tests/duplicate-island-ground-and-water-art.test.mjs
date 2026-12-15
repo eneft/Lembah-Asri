@@ -63,3 +63,23 @@ test('plain and wet old-map stones use the Map Baru 02 source without replacing 
  assert.equal(stone.toString('ascii',8,12),'WEBP');
  assert.ok(stone.length<65000);
 });
+
+test('village road carries compact loam pigment across a gently crowned lane with sparse shoulder chips',async()=>{
+ const {ISLAND_VILLAGE_ROAD,villageRoadSpan,villageRoadCrown,villageRoadChips}=await import('../src/world/duplicateIslandRoadArt.ts');
+ const {makeIslandSurfaceMaterial}=await import('../src/world/duplicateIslandSurfaceArt.ts');
+ const tiles={grass:new T.Texture(),earth:new T.Texture()};
+ const path=makeIslandSurfaceMaterial(tiles,'trail',true,true);
+ const shader={fragmentShader:'#include <common>\n#include <map_fragment>',vertexShader:'#include <common>\n#include <begin_vertex>',uniforms:{}};
+ path.onBeforeCompile(shader);
+ assert.match(path.customProgramCacheKey(),new RegExp(ISLAND_VILLAGE_ROAD));
+ assert.match(shader.vertexShader,/attribute float trailCross/);
+ assert.match(shader.fragmentShader,/roadCover/);
+ assert.doesNotMatch(makeIslandSurfaceMaterial(tiles,'trail',true).customProgramCacheKey(),new RegExp(ISLAND_VILLAGE_ROAD));
+ assert.equal(villageRoadCrown(0),.017);
+ assert.equal(villageRoadCrown(1),0);
+ assert.ok(villageRoadSpan(6,8,1.38)<=1.58);
+ const chips=villageRoadChips();
+ assert.ok(chips.length>20&&chips.length<140);
+ assert.ok(chips.every(p=>p.h<.08&&p.w<.18));
+ assert.ok(!chips.some(p=>p.x>5.28&&p.x<8.72&&p.z>1.98&&p.z<9.12));
+});
