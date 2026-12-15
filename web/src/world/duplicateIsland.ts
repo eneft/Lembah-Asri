@@ -1,3 +1,4 @@
+import {mountVillageClinic} from './duplicateIslandClinic.ts';
 import {mountVillagePlaza} from './duplicateIslandPlaza.ts';
 import {makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
 import * as T from 'three';
@@ -287,8 +288,9 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
  mountIslandWayfinding(scene);
  const fishing=mountFishingVillage(scene);
  const plaza=mountVillagePlaza(scene);
- hit.push(...fishing.hit,...plaza.hit,...plaza.houseHit);
+ const clinic=mountVillageClinic(scene);
+ hit.push(...fishing.hit,...plaza.hit,...plaza.houseHit,...clinic.hits);
  staticMesh.flush('Dermaga, teras sawah, dan saung bukit');
  details.flush('Batu pantai, padi, dan perabot pulau');
- return {hit,colliders,groundMeshes,plaza,fishingHouses:fishing.houses,tickFishing:fishing.tick};
+ return {hit,colliders,groundMeshes,plaza,clinic,fishingHouses:fishing.houses,tickFishing:fishing.tick};
 }

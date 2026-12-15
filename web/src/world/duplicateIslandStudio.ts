@@ -1,4 +1,4 @@
-import {ISLAND_HEAD_HOUSE} from './duplicateIslandPlazaLayout.ts';
+import {ISLAND_CLINIC,ISLAND_HEAD_HOUSE} from './duplicateIslandPlazaLayout.ts';
 import * as T from 'three';
 import type {StudioSlot} from './masterplanStudioSlots.ts';
 import type {StudioSolid} from './masterplanStudioCollision.ts';
@@ -62,4 +62,13 @@ export function islandStudioObjectId(p:DuplicatePlacement,seen:Map<string,number
  const base='old:'+p.asset+':'+p.x.toFixed(4)+':'+p.z.toFixed(4);
  const count=seen.get(base)??0;seen.set(base,count+1);
  return base+':'+count;
+}
+
+export function createVillageClinicSlot(visual:T.Group,hits:readonly HitBox[]):StudioSlot{
+ const {x,z}=ISLAND_CLINIC;
+ const anchor=makeAnchor(visual),box=new T.Box3().setFromObject(anchor);
+ const shapes: IslandShape[]=hits.map(h=>({type:'box',center:[h.x-x,h.y,h.z-z],halfExtents:[h.hx,h.hy,h.hz]}));
+ const id='old:Puskesmas_Desa:'+x.toFixed(4)+':'+z.toFixed(4)+':0';
+ return {id,label:'Puskesmas Desa',group:'Pusat Kampung',anchor,height:box.max.y-box.min.y,
+  authoredSolids:(key,holder)=>islandSlotSolids(key,holder,[1,1,1],shapes)};
 }

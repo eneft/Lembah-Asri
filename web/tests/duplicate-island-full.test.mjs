@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import R from "../node_modules/@dimforge/rapier3d-compat/rapier.es.js";
 import {CONCEPT_SPAWN,CONCEPT_MOSQUE} from '../src/world/duplicateConceptLayout.ts';
 import {FISHING_TRAILS,FISHING_VILLAGE,ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,ISLAND_LAKE_TRAIL,islandLandContains} from '../src/world/duplicateIslandLayout.ts';
-import {ISLAND_HEAD_HOUSE,ISLAND_PLAZA,ISLAND_PLAZA_RING,ISLAND_PLAZA_TRAILS} from '../src/world/duplicateIslandPlazaLayout.ts';
-import {createVillageHeadHouseSlot} from '../src/world/duplicateIslandStudio.ts';
+import {ISLAND_CLINIC,ISLAND_CLINIC_TRAIL,ISLAND_HEAD_HOUSE,ISLAND_PLAZA,ISLAND_PLAZA_RING,ISLAND_PLAZA_TRAILS} from '../src/world/duplicateIslandPlazaLayout.ts';
+import {createVillageClinicSlot,createVillageHeadHouseSlot} from '../src/world/duplicateIslandStudio.ts';
 import {ISLAND_SPECIES,islandZonedPlacements,islandZonedPlacementInfo} from '../src/world/duplicateIslandTreeZones.ts';
 import {mountIsland} from '../src/world/duplicateIsland.ts';
 import {mountDuplicateConceptDressing} from '../src/world/duplicateConceptDressing.ts';
@@ -26,6 +26,10 @@ test('all six zones form one walkable island with an open river mouth and coast'
  assert.ok(scene.getObjectByName('Alun-alun desa'));assert.ok(scene.getObjectByName('Rumah kepala desa'));
  for(const [x,z] of [...ISLAND_PLAZA_RING,[ISLAND_HEAD_HOUSE.x-4.1,ISLAND_HEAD_HOUSE.z-3.4],[ISLAND_HEAD_HOUSE.x+4.1,ISLAND_HEAD_HOUSE.z-3.4],[ISLAND_HEAD_HOUSE.x-4.1,ISLAND_HEAD_HOUSE.z+3.4],[ISLAND_HEAD_HOUSE.x+4.1,ISLAND_HEAD_HOUSE.z+3.4]])
   assert.ok(islandLandContains(x,z),x+','+z+' plaza and house full footprint stays on land');
+ assert.ok(scene.getObjectByName('Puskesmas Desa'));
+ for(const dx of [-3.6,3.6])for(const dz of [-2.55,2.75])assert.ok(islandLandContains(ISLAND_CLINIC.x+dx,ISLAND_CLINIC.z+dz),'Puskesmas stays on dry land');
+ const clinicSlot=createVillageClinicSlot(island.clinic.building.clone(),island.clinic.hits);
+ assert.equal(clinicSlot.authoredSolids(clinicSlot.id,clinicSlot.anchor).length,island.clinic.hits.length);
  assert.ok(!islandLandContains(11,-50),'the new land has an outer coastline');
  const cloned=island.plaza.house.clone();
  const edit=createVillageHeadHouseSlot(cloned,island.plaza.houseHit),solids=edit.authoredSolids(edit.id,edit.anchor);
@@ -103,6 +107,10 @@ test('all six zones form one walkable island with an open river mouth and coast'
  walk(ISLAND_HEAD_HOUSE.x,-31.93,'Turun dari teras');
  for(const [x,z] of [...ISLAND_PLAZA_TRAILS[2].points].reverse().slice(1))walk(x,z,'Kembali lewat pekarangan');
  walk(ISLAND_PLAZA.x,ISLAND_PLAZA.z,'Kembali ke lapangan');
+ for(const [x,z] of ISLAND_CLINIC_TRAIL)walk(x,z,'Alun-alun ke Puskesmas');
+ assert.ok(walk(ISLAND_CLINIC.x,ISLAND_CLINIC.z+1.85,'Naik teras Puskesmas tanpa lompat').y> .915);
+ for(const [x,z] of [...ISLAND_CLINIC_TRAIL].reverse())walk(x,z,'Puskesmas ke alun-alun');
+ walk(ISLAND_PLAZA.x,ISLAND_PLAZA.z,'Kembali dari Puskesmas');
  for(const [x,z] of [...ISLAND_PLAZA_TRAILS[0].points].reverse())walk(x,z,'Kembali ke pasar');
  walk(7,1.52,'Market boardwalk');
  for(const [x,z] of [[12,1.56],[15.4,.66],[16.8,-3.1],[18.65,-5.9],[19.85,-8.08],[18.7,-10.5],[18.78,-14.0],[18.54,-19.5],[18.53,-22],[18.80,-25.5]])walk(x,z,'East rice lane');
