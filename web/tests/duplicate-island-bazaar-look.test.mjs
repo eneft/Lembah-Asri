@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from 'three';
-import {configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,islandBazaarLook,makeIslandBazaarGrade} from '../src/world/duplicateIslandBazaarLook.ts';
+import {applyIslandBananaBase,ISLAND_BANANA_BASE,configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,islandBazaarLook,makeIslandBazaarGrade} from '../src/world/duplicateIslandBazaarLook.ts';
 
 test('only full Konsep Lama gets the new look; classic is a stable comparison path',()=>{
  assert.equal(islandBazaarLook(true,null),true);
@@ -27,4 +27,22 @@ test('the color transform preserves custom hooks, alpha and water/foam shader lo
  assert.equal(mat.alphaTest,.03);assert.equal(mat.opacity,.81);
  assert.equal(mat.customProgramCacheKey(),'wave-v1|'+ISLAND_BAZAAR_LOOK+'-water');
  s={uniforms:{},fragmentShader:'#include <tonemapping_fragment>'};grass.material.onBeforeCompile(s);assert.match(s.fragmentShader,/vec3 asriDay/);
+});
+
+
+test('banana keeps the original color atlas, UVs and leaf faces, without the scene tint or surface maps',()=>{
+ const map=new T.Texture();map.colorSpace=T.SRGBColorSpace;
+ const mat=new T.MeshStandardMaterial({map,color:0x77a922,metalness:.5,roughness:.3,normalMap:new T.Texture(),roughnessMap:new T.Texture(),emissive:0x223300,side:T.DoubleSide,alphaTest:.4});
+ const geo=new T.PlaneGeometry(),uv=geo.getAttribute('uv'),mesh=new T.Mesh(geo,mat);
+ mesh.castShadow=mesh.receiveShadow=true;
+ const root=new T.Group();root.add(mesh);
+ assert.equal(applyIslandBananaBase(root),1);
+ const grade=makeIslandBazaarGrade(),hook=mat.onBeforeCompile;
+ grade(root);
+ assert.equal(mat.onBeforeCompile,hook);
+ assert.equal(mat.userData.islandBaseColor,ISLAND_BANANA_BASE);
+ assert.equal(mat.map,map);assert.equal(mat.map.colorSpace,T.SRGBColorSpace);assert.equal(mesh.geometry.getAttribute('uv'),uv);
+ assert.equal(mat.color.getHex(),0xffffff);assert.equal(mat.roughness,1);assert.equal(mat.metalness,0);
+ assert.equal(mat.normalMap,null);assert.equal(mat.roughnessMap,null);assert.equal(mat.emissive.getHex(),0);
+ assert.equal(mat.side,T.DoubleSide);assert.equal(mat.alphaTest,.4);assert.ok(mesh.castShadow&&mesh.receiveShadow);
 });

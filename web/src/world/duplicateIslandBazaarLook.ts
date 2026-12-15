@@ -33,6 +33,25 @@ const waterGrade=`
 `;
 const waterName=/Laut sekitar pulau|Hulu, air terjun, sungai dan muara|Danau Bukit|Telaga Bukit|Permukaan_Air/i;
 
+export const ISLAND_BANANA_BASE='pisang-base-color-v1';
+/** Keep the uploaded atlas, UVs, silhouette and light response, without extra tint or surface maps. */
+export function applyIslandBananaBase(root:T.Object3D){
+ const seen=new Set<T.Material>();
+ root.traverse(node=>{
+  if(!(node instanceof T.Mesh))return;
+  for(const mat of Array.isArray(node.material)?node.material:[node.material]){
+   if(!(mat instanceof T.MeshStandardMaterial)||!mat.map||seen.has(mat))continue;
+   seen.add(mat);
+   mat.userData.islandBaseColor=ISLAND_BANANA_BASE;
+   mat.color.set(0xffffff);
+   mat.metalness=0;mat.roughness=1;
+   mat.normalMap=mat.bumpMap=mat.aoMap=mat.roughnessMap=mat.metalnessMap=mat.emissiveMap=null;
+   mat.emissive.set(0x000000);
+   mat.needsUpdate=true;
+  }
+ });
+ return seen.size;
+}
 export function makeIslandBazaarGrade(){
  const changed=new WeakSet<T.Material>();
  const grade=(root:T.Object3D)=>{
@@ -40,7 +59,7 @@ export function makeIslandBazaarGrade(){
    if(!(o instanceof T.Mesh))return;
    if(o.name.toLowerCase().includes('shadow blob'))return;
    for(const material of Array.isArray(o.material)?o.material:[o.material]){
-    if(changed.has(material)||!(material instanceof T.MeshBasicMaterial||material instanceof T.MeshStandardMaterial))continue;
+    if(material.userData.islandBaseColor===ISLAND_BANANA_BASE||changed.has(material)||!(material instanceof T.MeshBasicMaterial||material instanceof T.MeshStandardMaterial))continue;
     changed.add(material);
     const water=waterName.test(o.name);
     const before=material.onBeforeCompile;
