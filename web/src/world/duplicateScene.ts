@@ -1,3 +1,5 @@
+import {ISLAND_FALL_STONES} from './duplicateIslandFallStones.ts';
+import {ISLAND_HANGING_GRASS,mountIslandHangingGrass} from './duplicateIslandHangingGrass.ts';
 import {ISLAND_ROCK_ALBEDO,applyIslandRockArt,loadIslandRockArt} from './duplicateIslandRockArt.ts';
 import {ISLAND_RIVER_PAINT,loadIslandRiverArt} from './duplicateIslandRiverPaint.ts';
 import {ISLAND_MATERIAL_ART,makeIslandMaterialArt} from './duplicateIslandMaterialArt.ts';
@@ -186,7 +188,14 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(rockArt)host.dataset.islandRockAlbedo=ISLAND_ROCK_ALBEDO;
   if(islandTiles)host.dataset.islandSurface=ISLAND_SURFACE_REVISION;
   const riverArt=await riverArtReady;
-  const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade,riverArt,rockArt):undefined;
+  const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
+  const softFalls=sunShade&&query.get('fallrocks')!=='classic'?lakeHillSurface:undefined;
+  const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade,riverArt,rockArt,softFalls):undefined;
+  if(softFalls)host.dataset.islandFallStones=ISLAND_FALL_STONES;
+  if(lakeHillSurface&&sunShade&&query.get('cliffgrass')!=='classic'){
+   const hang=mountIslandHangingGrass(scene,lakeHillSurface);
+   if(hang){host.dataset.islandHangingGrass=ISLAND_HANGING_GRASS;host.dataset.islandHangingGrassCount=String(hang);}
+  }
   if(riverArt)host.dataset.islandRiverPaint=ISLAND_RIVER_PAINT;
   if(islandTiles?.loam)host.dataset.islandSoilAlbedo=ISLAND_SOIL_ALBEDO;
   if(sunShade){host.dataset.islandStoneLook=ISLAND_REFERENCE_STONES;if(islandTiles)host.dataset.islandSurfaceLook=ISLAND_REFERENCE_SURFACE;}
@@ -277,7 +286,6 @@ export async function mountDuplicateScene(root:HTMLElement){
   const tinyDecor=new Set(['Rumpun_Rumput','Bunga_Liar','Semak']);
   const clustered=new Map<string,(typeof placements[number] | IslandRootGrass)[]>();
   const crownCache=new Map<string,T.Group>();
-  const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
   const lakeTreeGround=new Map<typeof placements[number],number>();
   const frontBridgeTree=await bridgeTreeReady,randuGeometry=await randuReady;
   const atlas=frontBridgeTree?frontTreeAlbedo(frontBridgeTree):undefined;

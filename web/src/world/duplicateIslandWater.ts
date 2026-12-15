@@ -1,3 +1,4 @@
+import {islandFallStoneShape,islandFallStoneSites} from './duplicateIslandFallStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import {islandPaintedRiver,type IslandRiverArt} from './duplicateIslandRiverPaint.ts';
 import * as T from 'three';
@@ -46,7 +47,7 @@ export function watershedGeometry(path:readonly WaterPoint[]=ISLAND_WATER_PATH){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
  return g;
 }
-export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt?:IslandRiverArt,rockArt?:T.Texture){
+export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt?:IslandRiverArt,rockArt?:T.Texture,fallSurface?:((x:number,z:number)=>number)){
  const time={value:0};
  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:0,transparent:true,depthWrite:false});
  material.onBeforeCompile=shader=>{
@@ -115,6 +116,11 @@ export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt
   if(outcrop)applyIslandRockArt(outcrop.material,rockArt);
  }
  const rocks=batch(scene),decor=rockArt?batch(scene):rocks;
+ if(fallSurface){
+  for(const r of islandFallStoneSites(fallSurface)){
+   rocks.add(islandFallStoneShape[r.shape],r.x,r.y,r.z,r.w,r.h,r.d,r.yaw,['#817f70','#898a7b','#767c70'][r.color]);
+  }
+ }else{
  // Wet stone shelves sit behind the thread and leave its face unobstructed.
  for(const [x,y,z,w,h,d] of [[-22.72,5.53,-20.71,.91,.61,.55],[-22.69,4.65,-20.56,.93,1.18,.58],[-22.64,3.62,-20.43,.87,1.12,.61],[-22.61,2.78,-20.30,1.09,.99,.68],[-22.53,1.80,-20.02,.99,.96,.57]]){
   rocks.add(stone,x,y,z-.24,w,h,d,.28,referencePaint?'#606d70':'#737d70',.17);
@@ -128,6 +134,7 @@ export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt
   rocks.add(stone,x,y-.04,z,size,.46+r*.92,size*.86,r*6,(referencePaint?referenceWetRock:bankColors)[k%5],r*.44);
   if(k%2===0)decor.add(leaf,x+.14,y+.25,z+.13,size*.77,.27,size*.66,r*6,k%3===0?'#7d9c56':'#6d894b');
  }
+ }
  const p=ISLAND_WATER_PATH.reduce((a,b)=>Math.abs(b.z+18.20)<Math.abs(a.z+18.20)?b:a);
  for(let k=0;k<10;k++){
   const v=random(k+90),u=random(k+172);
@@ -135,7 +142,7 @@ export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt
  }
  const fallRocks=rocks.flush('Batu lembap dan buih kolam terjun');
  if(rockArt){
-  if(fallRocks)applyIslandRockArt(fallRocks.material,rockArt,true);
+  if(fallRocks)applyIslandRockArt(fallRocks.material,rockArt,true,!!fallSurface);
   decor.flush('Lumut dan buih kolam terjun');
  }
  return (seconds:number)=>{time.value=seconds;};
