@@ -1,3 +1,5 @@
+import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
+import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import * as T from 'three';
 import {batch,type HitBox} from './duplicateConceptDressing.ts';
 import {ISLAND_HEAD_HOUSE as HOME,ISLAND_HEAD_HOUSE_FORCOURT as COURT,ISLAND_PLAZA as PLAZA,ISLAND_PLAZA_RING as RING} from './duplicateIslandPlazaLayout.ts';
@@ -29,7 +31,8 @@ function woodenSign(parent:T.Group,text:string,x:number,y:number,z:number,w:numb
  const face=new T.Mesh(new T.PlaneGeometry(w,w*120/512),new T.MeshBasicMaterial({map,toneMapped:false}));
  face.name=text;face.position.set(x,y,z);parent.add(face);
 }
-export function mountVillagePlaza(scene:T.Scene){
+export function mountVillagePlaza(scene:T.Scene,softStones=false,rockArt?:T.Texture){
+ const boulders=softStones?batch(scene):undefined;
  const site=new T.Group();site.name='Alun-alun desa';scene.add(site);
  const house=new T.Group();house.name='Rumah kepala desa';house.position.set(HOME.x,0,HOME.z);scene.add(house);
  const plaza=batch(site,false),furniture=batch(site,true),wood=batch(house,true);
@@ -44,7 +47,7 @@ export function mountVillagePlaza(scene:T.Scene){
    const f=(j+.45)/n,x=ax+dx*f,z=az+dz*f;
    if((x>3.9&&x<6.1&&z>-25.5)||(x>12.30&&z>-31.1&&z<-28.65)||j%11===7)continue;
    const k=i*29+j,y=.033+.011*noise(k);
-   plaza.add(stone,x,y,z,.37+.12*noise(k+1),.095,.22+.07*noise(k+2),yaw+.1*noise(k+3),rock[k%4]);
+   (boulders??plaza).add(softStones?roundedIslandStone(k,true):stone,x,y,z,.37+.12*noise(k+1),.095,.22+.07*noise(k+2),yaw+.1*noise(k+3),rock[k%4]);
   }
  }
  for(const [x,z,yaw] of [[-2.55,-33.9,Math.PI/2],[-2.55,-28.4,Math.PI/2],[9.3,-36.55,0],[10.2,-25.5,Math.PI]] as const){
@@ -81,10 +84,12 @@ export function mountVillagePlaza(scene:T.Scene){
   const x=HOME.x+side*4.5;
   for(let i=0;i<10;i++){
    const z=HOME.z-2.8+i*.49;
-   furniture.add(stone,x,.063,z,.36,.15,.42,noise(i+side)*.5,rock[(i+4+side)%4]);
+   (boulders??furniture).add(softStones?roundedIslandStone(i+side,true):stone,x,.063,z,.36,.15,.42,noise(i+side)*.5,rock[(i+4+side)%4]);
    if(i%2===0)plaza.add(stone,x+side*.22,.24,z,.66,.48,.57,noise(i)*6.28,i%3?'#718650':'#8b9a58');
   }
  }
+ const stoneMesh=boulders?.flush('Batu alun-alun Konsep Lama');
+ if(stoneMesh&&rockArt)applyIslandRockArt(stoneMesh.material,rockArt,false,true);
  plaza.flush('Jalur batu dan pekarangan');
  furniture.flush('Bangku, lentera, dan penunjuk alun-alun');
  // 7.65 m limasan: masonry plinth, light plaster, dark timber, open shaded terrace.

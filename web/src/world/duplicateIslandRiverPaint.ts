@@ -1,5 +1,7 @@
 import * as T from 'three';
 export const ISLAND_RIVER_PAINT='konsep-lama-river-map-baru-v1';
+export const ISLAND_RIVER_CONTINUITY='konsep-lama-water-continuity-v1';
+export const ISLAND_FRESHWATER_BASE='vec3(.038,.179,.197)';
 export const MAP_BARU_WATER_ART=[
  'creek_water_painterly_illustrated.webp',
  'creek_cobbles.webp',
@@ -20,7 +22,7 @@ export async function loadIslandRiverArt(anisotropy:number):Promise<IslandRiverA
 /** Map Baru water, bed and foam artwork on the existing Konsep Lama watershed UVs.
  * Its UVs are [meters along the channel, normalized across]. Preserve the mouth
  * blend into seawater; concentrate whitewater only at the waterfall and edges. */
-export function islandPaintedRiver(art:IslandRiverArt,time:{value:number}){
+export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},continuous=true){
  return new T.ShaderMaterial({
   side:T.DoubleSide,transparent:true,depthWrite:false,
   uniforms:{time,paint:{value:art.paint},bed:{value:art.bed},foam:{value:art.foam}},
@@ -40,9 +42,13 @@ export function islandPaintedRiver(art:IslandRiverArt,time:{value:number}){
     float edge=smoothstep(.42,.91,abs(x)+.015*wave);
     vec3 art=texture2D(paint,vec2(.5+.48*x+.009*wave,drift*.13+.009*sin(7.*x+s-time))).rgb;
     vec3 gravel=texture2D(bed,vec2(x*1.6,s*.29)+.004*wave).rgb;
-    vec3 pool=mix(vec3(.026,.142,.157),art,.52);
+    vec3 pool=mix(${continuous?ISLAND_FRESHWATER_BASE:'vec3(.026,.142,.157)'},art,.52);
     vec3 shallows=mix(vec3(.125,.345,.312),gravel*vec3(.56,.80,.74),.40);
     vec3 c=mix(pool,shallows,edge*.81);
+    ${continuous?`// Keep the gravel under the shallows. The center loses substrate color
+    // and transmits less light as depth increases, without moving the waterline.
+    float channelDepth=1.-smoothstep(.24,.82,abs(x));
+    c=mix(c,vec3(.019,.104,.129),channelDepth*.35);`:''}
     vec3 p=riverPoint;
     float fall=smoothstep(-20.86,-20.28,p.z)*(1.-smoothstep(-19.12,-18.86,p.z));
     fall*=smoothstep(1.23,1.67,p.y)*(1.-smoothstep(5.42,5.87,p.y));
@@ -54,12 +60,19 @@ export function islandPaintedRiver(art:IslandRiverArt,time:{value:number}){
     float patches=smoothstep(.24,.91,sin(1.47*s+3.*x)+.32*sin(s*3.1));
     c=mix(c,vec3(.82,.95,.91),clamp(froth*(patches*edge*.67+plunge*.86),0.,.85));
     vec3 curtain=mix(vec3(.41,.65,.65),vec3(.84,.94,.89),smoothstep(.08,.61,art.g*.88+froth*.55));
-    c=mix(c,curtain,fall*.96);
+    ${continuous?`
+    // The falls keep the upstream pigment; thin white streaks follow the same
+    // positive along-course direction all the way down. Foam stays at impact.
+    float thread=pow(max(0.,sin(x*32.5+.86*sin(drift*1.58+x*3.))),5.);
+    float pulse=.52+.48*pow(max(0.,sin(drift*6.2+x*16.)),3.);
+    float fallingFoam=clamp(froth*.25+thread*pulse*.36,0.,.54);
+    c=mix(mix(c,pool,.30*fall),vec3(.83,.95,.93),fall*fallingFoam);
+    `:'c=mix(c,curtain,fall*.96);'}
     c=mix(c,vec3(.89,.97,.94),plunge*(.12+froth*.44));
     float estuary=smoothstep(25.5,37.0,p.x);
     float shoreFade=1.-smoothstep(.73,1.,abs(x));
-    float a=mix(.89,.69,edge)*(1.-estuary)*mix(1.,shoreFade,smoothstep(27.,32.,p.x));
-    gl_FragColor=vec4(c,mix(a,.93*(1.-estuary),fall));
+    float a=mix(${continuous?'.96':'.89'},.69,edge)*(1.-estuary)*mix(1.,shoreFade,smoothstep(27.,32.,p.x));
+    gl_FragColor=vec4(c,mix(a,${continuous?'.89':'.93'}*(1.-estuary),fall));
     #include <colorspace_fragment>
    }`
  });

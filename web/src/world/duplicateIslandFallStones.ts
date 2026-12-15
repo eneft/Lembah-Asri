@@ -31,8 +31,8 @@ export function islandFallStoneSites(surface:(x:number,z:number)=>number=hillHei
   return [{x,y,z,w,h,d,yaw,shape,color,ground}];
  });
 }
-export const islandFallStoneShape=Array.from({length:3},(_,shape)=>{
- const g=new T.IcosahedronGeometry(.60,1); // 80 triangles, smooth indexed-equivalent normals
+export function createIslandFallStoneShape(shape:number,detail:0|1=1){
+ const g=new T.IcosahedronGeometry(.60,detail); // 80 triangles at full detail.
  const p=g.getAttribute('position'),n=g.getAttribute('normal');
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
@@ -44,4 +44,5 @@ export const islandFallStoneShape=Array.from({length:3},(_,shape)=>{
   n.setXYZ(i,normal.x,normal.y,normal.z);
  }
  return g;
-});
+}
+export const islandFallStoneShape=Array.from({length:3},(_,shape)=>createIslandFallStoneShape(shape));

@@ -32,6 +32,12 @@ test('river layer uses the same Map Baru body, bed and foam assets without chang
  assert.match(water.fragmentShader,/plunge/);
  assert.match(water.fragmentShader,/1\.-estuary/);
  assert.doesNotMatch(water.fragmentShader,/wRidge|filaments/);
+ assert.match(water.fragmentShader,/channelDepth/);
+ assert.match(water.fragmentShader,/drift=s-time\*\.35/);
+ assert.match(water.fragmentShader,/fall\*fallingFoam/);
+ const old=islandPaintedRiver(art,time,false);
+ assert.match(old.fragmentShader,/curtain,fall\*\.96/);
+ assert.doesNotMatch(old.fragmentShader,/channelDepth/);
  const s=new T.Scene(),tick=mountIslandWatershed(s,true,art);
  const m=s.getObjectByName('Hulu, air terjun, sungai dan muara timur');
  assert.deepEqual(m.geometry.attributes.position.array,expected.attributes.position.array);
@@ -64,7 +70,7 @@ test('plain and wet old-map stones use the Map Baru 02 source without replacing 
  assert.ok(stone.length<65000);
 });
 
-test('village road carries compact loam pigment across a gently crowned lane with sparse shoulder chips',async()=>{
+test('village road uses flat textured soil, grassy shoulders and sparse shoulder chips',async()=>{
  const {ISLAND_VILLAGE_ROAD,villageRoadSpan,villageRoadCrown,villageRoadChips}=await import('../src/world/duplicateIslandRoadArt.ts');
  const {makeIslandSurfaceMaterial}=await import('../src/world/duplicateIslandSurfaceArt.ts');
  const tiles={grass:new T.Texture(),earth:new T.Texture()};
@@ -73,9 +79,10 @@ test('village road carries compact loam pigment across a gently crowned lane wit
  path.onBeforeCompile(shader);
  assert.match(path.customProgramCacheKey(),new RegExp(ISLAND_VILLAGE_ROAD));
  assert.match(shader.vertexShader,/attribute float trailCross/);
- assert.match(shader.fragmentShader,/roadCover/);
+ assert.match(shader.fragmentShader,/shoulderMask/);
+ assert.match(shader.fragmentShader,/texture2D\(roadEarth/);
  assert.doesNotMatch(makeIslandSurfaceMaterial(tiles,'trail',true).customProgramCacheKey(),new RegExp(ISLAND_VILLAGE_ROAD));
- assert.equal(villageRoadCrown(0),.017);
+ assert.equal(villageRoadCrown(0),0);
  assert.equal(villageRoadCrown(1),0);
  assert.ok(villageRoadSpan(6,8,1.38)<=1.58);
  const chips=villageRoadChips();

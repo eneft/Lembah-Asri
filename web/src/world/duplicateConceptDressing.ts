@@ -1,3 +1,5 @@
+import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
+import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {CONCEPT_BRIDGE_X,CONCEPT_MARKET,CONCEPT_MOSQUE,CONCEPT_PEN} from './duplicateConceptLayout.ts';
@@ -39,17 +41,19 @@ function topCloth(span:number,depth:number,sag:number){
  g.computeVertexNormals();return g;
 }
 
-export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false):HitBox[]{
+export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,softStones=false,rockArt?:T.Texture):HitBox[]{
  const hit:HitBox[]=[];
  const stat=batch(scene),light=batch(scene,false),plants=batch(scene,false);
+ const stones=softStones?batch(scene,false):light;
+ const shape=(seed:number)=>softStones?roundedIslandStone(seed,true):rock;
  // Stone revetments with individual staggered caps. The bridge opening remains clear.
  for(const z of [2.6,8.39])for(let i=0;i<94;i++){
   const x=-24.8+.54*i;if(Math.abs(x-7)<1.33||(fullIsland&&(x< -17||x>24)))continue;
   for(let row=0;row<2;row++){
    const k=i+row*97,X=x+(row===0?.14:0)+(hash(k)-.5)*.083;
-   light.add(rock,X,-.44+.31*row+(hash(k+77)-.5)*.072,z+(hash(k+209)-.5)*.17,.58+hash(k+6)*.10,.32+hash(k+69)*.08,.51,hash(k+22)*7,palette.stone[k%6],(hash(k+32)-.5)*.4);
+   stones.add(shape(k),X,-.44+.31*row+(hash(k+77)-.5)*.072,z+(hash(k+209)-.5)*.17,.58+hash(k+6)*.10,.32+hash(k+69)*.08,.51,hash(k+22)*7,palette.stone[k%6],(hash(k+32)-.5)*.4);
   }
-  if(i%2===0)light.add(rock,x,-.018,z+(z<5?-.205:.204),.69,.17,.49,hash(i)*6,palette.stone[(i+2)%6]);
+  if(i%2===0)stones.add(shape(i),x,-.018,z+(z<5?-.205:.204),.69,.17,.49,hash(i)*6,palette.stone[(i+2)%6]);
  }
  for(const [X,Z,W,L] of [[6.95,.68,1.09,.58],[3.75,-2.39,1.15,.48],[10.3,-2.39,1.15,.48],[-7.5,14.20,1.36,.55],[.6,14.95,2.0,.56],[5.45,13.52,.77,1.02],[7,9.90,1.09,.55],[7,-5.8,1.22,.62],[7,-10.55,1.86,.89]]){
   for(let a=-W;a<=W;a+=.43)for(let b=-L;b<=L;b+=.36){
@@ -65,7 +69,7 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false):Hi
  for(const z of [2.43,8.56])for(const side of [-1,1]){
   const x=CONCEPT_BRIDGE_X+side*1.49;
   stat.add(box,x,-.22,z,.62,.74,.95,0,'#928b7d');
-  for(let i=0;i<3;i++)light.add(rock,x+(i-1)*.14,.12,z+(i-1)*.29,.49,.20,.42,hash(i)*6,palette.stone[(i+4)%6]);
+  for(let i=0;i<3;i++)stones.add(shape(i),x+(i-1)*.14,.12,z+(i-1)*.29,.49,.20,.42,hash(i)*6,palette.stone[(i+4)%6]);
   stat.add(reed,x,.55,z,.135,.94,.135,0,'#a87b42');
   for(let i=0;i<3;i++)stat.add(reed,x,.81+i*.055,z,.165,.025,.165,0,'#6f5035');
   hit.push({x,y:.44,z,hx:.25,hy:.44,hz:.39,yaw:0});
@@ -168,7 +172,7 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false):Hi
   const x=7+side*2.65;
   for(let k=0;k<10;k++){
    const z=-8.55-k*.24;
-   light.add(rock,x+(hash(k+17)-.5)*.16,.052,z,.27,.14,.34,hash(k)*6,palette.stone[k%6]);
+   stones.add(shape(k),x+(hash(k+17)-.5)*.16,.052,z,.27,.14,.34,hash(k)*6,palette.stone[k%6]);
   }
   const X=7+side*2.09,Z=-6.04;
   stat.add(reed,X,.99,Z,.11,1.98,.11,0,'#805632');
@@ -198,6 +202,7 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false):Hi
    plants.add(fruit,X,Y+.031,Z,.059,.037,.059,0,'#d79e4d');
   }
  }
+ if(softStones){const m=stones.flush('Batu bantaran dan jembatan Konsep Lama');if(m&&rockArt)applyIslandRockArt(m.material,rockArt,true,true);}
  stat.flush('Struktur dan pagar konsep');light.flush('Tebing batu dan halaman');plants.flush('Warna kebun dan bunga tepian');
  return hit;
 }

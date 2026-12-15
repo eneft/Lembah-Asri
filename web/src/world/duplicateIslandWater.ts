@@ -1,6 +1,7 @@
+import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {islandFallStoneShape,islandFallStoneSites} from './duplicateIslandFallStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
-import {islandPaintedRiver,type IslandRiverArt} from './duplicateIslandRiverPaint.ts';
+import {ISLAND_FRESHWATER_BASE,islandPaintedRiver,type IslandRiverArt} from './duplicateIslandRiverPaint.ts';
 import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {hillHeight} from './duplicateIslandLayout.ts';
@@ -47,7 +48,7 @@ export function watershedGeometry(path:readonly WaterPoint[]=ISLAND_WATER_PATH){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
  return g;
 }
-export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt?:IslandRiverArt,rockArt?:T.Texture,fallSurface?:((x:number,z:number)=>number)){
+export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt?:IslandRiverArt,rockArt?:T.Texture,fallSurface?:((x:number,z:number)=>number),softStones=false,continuous=true){
  const time={value:0};
  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:0,transparent:true,depthWrite:false});
  material.onBeforeCompile=shader=>{
@@ -94,26 +95,26 @@ export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt
   `);
  };
  material.customProgramCacheKey=()=> 'island-watershed-impact-foam-v2';
- const stream=new T.Mesh(watershedGeometry(),riverArt?islandPaintedRiver(riverArt,time):material);stream.name='Hulu, air terjun, sungai dan muara timur';scene.add(stream);
- const lake=new T.Mesh(islandLakeGeometry(),lakeMaterial(time,riverArt?.paint));
+ const stream=new T.Mesh(watershedGeometry(),riverArt?islandPaintedRiver(riverArt,time,continuous):material);stream.name='Hulu, air terjun, sungai dan muara timur';scene.add(stream);
+ const lake=new T.Mesh(islandLakeGeometry(),lakeMaterial(time,riverArt?.paint,continuous));
  lake.name='Danau Bukit Pandang';scene.add(lake);
  const upperRocks=batch(scene),upperDry=rockArt?batch(scene):upperRocks;
  for(let i=0;i<52;i++){
   const angle=i/52*Math.PI*2,seed=random(i+145),[x,z]=lakePoint(angle,1.007+seed*.036);
   if(Math.hypot(x+24.6,z+29.6)<3.1||x>-19)continue; // channel and east footpath
   const y=hillHeight(x,z),s=.35+seed*.85;
-  upperRocks.add(stone,x,y-.09,z,s,.29+seed*.36,s*.86,seed*6,(referencePaint?referenceWetRock:bankColors)[i%5]);
+  upperRocks.add(softStones?roundedIslandStone(i):stone,x,y-.09,z,s,.29+seed*.36,s*.86,seed*6,(referencePaint?referenceWetRock:bankColors)[i%5]);
  }
  const pool=ISLAND_UPPER_POOL;
  for(const side of [-1,1])for(let k=0;k<4;k++){
   const x=pool.x+side*(1.4+(k%2)*.16),z=pool.z+.22+k*.39;
-  upperDry.add(stone,x,hillHeight(x,z),z,.41+k*.044,.33,.45,k*.67,(referencePaint?referenceDryRock:bankColors)[k%5]);
+  upperDry.add(softStones?roundedIslandStone(k+side):stone,x,hillHeight(x,z),z,.41+k*.044,.33,.45,k*.67,(referencePaint?referenceDryRock:bankColors)[k%5]);
  }
  const bankBatch=upperRocks.flush('Batu tepian danau dan saluran limpasan');
  if(rockArt){
-  if(bankBatch)applyIslandRockArt(bankBatch.material,rockArt,true);
+  if(bankBatch)applyIslandRockArt(bankBatch.material,rockArt,true,softStones);
   const outcrop=upperDry.flush('Batu di samping aliran hulu');
-  if(outcrop)applyIslandRockArt(outcrop.material,rockArt);
+  if(outcrop)applyIslandRockArt(outcrop.material,rockArt,false,softStones);
  }
  const rocks=batch(scene),decor=rockArt?batch(scene):rocks;
  if(fallSurface){
@@ -165,9 +166,9 @@ export function islandLakeGeometry(){
  g.setIndex(idx);g.computeVertexNormals();
  return g;
 }
-function lakeMaterial(time:{value:number},paint?:T.Texture){
+function lakeMaterial(time:{value:number},paint?:T.Texture,continuous=true){
  const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.43,metalness:.08});
- mat.customProgramCacheKey=()=> paint?'island-lake-muted-paint-v2':'island-lake-toba-v1';
+ mat.customProgramCacheKey=()=> paint?(continuous?'island-lake-joined-v3':'island-lake-muted-paint-v2'):'island-lake-toba-v1';
  mat.onBeforeCompile=shader=>{
   shader.uniforms.lakeTime=time;
   if(paint)shader.uniforms.lakePaint={value:paint};
@@ -179,7 +180,10 @@ function lakeMaterial(time:{value:number},paint?:T.Texture){
    float mask=smoothstep(-.13,.83,sin(p.x*.94+p.y*.075)*cos(p.y*.55-p.x*.43));
    float glint=(longW*.18+chop*.075)*mask;
    ${paint?`vec3 lagoon=texture2D(lakePaint,vec2(.52+fract(p.x*.025)*.35, p.y*.044-lakeTime*.019)).rgb;
-   diffuseColor.rgb=mix(diffuseColor.rgb,lagoon*vec3(.55,.69,.75),.16);`:
+   ${continuous?`float outlet=1.-smoothstep(1.0,5.4,length(p-vec2(-24.5,-30.1)));
+   vec3 freshwater=mix(${ISLAND_FRESHWATER_BASE},lagoon,.52);
+   diffuseColor.rgb=mix(diffuseColor.rgb,freshwater,.26+.44*outlet);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.82,.84),glint*.22);`:'diffuseColor.rgb=mix(diffuseColor.rgb,lagoon*vec3(.55,.69,.75),.16);'}`:
    'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.87,.84),glint);'}
   `);
  };

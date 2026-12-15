@@ -57,21 +57,23 @@ const referenceEarthPaint=`
    painted*=mix(vec3(1.13,1.10,.94),vec3(1.25,1.19,1.03),islandPatch);
 `;
 const villageRoadPaint=`
-   // Same loam color source, shaped like a compacted lane with broken grassy shoulders.
-   float innerRoad=1.-smoothstep(.56,.96,abs(vTrailCross));
-   vec2 rotatedRoad=mat2(.92,-.39,.39,.92)*xz;
-   vec3 compact=.64*texture2D(earth,xz*.63).rgb+.36*texture2D(earth,rotatedRoad*.242+vec2(.13,.61)).rgb;
-   float usage=.5+.29*sin(xz.x*.43+xz.y*.51+sin(xz.y*.21))+.19*cos(xz.x*.77-xz.y*.31);
-   vec3 pathBase=compact*mix(vec3(.83,.84,.86),vec3(1.38,1.31,1.13),innerRoad*.86+usage*.14)+vec3(.049,.047,.032)*innerRoad;
-   // As the dirt thins, patches of exposed root/grass break up the edge instead of a painted stroke.
-   float fray=.14*(sin(xz.x*2.1+xz.y*1.68)*cos(xz.x*.62-xz.y*2.5)+.37*sin(xz.x*8.4+xz.y*5.4));
-   float roadCover=1.-smoothstep(.70,.99,abs(vTrailCross)+fray);
-   vec3 shoulder=painted*.86+vec3(.027,.018,.007);
-   painted=mix(shoulder,pathBase,innerRoad*.91+.06);
-   float endCover=smoothstep(.045,.52,vTrailTip-abs(vTrailCross)*.20+fray*.55);
-   diffuseColor.a*=roadCover*endCover;
+   // Fine pigment from the older terrain tile only; no relief or added height.
+   float oldSoil=dot(texture2D(roadEarth,xz*.73).rgb,vec3(.2126,.7152,.0722));
+   float broadSoil=dot(texture2D(roadEarth,xz*.21+vec2(.61,.28)).rgb,vec3(.2126,.7152,.0722));
+   vec3 loam=texture2D(earth,xz*.46+vec2(.23,.71)).rgb;
+   vec3 pathBase=loam*.88+vec3(.078,.050,.024);
+   pathBase*=clamp(1.+2.6*(oldSoil-broadSoil),.73,1.21);
+   // Irregular clusters of grass and dirt intermingle, rather than two parallel lines.
+   float edgePattern=sin(xz.x*2.3+xz.y*1.73+1.2*sin(xz.y*1.09))*cos(xz.y*2.9-xz.x*.69);
+   float speck=clamp((oldSoil-broadSoil)*2.4,-.18,.18);
+   float shoulderMask=1.-smoothstep(.44,.96,abs(vTrailCross)+edgePattern*.16+speck);
+   float endCover=smoothstep(.08,.58,vTrailTip-abs(vTrailCross)*.21+edgePattern*.13);
+   vec3 verge=terrainPaint(xz,0.,n,vec2(islandPatch,0.))
+      *mix(vec3(.73,1.11,.81),vec3(1.045,1.24,.68),smoothstep(.16,.86,islandPatch));
+   painted=mix(verge,pathBase,smoothstep(.12,.90,shoulderMask));
+   diffuseColor.a*=smoothstep(0.,.51,shoulderMask)*endCover;
 `;
-export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;cliff?:T.Texture;loam?:boolean};
+export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;loam?:boolean};
 export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false,withLoam=false):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
  const tile=async(name:string)=>{
@@ -89,8 +91,7 @@ export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=fa
   withCliffRelief?relief().catch(()=>undefined):undefined,
   withLoam?tile('island_loam_albedo.webp').catch(()=>undefined):undefined
  ]);
- if(loam)earth.dispose();
- return {grass,earth:loam??earth,cliff,loam:!!loam};
+ return {grass,earth:loam??earth,roadEarth:earth,cliff,loam:!!loam};
 }
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 // Same continuous variation as Map Baru, without inheriting its tree coordinates.
@@ -105,6 +106,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
  material.name=ISLAND_SURFACE_REVISION+' '+mode;
  material.onBeforeCompile=shader=>{
   shader.uniforms.grass={value:tiles.grass};shader.uniforms.earth={value:tiles.earth};
+  if(road)shader.uniforms.roadEarth={value:tiles.roadEarth??tiles.earth};
   if(relief) shader.uniforms.cliffRelief={value:tiles.cliff};
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
    varying vec3 islandWorld; varying vec3 islandNorm;
@@ -118,7 +120,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
    varying vec3 islandWorld; varying vec3 islandNorm;
    ${relief?'uniform sampler2D cliffRelief;':''}
-   ${road?'varying float vTrailCross; varying float vTrailTip;':''}
+   ${road?'uniform sampler2D roadEarth; varying float vTrailCross; varying float vTrailTip;':''}
    ${trail?'varying float vTrailWeight;':''}
   `+masterplanGroundPaint).replace('#include <map_fragment>',`#include <map_fragment>
    vec2 xz=islandWorld.xz;

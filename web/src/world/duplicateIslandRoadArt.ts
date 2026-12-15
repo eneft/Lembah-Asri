@@ -2,7 +2,7 @@ import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {CONCEPT_LANES} from './duplicateConceptLayout.ts';
 import {islandLandContains} from './duplicateIslandLayout.ts';
-export const ISLAND_VILLAGE_ROAD='konsep-lama-village-road-v1';
+export const ISLAND_VILLAGE_ROAD='konsep-lama-village-road-v2';
 const hash=(i:number)=>{const v=Math.sin(i*89.53+12.21)*18330.128;return v-Math.floor(v);};
 
 export function villageRoadSpan(x:number,z:number,width:number){
@@ -10,8 +10,8 @@ export function villageRoadSpan(x:number,z:number,width:number){
  return width*(1.012+.073*Math.sin(x*.69+z*.43)+.045*Math.cos(z*.91-x*.28));
 }
 export function villageRoadCrown(cross:number){
- const inner=Math.max(0,1-cross*cross);
- return .017*inner*inner;
+ void cross;
+ return 0;
 }
 /** A single batch of low, partially embedded stones on the shoulders.
  * None change the walking/collision mesh, wide market squares or bridge deck. */

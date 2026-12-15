@@ -1,9 +1,11 @@
+import {mountIslandMusic} from './duplicateIslandMusic.ts';
+import {ISLAND_ROUNDED_STONES,roundedIslandKitGeometry} from './duplicateIslandRoundedStones.ts';
 import {ISLAND_PUBLIC_RELEASE,applyIslandPublicRelease,getIslandPublicRelease} from './duplicateIslandPublicRelease.ts';
 import {ISLAND_VILLAGE_ROAD,mountVillageRoadChips,villageRoadCrown,villageRoadSpan} from './duplicateIslandRoadArt.ts';
 import {ISLAND_FALL_STONES} from './duplicateIslandFallStones.ts';
 import {ISLAND_HANGING_GRASS,mountIslandHangingGrass} from './duplicateIslandHangingGrass.ts';
 import {ISLAND_ROCK_ALBEDO,applyIslandRockArt,loadIslandRockArt} from './duplicateIslandRockArt.ts';
-import {ISLAND_RIVER_PAINT,loadIslandRiverArt} from './duplicateIslandRiverPaint.ts';
+import {ISLAND_RIVER_CONTINUITY,ISLAND_RIVER_PAINT,loadIslandRiverArt} from './duplicateIslandRiverPaint.ts';
 import {ISLAND_MATERIAL_ART,makeIslandMaterialArt} from './duplicateIslandMaterialArt.ts';
 import {ISLAND_CLINIC_REVISION,ISLAND_CLINIC_SPAWN,ISLAND_CLINIC_TARGET,ISLAND_PLAZA_REVISION,ISLAND_PLAZA_SPAWN,ISLAND_PLAZA_TARGET} from './duplicateIslandPlazaLayout.ts';
 import {applyIslandRanduBend,createIslandRanduBatch,frontTreeAlbedo,ISLAND_RANDU_REVISION,loadIslandRandu,prepareIslandRandu} from './duplicateIslandRandu.ts';
@@ -146,6 +148,7 @@ export async function mountDuplicateScene(root:HTMLElement){
  host.querySelector('nav')!.prepend(mapSwitch);
  const header=host.querySelector<HTMLElement>(':scope > header')!;
  if(fullIsland&&!studioMode){const link=document.createElement('a');link.href=STUDIO_MAPS[1].href;link.textContent='Edit di Studio';header.querySelector('nav')!.append(link);}
+ const music=fullIsland&&!studioMode?mountIslandMusic(header.querySelector('nav')!):undefined;
  const notice=host.querySelector<HTMLElement>('.dup-notice')!,viewButton=host.querySelector<HTMLButtonElement>('[data-view]')!,footer=host.querySelector('footer')!,touch=host.querySelector<HTMLElement>('.dup-controls')!;
  const dbg:Debug={status:'loading',loaded:0,actor:false,view:'overview',x:spawnPt.x,y:0,z:spawnPt.z};
  // Only exposed for diagnostics of this scene; there are no saves or release API calls here.
@@ -189,13 +192,17 @@ export async function mountDuplicateScene(root:HTMLElement){
   }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
   const islandTiles=await islandTilesReady;
   const rockArt=await rockArtReady;
-  const island=fullIsland?mountIsland(scene,lawn,islandTiles,sunShade,rockArt):undefined;
+  const softStones=sunShade&&query.get('rocks')!=='classic'&&query.get('roundstones')!=='classic';
+  const island=fullIsland?mountIsland(scene,lawn,islandTiles,sunShade,rockArt,softStones):undefined;
+  if(softStones)host.dataset.islandRoundedStones=ISLAND_ROUNDED_STONES;
   if(rockArt)host.dataset.islandRockAlbedo=ISLAND_ROCK_ALBEDO;
   if(islandTiles)host.dataset.islandSurface=ISLAND_SURFACE_REVISION;
   const riverArt=await riverArtReady;
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
   const softFalls=sunShade&&query.get('fallrocks')!=='classic'?lakeHillSurface:undefined;
-  const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade,riverArt,rockArt,softFalls):undefined;
+  const continuousWater=!!riverArt&&query.get('riverflow')!=='classic';
+  const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade,riverArt,rockArt,softFalls,softStones,continuousWater):undefined;
+  if(continuousWater)host.dataset.islandRiverContinuity=ISLAND_RIVER_CONTINUITY;
   if(softFalls)host.dataset.islandFallStones=ISLAND_FALL_STONES;
   if(lakeHillSurface&&sunShade&&query.get('cliffgrass')!=='classic'){
    const hang=mountIslandHangingGrass(scene,lakeHillSurface);
@@ -256,7 +263,7 @@ export async function mountDuplicateScene(root:HTMLElement){
     :solids.Pohon_Pisang_Tanpa_Buah;
    return [{type:'cylinder',center:[0,.68,0],radius:ISLAND_SPECIES[t.species].r,height:1.36}];
   }
-  const conceptHits=classic?mountDuplicateConceptDressing(scene,fullIsland):[];
+  const conceptHits=classic?mountDuplicateConceptDressing(scene,fullIsland,softStones,rockArt):[];
   if(island){
    const managedHits=new Set(managed?[...island.fishingHouses.map(h=>h.hit),...island.plaza.houseHit,...island.clinic.hits]:[]);
    conceptHits.push(...island.hit.filter(hit=>!managedHits.has(hit)));
@@ -280,11 +287,14 @@ export async function mountDuplicateScene(root:HTMLElement){
    let geometry=0,cutout=false;
    model.traverse(m=>{
     if(!(m instanceof T.Mesh))return;geometry++;m.castShadow=!/Awan|Permukaan_Air|Lumut|Jalan_Tanah|Rumput_Padang|Bukit_Latar|Lahan_Kebun/.test(name);m.receiveShadow=name!=='Awan'&&name!=='Permukaan_Air';
+    const roundKit=softStones&&(name==='Batu_Sungai'||name==='Batu_Darat');
+    if(roundKit)m.geometry=roundedIslandKitGeometry(name as 'Batu_Sungai'|'Batu_Darat');
     for(const mat of Array.isArray(m.material)?m.material:[m.material]){
      if(!(mat instanceof T.MeshStandardMaterial))continue;
      if(sunShade&&name==='Batu_Darat')mat.color.multiply(new T.Color().setRGB(1.08,1.025,.93));
      if(sunShade&&name==='Batu_Sungai')mat.color.multiply(new T.Color().setRGB(.83,.91,.95));
-     if(rockArt&&(name==='Batu_Sungai'||name==='Batu_Darat'||name==='Tebing_Tepian'))applyIslandRockArt(mat,rockArt,name!=='Batu_Darat');
+     if(roundKit){mat.map=null;mat.vertexColors=false;mat.color.set(name==='Batu_Sungai'?'#85877e':'#a09781');}
+     if(rockArt&&(name==='Batu_Sungai'||name==='Batu_Darat'||name==='Tebing_Tepian'))applyIslandRockArt(mat,rockArt,name!=='Batu_Darat',roundKit);
      if(mat.map){mat.map.anisotropy=anisotropy;if(mat.alphaTest>0){cutout=true;if(fullIsland&&name==='Pohon_Pisang_Tanpa_Buah')applyGreenPigment(mat);}}
      if(name==='Permukaan_Air'&&mat.map){mat.side=T.DoubleSide;mat.roughness=.8;mat.map.wrapS=T.RepeatWrapping;mat.map.wrapT=T.RepeatWrapping;if(classic){mat.map.repeat.set(2.25,2.1);mat.color.set('#9ce0df');mat.roughness=.46;softMap(mat,.65);}mat.map.needsUpdate=true;waterMaps.add(mat.map);}
     }
@@ -524,7 +534,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    function reset(checkpoint=false){const s=checkpoint&&lakeSafe?lakeSafe:spawn();body.setTranslation(s,true);body.setNextKinematicTranslation(s);vy=0;grounded=false;}
    actor.position.set(spawnPt.x,spawnHeight+.03,spawnPt.z);
    if(focusLake)actor.rotation.y=-Math.PI/2;
-   viewButton.disabled=false;viewButton.textContent='Jelajahi';viewButton.onclick=()=>setView(!follow);if(studioWalk)studioWalk.disabled=false;dbg.actor=true;
+   viewButton.disabled=false;viewButton.textContent='Jelajahi';viewButton.onclick=()=>{if(!follow)music?.startOnExplore();setView(!follow);};if(studioWalk)studioWalk.disabled=false;dbg.actor=true;
    const valid=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space']);
    addEventListener('keydown',e=>{
     if(studio&&!follow||!valid.has(e.code)||e.target instanceof HTMLElement&&['BUTTON','A','INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
