@@ -1,3 +1,4 @@
+import {ISLAND_MATERIAL_ART,makeIslandMaterialArt} from './duplicateIslandMaterialArt.ts';
 import {ISLAND_CLINIC_REVISION,ISLAND_CLINIC_SPAWN,ISLAND_CLINIC_TARGET,ISLAND_PLAZA_REVISION,ISLAND_PLAZA_SPAWN,ISLAND_PLAZA_TARGET} from './duplicateIslandPlazaLayout.ts';
 import {applyIslandRanduBend,createIslandRanduBatch,frontTreeAlbedo,ISLAND_RANDU_REVISION,loadIslandRandu,prepareIslandRandu} from './duplicateIslandRandu.ts';
 import {applyIslandBananaBase,ISLAND_BANANA_BASE,configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,ISLAND_SUN_SHADE_LOOK,islandBazaarLook,islandSunShadeLook,makeIslandBazaarGrade} from './duplicateIslandBazaarLook.ts';
@@ -150,6 +151,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   Object.assign(sun.shadow.camera,fullIsland?{left:-44,right:44,top:40,bottom:-42,near:.5,far:125}:{left:-24,right:24,top:23,bottom:-23,near:.5,far:82});
   sun.castShadow=true;sun.shadow.mapSize.set(fullIsland?2048:1536,fullIsland?2048:1536);sun.shadow.bias=-.00045;sun.shadow.normalBias=.032;sun.shadow.radius=2;sun.shadow.camera.updateProjectionMatrix();
   const grade=bazaarLook?makeIslandBazaarGrade(sunShade):undefined;
+  const materialArt=sunShade&&query.get('materials')!=='classic'?makeIslandMaterialArt():undefined;
   if(grade){configureIslandBazaarDaylight(scene,renderer,hemi,sun,sunShade);host.dataset.islandLook=sunShade?ISLAND_SUN_SHADE_LOOK:ISLAND_BAZAAR_LOOK;}
   const camera=new T.PerspectiveCamera(43,1,.15,fullIsland?360:140);
   const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.09;orbit.enablePan=false;orbit.maxPolarAngle=Math.PI*.464;orbit.minPolarAngle=.23;
@@ -363,10 +365,11 @@ export async function mountDuplicateScene(root:HTMLElement){
     testPlayer(){},testWalk:()=>viewButton.click(),
     focus(at,close){const delta=camera.position.clone().sub(orbit.target).normalize().multiplyScalar(close?15:24);
      overviewAt.copy(at);overviewAt.y+=1;overviewView.copy(delta);orbit.target.copy(overviewAt);frameOverview();},
-    markCaster(object){grade?.(object);renderer.shadowMap.needsUpdate=true;},onCollidersChanged(specs){activeStudioSolids=specs;colliderLayer?.replace(specs);}
+    markCaster(object){materialArt?.(object);grade?.(object);renderer.shadowMap.needsUpdate=true;},onCollidersChanged(specs){activeStudioSolids=specs;colliderLayer?.replace(specs);}
    });
    header.hidden=true;footer.hidden=true;host.dataset.studioMap='lama';
   }
+  if(materialArt){const count=materialArt(scene);if(count)host.dataset.islandMaterialArt=ISLAND_MATERIAL_ART;}
   grade?.(scene);
   dbg.status='ready';notice.hidden=true;renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);
   let animating=true,frame=0;let update=(dt:number)=>{void dt;};let last=performance.now();let time=0;
