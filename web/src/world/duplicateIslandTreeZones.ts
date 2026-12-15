@@ -5,6 +5,8 @@ import {lakeRadius,ISLAND_LAKE} from './duplicateIslandLake.ts';
 import {ISLAND_WATER_PATH} from './duplicateIslandWatershed.ts';
 
 export const ISLAND_TREE_ZONES_REVISION='konsep-lama-zonasi-pohon-v1';
+// The authored root footprint of the uploaded banana GLB at its reference scene scale.
+export const ISLAND_UPLOADED_BANANA_ROOT={type:'cylinder',center:[.075,.64,.008],radius:.30,height:1.25};
 export const ISLAND_SPECIES={
  randu:{label:'Pohon Randu',r:.51},mangga:{label:'Pohon Mangga',r:.23},nangka:{label:'Pohon Nangka',r:.19},
  pisang:{label:'Rumpun Pisang',r:.24},bambu:{label:'Rumpun Bambu',r:.42},elo:{label:'Pohon Elo',r:.28},

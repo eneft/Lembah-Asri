@@ -7,7 +7,7 @@ import {CONCEPT_SPAWN,CONCEPT_MOSQUE} from '../src/world/duplicateConceptLayout.
 import {FISHING_TRAILS,FISHING_VILLAGE,ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,ISLAND_LAKE_TRAIL,islandLandContains} from '../src/world/duplicateIslandLayout.ts';
 import {ISLAND_CLINIC,ISLAND_CLINIC_TRAIL,ISLAND_HEAD_HOUSE,ISLAND_PLAZA,ISLAND_PLAZA_RING,ISLAND_PLAZA_TRAILS} from '../src/world/duplicateIslandPlazaLayout.ts';
 import {createVillageClinicSlot,createVillageHeadHouseSlot} from '../src/world/duplicateIslandStudio.ts';
-import {ISLAND_SPECIES,islandZonedPlacements,islandZonedPlacementInfo} from '../src/world/duplicateIslandTreeZones.ts';
+import {ISLAND_SPECIES,ISLAND_UPLOADED_BANANA_ROOT,islandZonedPlacements,islandZonedPlacementInfo} from '../src/world/duplicateIslandTreeZones.ts';
 import {mountIsland} from '../src/world/duplicateIsland.ts';
 import {mountDuplicateConceptDressing} from '../src/world/duplicateConceptDressing.ts';
 
@@ -52,7 +52,7 @@ test('all six zones form one walkable island with an open river mouth and coast'
  for(const hit of dressing)box(hit.x,hit.y,hit.z,hit.hx,hit.hy,hit.hz,hit.yaw);
  Object.assign(catalog,{
   Pohon_Besar:[{type:'cylinder',center:[.1125,1.3685,.0358],radius:.51,height:2.42}],
-  Pohon_Pisang_Tanpa_Buah:[{type:'cylinder',center:[.064,.7117,.1552],radius:.24,height:1.4}],
+  Pohon_Pisang_Tanpa_Buah:[ISLAND_UPLOADED_BANANA_ROOT],
   Bedengan_Sayur:[{type:'box',center:[0,.07,0],halfExtents:[1.66,.12,1.33]}],
   Bangku_Kayu:[{type:'box',center:[0,.41,0],halfExtents:[.56,.41,.24]}],
  });

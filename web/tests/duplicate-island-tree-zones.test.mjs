@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {islandZonedTrees,islandZonedPlacements,needsZonedTreeKit,islandTreeSite} from '../src/world/duplicateIslandTreeZones.ts';
+import {ISLAND_SPECIES,ISLAND_UPLOADED_BANANA_ROOT,islandZonedTrees,islandZonedPlacements,needsZonedTreeKit,islandTreeSite} from '../src/world/duplicateIslandTreeZones.ts';
 import {islandPlacements} from '../src/world/duplicateIslandLayout.ts';
 import {FISHING_PALMS} from '../src/world/duplicateFishingVillage.ts';
 import {islandStudioObjectId} from '../src/world/duplicateIslandStudio.ts';
@@ -33,5 +33,21 @@ test('zoned trunks stay out of the trails, channels, rice bed interiors and jett
   assert.ok(water>-.016,where+' water '+water);
   assert.ok(!(x>19.55&&x<27.4&&z>-25&&z<-11.5),where);
   assert.ok(!(Math.abs(x+30.4)<2&&z>46&&z<50),where);
+ }
+});
+
+
+test('six original banana sites keep the yard and village routes clear',()=>{
+ const banana=islandZonedTrees.filter(t=>t.species==='pisang');
+ assert.equal(banana.length,6);
+ assert.deepEqual(banana.reduce((counts,t)=>(counts[t.zone]=(counts[t.zone]??0)+1,counts),{}),{pekarangan:5,pasar:1});
+ assert.equal(new Set(banana.map(t=>t.placement.yaw)).size,6);
+ for(const tree of banana){
+  const {x,z,scale}=tree.placement;
+  // Radius and root offset of the textured GLB versus the zoned-tree base radius.
+  const {center,radius}=ISLAND_UPLOADED_BANANA_ROOT;
+  const extra=(radius+Math.hypot(center[0],center[2])-ISLAND_SPECIES.pisang.r)*scale;
+  const site=islandTreeSite(tree);
+  assert.ok(site.onLand&&site.trail>extra&&site.water>extra,`banana at ${x},${z} stays clear after the model swap`);
  }
 });

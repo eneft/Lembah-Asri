@@ -24,7 +24,7 @@ import {inLakeDeepWater} from './duplicateIslandLake.ts';
 import {FISHING_VILLAGE_START,ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight} from './duplicateIslandLayout.ts';
 import {mountIsland,sampleIslandHill} from './duplicateIsland.ts';
 import {createIslandCrown,createIslandRootGrass,islandCrownProfile,isLakeRootTree,fitIslandLakeRoots,type IslandRootGrass} from './duplicateIslandVegetation.ts';
-import {ISLAND_SPECIES,ISLAND_TREE_ZONES_REVISION,islandZonedPlacements,islandZonedPlacementInfo,islandZonedTrees,needsZonedTreeKit} from './duplicateIslandTreeZones.ts';
+import {ISLAND_SPECIES,ISLAND_TREE_ZONES_REVISION,ISLAND_UPLOADED_BANANA_ROOT,islandZonedPlacements,islandZonedPlacementInfo,islandZonedTrees,needsZonedTreeKit} from './duplicateIslandTreeZones.ts';
 import {createIslandZonedTreeFactory} from './duplicateIslandZonedTrees.ts';
 import {mountIslandWatershed} from './duplicateIslandWater.ts';
 import type {mountMasterplanStudio} from './masterplanStudio.ts';
@@ -162,8 +162,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   let lawn:T.Texture|undefined;
   if(classic&&!fullIsland)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
   const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy())).catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
-  const yardBananaPlacement=fullIsland?placements.find(p=>p.asset==='Pohon_Pisang_Tanpa_Buah'&&p.x===-10.9&&p.z===12.1):undefined;
-  const yardBananaReady=yardBananaPlacement?new GLTFLoader().loadAsync('./models/duplicate-scene/Pohon_Pisang_Pekarangan.glb').then(({scene:source})=>{
+  const yardBananaReady=fullIsland?new GLTFLoader().loadAsync('./models/duplicate-scene/Pohon_Pisang_Pekarangan.glb').then(({scene:source})=>{
    const visual=new T.Group();
    source.scale.setScalar(3.15);
    source.traverse(node=>{if(node instanceof T.Mesh){node.castShadow=true;node.receiveShadow=true;}});
@@ -215,13 +214,13 @@ export async function mountDuplicateScene(root:HTMLElement){
    Bangku_Kayu:[{type:'box',center:[0,.41,0],halfExtents:[.56,.41,.24]}]
   };
   const yardBanana=await yardBananaReady;
-  if(yardBanana)host.dataset.islandYardBanana='pisang-pekarangan-glb-v1';
+  let yardBananaCount=0;
   const treeFactory=fullIsland?createIslandZonedTreeFactory():undefined;
   function placementSolids(p:typeof placements[number]):readonly IslandShape[]{
    const t=fullIsland?islandZonedPlacementInfo.get(p):undefined;
    if(!t||t.species==='randu')return solids[p.asset]??[];
-   if(t.species==='pisang')return p===yardBananaPlacement&&yardBanana
-    ?[{type:'cylinder',center:[.075,.64,.008],radius:.30,height:1.25}]
+   if(t.species==='pisang')return yardBanana
+    ?[ISLAND_UPLOADED_BANANA_ROOT]
     :solids.Pohon_Pisang_Tanpa_Buah;
    return [{type:'cylinder',center:[0,.68,0],radius:ISLAND_SPECIES[t.species].r,height:1.36}];
   }
@@ -275,7 +274,8 @@ export async function mountDuplicateScene(root:HTMLElement){
    if(fullIsland&&islandTiles&&p.asset==='Jalan_Tanah')continue;
    if(classic&&tinyDecor.has(p.asset)){let a=clustered.get(p.asset);if(!a){a=[];clustered.set(p.asset,a);}a.push(p);continue;}
    const t=fullIsland?islandZonedPlacementInfo.get(p):undefined;
-   const originalBanana=p===yardBananaPlacement&&yardBanana;
+   const originalBanana=t?.species==='pisang'?yardBanana:undefined;
+   if(originalBanana)yardBananaCount++;
    let base=originalBanana||bases.get(p.asset)!;
    let courtyardReplacement=false;
    if(t&&treeFactory){
@@ -306,6 +306,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    if(courtyardReplacement){courtyard?.add(mesh);randuBatch?.add(mesh);}
    if(p.asset==='Awan')clouds.push({m:mesh,x:p.x});
   }
+  if(yardBananaCount){host.dataset.islandYardBanana='pisang-pekarangan-tersebar-v2';host.dataset.islandYardBananaCount=String(yardBananaCount);}
   if(randuBatch){host.dataset.islandRandu=ISLAND_RANDU_REVISION;host.dataset.islandRanduCount=String(randuBatch.count);host.dataset.islandRanduBendCount=String(randuProfiles.size);host.dataset.islandRanduNear=String(randuBatch.update(camera));}
   if(fullIsland){
    host.dataset.islandTreeZones=ISLAND_TREE_ZONES_REVISION;
