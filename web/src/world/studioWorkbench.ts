@@ -8,7 +8,7 @@ const mapIcon=icon('<path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/>
 const sliders=icon('<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="#262c36"/><circle cx="15" cy="12" r="2" fill="#262c36"/><circle cx="10" cy="17" r="2" fill="#262c36"/>');
 const search=icon('<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>');
 
-export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,map:StudioMap='baru'){
+export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,map:StudioMap='baru',allowIslandTerrain=false){
  const panel=document.createElement('section');
  panel.className='studio-workbench';
  panel.setAttribute('aria-label','Studio Lembah Asri');
@@ -152,7 +152,8 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
  }
  if(map==='lama'){
   q('.sw-brand small').textContent='KONSEP LAMA';
-  for(const selector of ['[data-publish]','.sw-review','[data-publish-history]','[data-property-tab="terrain"]','[data-property-tab="animation"]'])q(selector).hidden=true;
+  for(const selector of ['[data-publish]','.sw-review','[data-publish-history]','[data-property-tab="animation"]'])q(selector).hidden=true;
+  if(!allowIslandTerrain)q('[data-property-tab="terrain"]').hidden=true;
   q('[data-island-cloud]').hidden=false;
   q('[data-island-publish]').hidden=false;
   const reset=q('[data-discard-draft]');reset.textContent='Reset draf lokal Konsep Lama';

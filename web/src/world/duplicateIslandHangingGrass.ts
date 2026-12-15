@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {islandMeadowClear} from './duplicateIslandMeadow.ts';
-export const ISLAND_HANGING_GRASS='konsep-lama-cliff-hanging-grass-v1';
+export const ISLAND_HANGING_GRASS='konsep-lama-cliff-hanging-grass-v2';
 
 const rand=(n:number)=>{const r=Math.sin(n*42.197+13.81)*15439.83;return r-Math.floor(r);};
 const rootCol=new T.Color('#526337'),tipCol=new T.Color('#88a947');
@@ -38,9 +38,11 @@ export function mountIslandHangingGrass(parent:T.Scene,surface:(x:number,z:numbe
  const hue=new T.Color();
  for(const {x,y,z,dx,dz,seed} of crests)for(let blade=0;blade<(rand(seed+231)>.44?5:4);blade++){
   const q=seed+blade*975,off=(blade-2)*.087+(rand(q+88)-.5)*.058;
-  const ox=x-dz*off,oz=z+dx*off;
+  // Blend to the upright meadow just behind the crest; never plant a free-floating curtain.
+  const upright=blade===0,back=upright?.12:0;
+  const ox=x-dz*off-dx*back,oz=z+dx*off-dz*back;
   const root=surface(ox,oz)+.018;
-  const reach=.33+rand(q+23)*.37,hang=.23+rand(q+71)*.51;
+  const reach=upright?.14+rand(q+23)*.14:.29+rand(q+23)*.32,hang=.22+rand(q+71)*.38;
   const w=.034+rand(q+96)*.037,splay=(rand(q+107)-.5)*.18;
   const at=pos.length/3;
   for(let j=0;j<4;j++){
@@ -48,7 +50,7 @@ export function mountIslandHangingGrass(parent:T.Scene,surface:(x:number,z:numbe
    const travel=reach*f;
    const drift=f*f*splay;
    const X=ox+dx*travel-dz*drift,Z=oz+dz*travel+dx*drift;
-   const shapeY=root+.12*Math.sin(Math.PI*f)-hang*Math.pow(f,1.52);
+   const shapeY=upright?root+(.16+rand(q+55)*.13)*f:root+.12*Math.sin(Math.PI*f)-hang*Math.pow(f,1.52);
    const Y=Math.max(shapeY,surface(X,Z)+.038+.06*f);
    const half=w*(j===3?.035:1-f*.81);
    hue.copy(rootCol).lerp(tipCol,.18+f*.66).multiplyScalar(.85+rand(q+191)*.23);

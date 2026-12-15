@@ -4,7 +4,7 @@ import {createStudioTransformGizmo,type StudioGizmoMode} from './studioTransform
 import {createStudioDraftGuard} from './studioDraftGuard.ts';
 import {createStudioObjectHistory} from './studioObjectHistory.ts';
 import {createStudioWorkbench} from './studioWorkbench.ts';
-import {emptyRelease,isStudioMaterialMode,studioCopySource,STUDIO_COPY_LIMIT,STUDIO_HEIGHT_LIMIT,type ReleaseTerrainPaint} from './studioReleaseData.ts';
+import {emptyRelease,validateTerrainPaint,isStudioMaterialMode,studioCopySource,STUDIO_COPY_LIMIT,STUDIO_HEIGHT_LIMIT,type ReleaseTerrainPaint} from './studioReleaseData.ts';
 import {getPublishedRelease,loadPublishedStudioModel,openReleasePortal,readReleaseClip,serializeReleaseClip,RELEASE_ORIGIN,type ActiveRelease} from './studioReleaseClient.ts';
 
 import {diffStudioDraft,type CompareDraft,type CompareObject} from './studioCompare.ts';
@@ -16,6 +16,9 @@ import * as THREE from 'three';
 import {mountStudioContourBrush} from './studioContourBrush.ts';
 import type {StudioContourLayer} from './studioContourLayer.ts';
 import {studioPaintHit} from './studioTerrainBrushHit.ts';
+import {islandLandContains} from './duplicateIslandLayout.ts';
+import {ISLAND_LAKE,lakeRadius} from './duplicateIslandLake.ts';
+import {nearestHeadwater} from './duplicateIslandWatershed.ts';
 import {mountStudioTerrainBrush} from './studioTerrainBrush.ts';
 import type {StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {STUDIO_SCALE_LIMIT,STUDIO_GLB_SCALE_LIMIT,STUDIO_MODEL_BYTES,STUDIO_PROP_LIMIT,STUDIO_HASH,studioGlbHash,studioPropId} from './studioAssetData.ts';
@@ -59,7 +62,7 @@ export function mountMasterplanStudio(o:{
 }){
  const map=o.map??'baru',island=map==='lama';
  const copySource=island?islandStudioCopySource:studioCopySource;
- const workbench=createStudioWorkbench(o.host,o.viewTools,map),panel=workbench.panel;
+ const workbench=createStudioWorkbench(o.host,o.viewTools,map,!!o.terrainPaint),panel=workbench.panel;
  o.host.dataset.studioView='draft';
  const q=<T extends HTMLElement>(sel:string)=>panel.querySelector<T>(sel)!;
  const slot=q<HTMLSelectElement>('[data-slot]'),clip=q<HTMLSelectElement>('[data-clip]'),file=q<HTMLInputElement>('[data-file]'),note=q('[data-note]'),place=q<HTMLButtonElement>('[data-place]');
@@ -667,8 +670,17 @@ export function mountMasterplanStudio(o:{
  quickDuplicate.onclick=()=>{if(contextSlot&&canQuickEdit()&&!quickDuplicate.disabled){slot.value=contextSlot;closeQuickMenu();duplicate.click();}};
  quickDelete.onclick=()=>{if(contextSlot&&canQuickEdit()&&!quickDelete.disabled&&!draft[contextSlot]?.deleted){slot.value=contextSlot;closeQuickMenu();remove.click();}};
  const brushPanel=q<HTMLDetailsElement>('[data-terrain-paint]');
- const terrainBrush=o.terrainPaint?mountStudioTerrainBrush({container:brushPanel,canvas:o.canvas,scene:o.scene,surface:(x,z)=>Math.max(o.surface(x,z),o.paintBankHeight?.(x,z)??-Infinity),terrain:o.terrainPaint,onDirty:()=>guard.markDirty(),
-  hit:(event,bankOnly)=>{o.camera.updateMatrixWorld();aim(event);return studioPaintHit(ray,o.ground,o.paintBank,bankOnly);},canEdit:()=>!busy&&!playing&&!liveView,
+ const terrainBrush=o.terrainPaint?mountStudioTerrainBrush({container:brushPanel,canvas:o.canvas,scene:o.scene,surface:(x,z)=>Math.max(o.surface(x,z),o.paintBankHeight?.(x,z)??-Infinity),terrain:o.terrainPaint,bankTools:!island,onDirty:()=>guard.markDirty(),
+  hit:(event,bankOnly)=>{o.camera.updateMatrixWorld();aim(event);
+   if(!island||!o.pickGround)return studioPaintHit(ray,o.ground,o.paintBank,bankOnly);
+   if(bankOnly)return;
+   const hit=ray.intersectObjects(o.pickGround,false)[0]?.point;
+   if(!hit||!islandLandContains(hit.x,hit.z))return;
+   const stream=nearestHeadwater(hit.x,hit.z);
+   if(lakeRadius(hit.x,hit.z)<1&&hit.y<ISLAND_LAKE.y+.015)return;
+   if(stream.distance<stream.width&&hit.y<stream.y+.025)return;
+   return hit;
+  },canEdit:()=>!busy&&!playing&&!liveView,
   enabled(){contourBrush?.disable();release();placing=false;place.textContent='Pilih titik di map';},note(message){note.textContent=message;}
  }):undefined;
  brushPanel.hidden=!terrainBrush;
@@ -769,13 +781,14 @@ export function mountMasterplanStudio(o:{
  };
  if(island){
   type OnlineEntry=Omit<Draft[string],'asset'> & {assetName?:string};
-  let recentlySent:{revision:number;objects:Draft}|undefined;
+  let recentlySent:{revision:number;objects:Draft;terrain?:ReleaseTerrainPaint|null}|undefined;
   const cloud=q<HTMLButtonElement>('[data-island-cloud]');
   const portal=createIslandDraftPortal({
    note:message=>{note.textContent=message;},
    async snapshot(){
     if(busy||playerBusy||playing||liveView)throw Error('Selesaikan edit atau Uji jalan dulu, lalu simpan lagi.');
-    finishField();release();
+    finishField();release();terrainBrush?.stop();
+    const terrain=o.terrainPaint?.encode();
     const revision=guard.revision;
     const current=Object.fromEntries(Object.entries(draft).filter(([id,p])=>(!copySource(id)&&!studioPropId(id))||!p.deleted));
     const objects:Record<string,OnlineEntry>={},files:Record<string,File>={};
@@ -792,8 +805,8 @@ export function mountMasterplanStudio(o:{
       objects[id]={...state,model:hash,assetName:asset.name.slice(0,-4).slice(0,251)+'.glb'};
      }else objects[id]=state;
     }
-    recentlySent={revision,objects:current};
-    return {draft:{schema:1,objects},files};
+    recentlySent={revision,objects:current,terrain};
+    return {draft:{schema:1,objects,terrain},files};
    },
    saved(changedAt){
     const sent=recentlySent;recentlySent=undefined;
@@ -802,13 +815,13 @@ export function mountMasterplanStudio(o:{
     // Serialize the matching snapshot locally only while no other editor transaction is running.
     if(busy)return;
     busy=true;
-    void storage(map,{objects:sent.objects,player:{}}).then(()=>guard.markSaved(sent.revision)).catch(()=>{
+    void storage(map,{objects:sent.objects,player:{},terrain:sent.terrain}).then(()=>guard.markSaved(sent.revision)).catch(()=>{
      note.textContent='Draf online tersimpan, tetapi salinan di browser gagal disimpan.';
     }).finally(()=>{busy=false;show();});
    },
    async restore(raw,rawFiles){
     if(busy||playerBusy||playing||liveView)throw Error('Kembali ke mode edit sebelum membuka draf online.');
-    const incoming=raw as {schema?:number;objects?:Record<string,OnlineEntry>}|null;
+    const incoming=raw as {schema?:number;objects?:Record<string,OnlineEntry>;terrain?:unknown}|null;
     if(incoming?.schema!==1||!incoming.objects||!rawFiles||typeof rawFiles!=='object')throw Error('Format draf online tidak valid.');
     finishField();release();
     if(!window.confirm('Buka draf online dan ganti draf lokal Konsep Lama di perangkat ini? Perubahan lokal yang belum disimpan online akan tertimpa.'))throw Error('Pemuatan dibatalkan. Draf lokal tetap utuh.');
@@ -829,7 +842,8 @@ export function mountMasterplanStudio(o:{
       }
       objects[id]={...state,asset};
      }
-     await storage(map,{objects,player:{}});guard.dispose();
+     const terrain=incoming.terrain==null?incoming.terrain as null|undefined:validateTerrainPaint(incoming.terrain);
+     await storage(map,{objects,player:{},terrain});guard.dispose();
      window.setTimeout(()=>window.location.reload(),100);
     }catch(e){busy=false;panel.inert=false;show();throw e;}
    }

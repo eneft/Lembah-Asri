@@ -2,6 +2,14 @@ import * as T from 'three';
 export const ISLAND_RIVER_PAINT='konsep-lama-river-map-baru-v1';
 export const ISLAND_RIVER_CONTINUITY='konsep-lama-water-continuity-v1';
 export const ISLAND_FRESHWATER_BASE='vec3(.038,.179,.197)';
+export const ISLAND_FRESHWATER_PIGMENT_GLSL=`
+vec3 islandFreshwaterPigment(sampler2D paintTexture, float across, float along, float seconds){
+ float drift=along-seconds*.35;
+ float wave=sin(drift*4.+across*6.+sin(along*1.8-seconds));
+ vec3 art=texture2D(paintTexture,vec2(.5+.48*across+.009*wave,drift*.13+.009*sin(7.*across+along-seconds))).rgb;
+ return mix(${ISLAND_FRESHWATER_BASE},art,.52);
+}
+`;
 export const MAP_BARU_WATER_ART=[
  'creek_water_painterly_illustrated.webp',
  'creek_cobbles.webp',
@@ -36,13 +44,14 @@ export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},contin
    uniform float time;
    uniform sampler2D paint,bed,foam;
    varying vec2 course;varying vec3 riverPoint;
+   ${ISLAND_FRESHWATER_PIGMENT_GLSL}
    void main(){
     float x=course.y*2.-1.,s=course.x,drift=s-time*.35;
     float wave=sin(drift*4.+x*6.+sin(s*1.8-time));
     float edge=smoothstep(.42,.91,abs(x)+.015*wave);
     vec3 art=texture2D(paint,vec2(.5+.48*x+.009*wave,drift*.13+.009*sin(7.*x+s-time))).rgb;
     vec3 gravel=texture2D(bed,vec2(x*1.6,s*.29)+.004*wave).rgb;
-    vec3 pool=mix(${continuous?ISLAND_FRESHWATER_BASE:'vec3(.026,.142,.157)'},art,.52);
+    vec3 pool=${continuous?'islandFreshwaterPigment(paint,x,s,time)':'mix(vec3(.026,.142,.157),art,.52)'};
     vec3 shallows=mix(vec3(.125,.345,.312),gravel*vec3(.56,.80,.74),.40);
     vec3 c=mix(pool,shallows,edge*.81);
     ${continuous?`// Keep the gravel under the shallows. The center loses substrate color

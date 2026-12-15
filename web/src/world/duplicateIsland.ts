@@ -301,5 +301,5 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
   if(coast)applyIslandRockArt(coast.material,rockArt,true,softStones);
   if(field)applyIslandRockArt(field.material,rockArt,false,softStones);
  }
- return {hit,colliders,groundMeshes,plaza,clinic,fishingHouses:fishing.houses,tickFishing:fishing.tick};
+ return {hit,colliders,groundMeshes,sea,plaza,clinic,fishingHouses:fishing.houses,tickFishing:fishing.tick};
 }

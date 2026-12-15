@@ -5,7 +5,7 @@ import type {ReleaseTerrainPaint} from './studioReleaseData.ts';
 
 export function mountStudioTerrainBrush(o:{
  container:HTMLElement;canvas:HTMLCanvasElement;scene:THREE.Scene;surface:(x:number,z:number)=>number;
- terrain:StudioTerrainLayer;hit:(event:PointerEvent,bankOnly?:boolean)=>THREE.Vector3|undefined;
+ terrain:StudioTerrainLayer;bankTools?:boolean;hit:(event:PointerEvent,bankOnly?:boolean)=>THREE.Vector3|undefined;
  onDirty?:()=>void;canEdit:()=>boolean;enabled:()=>void;note:(message:string)=>void;
 }){
  const field=o.container;
@@ -25,7 +25,7 @@ export function mountStudioTerrainBrush(o:{
   </label>
   <button type="button" data-paint-undo>Urungkan cat</button> <button type="button" data-paint-redo>Ulangi cat</button>
   <button type="button" data-paint-clear>Pulihkan semua tekstur</button>
-  <p style="margin:4px 0">Seret di tanah atau tepian sungai untuk mengecat. Klik kanan + seret untuk geser kamera. Tanah basah dan Kerikil hanya untuk tepian di atas air. Kuas tidak mengubah bentuk terrain atau objek.</p>`;
+  <p style="margin:4px 0">Seret di tanah untuk mengecat. Klik kanan + seret untuk geser kamera. ${o.bankTools===false?'':'Tanah basah dan Kerikil hanya untuk tepian di atas air. '}Kuas tidak mengubah bentuk terrain atau objek.</p>`;
  const q=<T extends HTMLElement>(key:string)=>field.querySelector<T>('[data-paint-'+key+']')!;
  const enable=q<HTMLInputElement>('enable'),layer=q<HTMLSelectElement>('layer'),size=q<HTMLInputElement>('size');
  const strength=q<HTMLInputElement>('strength'),hardness=q<HTMLInputElement>('hardness');

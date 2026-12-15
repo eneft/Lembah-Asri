@@ -8,7 +8,7 @@ import {CONCEPT_HOUSE} from '../src/world/duplicateConceptLayout.ts';
 import {islandPaintedRiver,MAP_BARU_WATER_ART} from '../src/world/duplicateIslandRiverPaint.ts';
 import {watershedGeometry,mountIslandWatershed} from '../src/world/duplicateIslandWater.ts';
 
-test('long tufts grow on hill and yard without escaping footpath, house or water masks',()=>{
+test('long hill tufts and short roadside tufts stay outside path, house and water',()=>{
  const g=islandHillGeometry(),height=sampleIslandHill(g);
  const a=islandGrassFringe(height);
  assert.ok(a.length>=60&&a.length<=344);
@@ -17,7 +17,7 @@ test('long tufts grow on hill and yard without escaping footpath, house or water
  for(const p of a){
   assert.ok(islandMeadowClear(p.x,p.z));
   assert.ok(Math.abs(height(p.x,p.z)-p.y)<.06);
-  assert.ok(p.height>=.23&&p.height<=.68);
+  assert.ok(p.height>=.10&&p.height<=.68);
  }
  assert.deepEqual(a,islandGrassFringe(height));
 });

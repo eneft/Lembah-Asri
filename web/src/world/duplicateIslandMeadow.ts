@@ -1,16 +1,17 @@
+import {maskMeadowMaterial,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {inVillagePlazaHardscape} from './duplicateIslandPlazaLayout.ts';
 import * as T from 'three';
 import {accentGeometry,createMeadowBladeMaterial,masterplanBladeGeometry} from './masterplanMeadow.ts';
 import {islandMeadowPatch,islandMeadowPigment} from './duplicateIslandSurfaceArt.ts';
 import {CONCEPT_LANES,CONCEPT_HOUSE,CONCEPT_PEN} from './duplicateConceptLayout.ts';
-import {ISLAND_NORTH_PATH,ISLAND_LAKE_TRAIL,ISLAND_TRAILS,ISLAND_WORLD,fishingBeach,islandLandContains} from './duplicateIslandLayout.ts';
+import {ISLAND_NORTH_PATH,ISLAND_NORTH_PATH_WIDTH,ISLAND_LAKE_TRAIL,ISLAND_LAKE_TRAIL_WIDTH,ISLAND_TRAILS,ISLAND_WORLD,fishingBeach,islandLandContains} from './duplicateIslandLayout.ts';
 import {lakeRadius} from './duplicateIslandLake.ts';
 import {nearestHeadwater} from './duplicateIslandWatershed.ts';
 import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
 import type {IslandRootGrass} from './duplicateIslandVegetation.ts';
 
 type Point=[number,number];
-const tracks=[...CONCEPT_LANES.slice(0,-1),...ISLAND_TRAILS,{points:ISLAND_NORTH_PATH,width:.72},{points:ISLAND_LAKE_TRAIL,width:.71}]
+const tracks=[...CONCEPT_LANES.slice(0,-1),...ISLAND_TRAILS,{points:ISLAND_NORTH_PATH,width:ISLAND_NORTH_PATH_WIDTH},{points:ISLAND_LAKE_TRAIL,width:ISLAND_LAKE_TRAIL_WIDTH}]
  .flatMap(({points,width})=>points.slice(1).map((end,i)=>({start:points[i],end,width})));
 function lineDistance(x:number,z:number,a:Point,b:Point){
  const vx=b[0]-a[0],vz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*vx+(z-a[1])*vz)/Math.max(.001,vx*vx+vz*vz)));
@@ -68,7 +69,7 @@ export function islandGrassFringe(surface:(x:number,z:number)=>number){
   if(!type||used[type]>=limits[type])return;
   const key=Math.floor(x*2)+':'+Math.floor(z*2);
   if(occupied.has(key))return;occupied.add(key);used[type]++;
-  const tall=.28+noise(i+563)*(type==='cliff'?.35:.24);
+  const tall=type==='cliff'?.30+noise(i+563)*.32:.13+noise(i+563)*.14;
   const height=tall*(.83+.23*islandMeadowPatch(x,z));
   roots.push({x,y:y-.038,z,height,width:.75+.63*noise(i+446),yaw:noise(i+91)*Math.PI*2});
  }
@@ -85,11 +86,55 @@ export function islandGrassFringe(surface:(x:number,z:number)=>number){
  }
  return roots;
 }
-export function mountIslandMeadow(scene:T.Scene,surface:(x:number,z:number)=>number,grass:readonly (DuplicatePlacement|IslandRootGrass)[],flowers:readonly DuplicatePlacement[],shrubs:readonly DuplicatePlacement[],withFringe=false){
+export function islandLushGrass(surface:(x:number,z:number)=>number){
+ const out:ArtRoot[]=[];
+ const domains=[{x0:CONCEPT_HOUSE.x-10,x1:CONCEPT_HOUSE.x+3,z0:CONCEPT_HOUSE.z-12,z1:CONCEPT_HOUSE.z-4.6,max:134,stride:.48},
+  {x0:-57,x1:-13,z0:-60,z1:-8,max:500,stride:.75}];
+ for(const [zone,d] of domains.entries()){
+  let count=0;
+  for(let z=d.z0,j=0;z<d.z1&&count<d.max;z+=d.stride)for(let x=d.x0;x<d.x1&&count<d.max;x+=d.stride,j++){
+   const seed=j+zone*4409,px=x+(noise(seed+7)-.5)*d.stride,pz=z+(noise(seed+43)-.5)*d.stride;
+   const patch=islandMeadowPatch(px*.92,pz*.88);
+   if(noise(seed+41)>.16+patch*.42||!islandMeadowClear(px,pz))continue;
+   const w=nearestHeadwater(px,pz),y=surface(px,pz);
+   if(y<-.045||zone===1&&y<1.4||w.distance<w.width+.9&&y<w.y+.13)continue;
+   if(Math.hypot(surface(px+.30,pz)-surface(px-.30,pz),surface(px,pz+.30)-surface(px,pz-.30))>.46)continue;
+   const yaw=.49+.50*Math.sin(px*.16+pz*.18)+.54*(noise(seed+79)-.5);
+   out.push({x:px,y:y-.023,z:pz,height:.25+.31*noise(seed+88),width:.70+.48*noise(seed+114),yaw});
+   count++;
+  }
+ }
+ return out;
+}
+export function islandTrailFlowers(surface:(x:number,z:number)=>number){
+ const bunches:DuplicatePlacement[]=[];
+ const hills=[...ISLAND_TRAILS.filter(t=>t.hill),{points:ISLAND_NORTH_PATH,width:ISLAND_NORTH_PATH_WIDTH},{points:ISLAND_LAKE_TRAIL,width:ISLAND_LAKE_TRAIL_WIDTH}];
+ for(const [line,{points,width}] of hills.entries()){
+  for(let j=1;j<points.length&&bunches.length<48;j++){
+   const [ax,az]=points[j-1],[bx,bz]=points[j],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
+   const seed=line*281+j*41;
+   if(len<1.35||noise(seed+2)<.54)continue;
+   const t=.30+.43*noise(seed+11),side=noise(seed+3)>.5?1:-1;
+   const offset=side*(width+.72+.18*noise(seed+72));
+   const x=ax+t*dx-offset*dz/len,z=az+t*dz+offset*dx/len;
+   for(let k=0;k<3&&bunches.length<48;k++){
+    const px=x+(noise(seed+80+k)-.5)*.85,pz=z+(noise(seed+70+k)-.5)*.85;
+    if(!islandMeadowClear(px,pz))continue;
+    const y=surface(px,pz),w=nearestHeadwater(px,pz);
+    if(y<.10||w.distance<w.width+.8||Math.abs(y-surface(px+.20,pz+.20))>.26)continue;
+    bunches.push({asset:'Bunga_Liar',x:px,y,z:pz,yaw:noise(seed+91+k)*6.28,scale:.51+.21*noise(seed+81+k),sx:1,sz:1});
+   }
+  }
+ }
+ return bunches;
+}
+export function mountIslandMeadow(scene:T.Scene,surface:(x:number,z:number)=>number,grass:readonly (DuplicatePlacement|IslandRootGrass)[],flowers:readonly DuplicatePlacement[],shrubs:readonly DuplicatePlacement[],withFringe=false,paint?:StudioTerrainLayer){
  const group=new T.Group();group.name='Konsep Lama • rumput Map Baru';scene.add(group);
  const fringe=withFringe?islandGrassFringe(surface):[];
- const roots=[...islandMeadowRoots(surface,grass),...fringe];
+ const lush=withFringe?islandLushGrass(surface):[];
+ const roots=[...islandMeadowRoots(surface,grass),...fringe,...lush];
  const {material,wind}=createMeadowBladeMaterial(),dummy=new T.Object3D(),color=new T.Color(),tile=13;
+ if(paint)maskMeadowMaterial(material,paint);
  const geom=Array.from({length:4},(_,v)=>[masterplanBladeGeometry(v,0),masterplanBladeGeometry(v,2)]);
  const bins=new Map<string,{x:number;z:number;items:ArtRoot[];variant:number}>();
  for(const p of roots){
@@ -106,8 +151,9 @@ export function mountIslandMeadow(scene:T.Scene,surface:(x:number,z:number)=>num
   mesh.name='Island matched meadow chunk';group.add(mesh);
   return {mesh,b,near:false};
  });
+ const trailFlowers=withFringe?islandTrailFlowers(surface):[];
  const accents=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});
- for(const [kind,list] of [['flower',flowers],['leaf',shrubs]] as const){
+ for(const [kind,list] of [['flower',[...flowers,...trailFlowers]],['leaf',shrubs]] as const){
   const count=kind==='flower'?6:1;
   const items=list.filter(p=>islandLandContains(p.x,p.z)&&lakeRadius(p.x,p.z)>1.035);
   for(let v=0;v<count;v++){
@@ -122,7 +168,7 @@ export function mountIslandMeadow(scene:T.Scene,surface:(x:number,z:number)=>num
    mesh.computeBoundingSphere();group.add(mesh);
   }
  }
- return {roots:roots.length,fringe:fringe.length,update(camera:T.Camera,time:number){
+ return {roots:roots.length,fringe:fringe.length,lush:lush.length,trailFlowers:trailFlowers.length,update(camera:T.Camera,time:number){
   wind.value=time;
   for(const c of chunks){
    const near=Math.hypot(camera.position.x-c.b.x,camera.position.z-c.b.z,camera.position.y*.8)<(c.near?29:25);

@@ -2,7 +2,7 @@ import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {CONCEPT_LANES} from './duplicateConceptLayout.ts';
 import {islandLandContains} from './duplicateIslandLayout.ts';
-export const ISLAND_VILLAGE_ROAD='konsep-lama-village-road-v2';
+export const ISLAND_VILLAGE_ROAD='konsep-lama-village-road-v3';
 const hash=(i:number)=>{const v=Math.sin(i*89.53+12.21)*18330.128;return v-Math.floor(v);};
 
 export function villageRoadSpan(x:number,z:number,width:number){

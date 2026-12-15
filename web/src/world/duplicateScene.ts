@@ -1,3 +1,5 @@
+import {ISLAND_RIVER_BANKS,mountIslandRiverBanks} from './duplicateIslandRiverBanks.ts';
+import {ISLAND_BACKDROP,mountIslandBackdrop} from './duplicateIslandBackdrop.ts';
 import {mountIslandMusic} from './duplicateIslandMusic.ts';
 import {ISLAND_ROUNDED_STONES,roundedIslandKitGeometry} from './duplicateIslandRoundedStones.ts';
 import {ISLAND_PUBLIC_RELEASE,applyIslandPublicRelease,getIslandPublicRelease} from './duplicateIslandPublicRelease.ts';
@@ -30,7 +32,7 @@ import {duplicateAssetNames,duplicatePlacements,DUPLICATE_RIVER,DUPLICATE_SPAWN,
 import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LANES} from './duplicateConceptLayout.ts';
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
 import {inLakeDeepWater} from './duplicateIslandLake.ts';
-import {FISHING_VILLAGE_START,ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight} from './duplicateIslandLayout.ts';
+import {FISHING_VILLAGE_START,ISLAND_LAKE_TRAIL,ISLAND_LAKE_TRAIL_WIDTH,ISLAND_NORTH_PATH,ISLAND_NORTH_PATH_WIDTH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight} from './duplicateIslandLayout.ts';
 import {mountIsland,sampleIslandHill} from './duplicateIsland.ts';
 import {createIslandCrown,createIslandRootGrass,islandCrownProfile,isLakeRootTree,fitIslandLakeRoots,type IslandRootGrass} from './duplicateIslandVegetation.ts';
 import {ISLAND_SPECIES,ISLAND_TREE_ZONES_REVISION,ISLAND_UPLOADED_BANANA_ROOT,islandZonedPlacements,islandZonedPlacementInfo,islandZonedTrees,needsZonedTreeKit} from './duplicateIslandTreeZones.ts';
@@ -126,7 +128,7 @@ function islandKitLoader(){
 export async function mountDuplicateScene(root:HTMLElement){
  const query=new URLSearchParams(location.search),classic=query.get('map')==='konsep-lama';
  const fullIsland=classic&&query.get('stage')!=='2-4';
- const publishedIslandReady=fullIsland&&!query.has('studio')?getIslandPublicRelease():undefined;
+ const publishedIslandReady=fullIsland?getIslandPublicRelease():undefined;
  const studioMode=fullIsland&&query.get('studio')==='1';
  const bazaarLook=islandBazaarLook(fullIsland,query.get('look')),sunShade=islandSunShadeLook(fullIsland,query.get('look'));
  const placements=fullIsland?islandZonedPlacements:classic?classicPlacements:duplicatePlacements;
@@ -165,7 +167,9 @@ export async function mountDuplicateScene(root:HTMLElement){
   const grade=bazaarLook?makeIslandBazaarGrade(sunShade):undefined;
   const materialArt=sunShade&&query.get('materials')!=='classic'?makeIslandMaterialArt():undefined;
   if(grade){configureIslandBazaarDaylight(scene,renderer,hemi,sun,sunShade);host.dataset.islandLook=sunShade?ISLAND_SUN_SHADE_LOOK:ISLAND_BAZAAR_LOOK;}
-  const camera=new T.PerspectiveCamera(43,1,.15,fullIsland?360:140);
+  const camera=new T.PerspectiveCamera(43,1,.15,fullIsland?520:140);
+  const tickBackdrop=fullIsland&&query.get('background')!=='classic'?mountIslandBackdrop(scene):undefined;
+  if(tickBackdrop)host.dataset.islandBackdrop=ISLAND_BACKDROP;
   const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.09;orbit.enablePan=false;orbit.maxPolarAngle=Math.PI*.464;orbit.minPolarAngle=.23;
   orbit.minDistance=focusTrees||focusBanana?7:22;orbit.maxDistance=fullIsland?210:85;orbit.target.copy(overviewAt);camera.position.copy(overviewAt).add(overviewView);orbit.update();
   function frameOverview(){const scale=fullIsland?Math.max(1,.85/Math.max(.42,camera.aspect)):1;camera.position.copy(overviewAt).addScaledVector(overviewView,scale);orbit.update();}
@@ -191,6 +195,14 @@ export async function mountDuplicateScene(root:HTMLElement){
    applyHandPaintedMaterials(source,4);return source;
   }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
   const islandTiles=await islandTilesReady;
+  const islandRelease=await publishedIslandReady;
+  const publishedIsland=studioMode?undefined:islandRelease;
+  const islandBounds={minX:-ISLAND_WORLD.halfX,maxX:ISLAND_WORLD.halfX,minZ:ISLAND_WORLD.minZ,maxZ:ISLAND_WORLD.maxZ};
+  const terrainPaint=fullIsland&&islandTiles&&(studioMode||islandRelease?.data.terrain)
+   ?(await import('./studioTerrainLayer.ts')).createStudioTerrainLayer(islandBounds,islandRelease?.data.terrain)
+   :undefined;
+  if(terrainPaint&&islandTiles){islandTiles.studioPaint=terrainPaint;host.dataset.islandTerrainPaint='konsep-lama-terrain-paint-v1';}
+
   const rockArt=await rockArtReady;
   const softStones=sunShade&&query.get('rocks')!=='classic'&&query.get('roundstones')!=='classic';
   const island=fullIsland?mountIsland(scene,lawn,islandTiles,sunShade,rockArt,softStones):undefined;
@@ -198,6 +210,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(rockArt)host.dataset.islandRockAlbedo=ISLAND_ROCK_ALBEDO;
   if(islandTiles)host.dataset.islandSurface=ISLAND_SURFACE_REVISION;
   const riverArt=await riverArtReady;
+  if(island&&query.get('banks')!=='classic'){mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint);host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;}
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
   const softFalls=sunShade&&query.get('fallrocks')!=='classic'?lakeHillSurface:undefined;
   const continuousWater=!!riverArt&&query.get('riverflow')!=='classic';
@@ -226,8 +239,8 @@ export async function mountDuplicateScene(root:HTMLElement){
     paintedTrail(scene,points,width,level,undefined,fullIsland&&i<3,islandTiles,sunShade,villageRoad);
    if(fullIsland){
     for(const t of ISLAND_TRAILS)paintedTrail(scene,t.points,t.width,t.hill?.029:.012,t.hill?(villageRoad?(lakeHillSurface??hillHeight):hillHeight):undefined,true,islandTiles,sunShade,villageRoad);
-    paintedTrail(scene,ISLAND_NORTH_PATH,.72,.026,hillHeight,true,islandTiles,sunShade);
-    paintedTrail(scene,ISLAND_LAKE_TRAIL,.71,.030,hillHeight,true,islandTiles,sunShade);
+    paintedTrail(scene,ISLAND_NORTH_PATH,ISLAND_NORTH_PATH_WIDTH,.026,lakeHillSurface??hillHeight,true,islandTiles,sunShade,villageRoad);
+    paintedTrail(scene,ISLAND_LAKE_TRAIL,ISLAND_LAKE_TRAIL_WIDTH,.030,lakeHillSurface??hillHeight,true,islandTiles,sunShade,villageRoad);
    }
   }else{
    paintedTrail(scene,[[4,8.5],[4,12],[4,16],[4.1,21]],1.30);
@@ -241,7 +254,6 @@ export async function mountDuplicateScene(root:HTMLElement){
   let studio:ReturnType<typeof mountMasterplanStudio>|undefined;
   let colliderLayer:ReturnType<typeof createStudioColliderLayer>|undefined,activeStudioSolids:readonly StudioSolid[]=[];
   const studioSlots:StudioSlot[]=[],studioPlacementSet=new Set<typeof placements[number]>(),seen=new Map<string,number>();
-  const publishedIsland=await publishedIslandReady;
   const managed=studioMode||!!publishedIsland;
   const islandTools=managed?await import('./duplicateIslandStudio.ts'):undefined;
   const studioPhysics=managed?await import('./masterplanStudioCollision.ts'):undefined;
@@ -361,8 +373,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   const rootGrass=clustered.get('Rumpun_Rumput')??[];
   if(fullIsland)rootGrass.push(...createIslandRootGrass(placements));
   const islandMeadow=fullIsland&&lakeHillSurface?mountIslandMeadow(scene,lakeHillSurface,rootGrass,
-   placements.filter(p=>p.asset==='Bunga_Liar'),placements.filter(p=>p.asset==='Semak'),sunShade&&query.get('ground')!=='classic'):undefined;
-  if(islandMeadow){host.dataset.islandGrassRoots=String(islandMeadow.roots);if(islandMeadow.fringe){host.dataset.islandGrassFringe=ISLAND_GRASS_FRINGE;host.dataset.islandGrassFringeCount=String(islandMeadow.fringe);}}
+   placements.filter(p=>p.asset==='Bunga_Liar'),placements.filter(p=>p.asset==='Semak'),sunShade&&query.get('ground')!=='classic',terrainPaint):undefined;
+  if(islandMeadow){if(islandMeadow.trailFlowers)host.dataset.islandTrailFlowers=String(islandMeadow.trailFlowers);if(islandMeadow.lush)host.dataset.islandLushGrass='konsep-lama-zoned-lush-grass-v1';host.dataset.islandGrassRoots=String(islandMeadow.roots);if(islandMeadow.fringe){host.dataset.islandGrassFringe=ISLAND_GRASS_FRINGE;host.dataset.islandGrassFringeCount=String(islandMeadow.fringe);}}
   const batchRoot=new T.Object3D();
   for(const [asset,plants] of clustered){
    if(fullIsland&&tinyIslandBaked.has(asset))continue;
@@ -396,7 +408,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    studioWalk.onclick=()=>viewButton.click();tools.append(studioWalk);
    studio=(await import('./masterplanStudio.ts')).mountMasterplanStudio({
     map:'lama',host,viewTools:tools,canvas:renderer.domElement,camera,ground:island.groundMeshes[0],pickGround:island.groundMeshes,scene,slots:studioSlots,
-    bounds:{minX:-ISLAND_WORLD.halfX,maxX:ISLAND_WORLD.halfX,minZ:ISLAND_WORLD.minZ,maxZ:ISLAND_WORLD.maxZ},
+    bounds:islandBounds,terrainPaint,
     initialSelection:studioSlots.find(s=>s.label==='Rumah utama')?.id,
     surface:(x,z)=>lakeHillSurface?.(x,z)??0,lockCamera:locked=>{orbit.enabled=!locked;},
     testPlayer(){},testWalk:()=>viewButton.click(),
@@ -413,7 +425,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   }
   if(materialArt){const count=materialArt(scene);if(count)host.dataset.islandMaterialArt=ISLAND_MATERIAL_ART;}
   grade?.(scene);
-  dbg.status='ready';notice.hidden=true;renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);
+  dbg.status='ready';notice.hidden=true;renderer.shadowMap.needsUpdate=true;tickBackdrop?.(camera,0);renderer.render(scene,camera);
   let animating=true,frame=0;let update=(dt:number)=>{void dt;};let last=performance.now();let time=0;
   function render(now:number){if(!animating)return;const dt=Math.min(.045,(now-last)/1000);last=now;time+=dt;
    tickWatershed?.(time);
@@ -422,7 +434,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    studio?.update(dt);
    for(const m of waterMaps)m.offset.x=time*.011%1;
    for(const c of clouds)c.m.position.x=c.x+Math.sin(time*.075+c.x*.14)*1.8;
-   update(dt);orbit.update();islandMeadow?.update(camera,time);courtyard?.update(camera);if(randuBatch){const n=String(randuBatch.update(camera));if(host.dataset.islandRanduNear!==n)host.dataset.islandRanduNear=n;}renderer.render(scene,camera);frame=requestAnimationFrame(render);
+   update(dt);orbit.update();tickBackdrop?.(camera,time);islandMeadow?.update(camera,time);courtyard?.update(camera);if(randuBatch){const n=String(randuBatch.update(camera));if(host.dataset.islandRanduNear!==n)host.dataset.islandRanduNear=n;}renderer.render(scene,camera);frame=requestAnimationFrame(render);
   }
   frame=requestAnimationFrame(render);
   addEventListener('pagehide',e=>{if(e.persisted)return;animating=false;cancelAnimationFrame(frame);ro.disconnect();orbit.dispose();renderer.dispose();},{once:true});

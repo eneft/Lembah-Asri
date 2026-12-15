@@ -46,10 +46,31 @@ export function islandLandContains(x:number,z:number){
 export function hillHeight(x:number,z:number){
  const r=Math.hypot((x-ISLAND_HILL.x)/11.5,(z-ISLAND_HILL.z)/10.3);
  const t=Math.max(0,Math.min(1,(1-r)/.82));
- const ground=lakeTrailProfile(x,z,watershedHeight(x,z,ISLAND_HILL.top*t*t*(3-2*t)));
- return eastLakeShoulder(x,z,ground);
+ const base=watershedHeight(x,z,ISLAND_HILL.top*t*t*(3-2*t));
+ const shoulder=eastLakeShoulder(x,z,base);
+ return lakeTrailProfile(x,z,eastApproachProfile(x,z,shoulder));
 }
-const LAKE_ASCENT=[[-17.6,-24.5,4.70],[-17.70,-26.9,4.74],[-16.85,-30.0,5.65],[-16.85,-32.65,7.34],[-17,-35,8.86],[-16.2,-37.25,9.08],[-16.05,-39.7,9.16]];
+// Landings before the turn and longer runs between them; the lake and waterfall
+// are outside these corridors, with their shorelines and water levels unchanged.
+const LAKE_ASCENT=[[-17.6,-24.5,4.70],[-17.70,-26.9,5.18],[-16.85,-30.0,6.34],[-16.85,-32.65,7.46],[-17,-35,8.47],[-16.2,-37.25,9.02],[-16.05,-39.7,9.16]];
+const EAST_ASCENT=[
+ [[-16.2,-24.4,4.38],[-14.2,-24.2,3.53],[-12.1,-22.7,2.55],[-11.9,-20.3,1.53],[-11.93,-18.3,.67]],
+ [[-12.1,-22.7,2.55],[-9,-22,1.23],[-6.2,-22.0,.28],[-3,-22.15,.02]],
+] as const;
+const ease=(n:number)=>{const u=Math.min(1,Math.max(0,n));return u*u*(3-2*u);};
+function eastApproachProfile(x:number,z:number,ground:number){
+ if(x< -17.6||x>-.2||z< -27.4||z> -16.2)return ground;
+ let nearest=Infinity,target=ground;
+ for(const run of EAST_ASCENT)for(let j=1;j<run.length;j++){
+  const [ax,az,ay]=run[j-1],[bx,bz,by]=run[j],dx=bx-ax,dz=bz-az;
+  const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));
+  const d=Math.hypot(x-ax-t*dx,z-az-t*dz);
+  if(d<nearest){nearest=d;target=ay+(by-ay)*t;}
+ }
+ const end=ease((x+17.6)/1.5)*ease((-z-16.2)/1.8);
+ return ground+(target-ground)*(1-ease((nearest-1.00)/1.67))*end;
+}
+export const ISLAND_LAKE_TRAIL_WIDTH=1.04;
 export const ISLAND_LAKE_TRAIL:Point[]=LAKE_ASCENT.map(([x,z])=>[x,z]);
 function lakeTrailProfile(x:number,z:number,ground:number){
  if(z>-25.15||z< -42.1||x< -20.5||x> -13.8||lakeRadius(x,z)<1.028)return ground;
@@ -60,7 +81,7 @@ function lakeTrailProfile(x:number,z:number,ground:number){
   const d=Math.hypot(x-ax-t*vx,z-az-t*vz);
   if(d<near){near=d;y=ay+(by-ay)*t;}
  }
- const t=Math.max(0,Math.min(1,(near-.86)/1.91));
+ const t=Math.max(0,Math.min(1,(near-1.06)/1.75));
  const start=Math.max(0,Math.min(1,(-z-25.15)/1.65));
  return ground+(y-ground)*(1-t*t*(3-2*t))*start;
 }
@@ -74,6 +95,7 @@ function eastLakeShoulder(x:number,z:number,original:number){
  const longSlope=plateau*smooth((outer-x)/4.6);
  return original+(longSlope-original)*south*north*smooth((x+17.22)/1.85);
 }
+export const ISLAND_NORTH_PATH_WIDTH=1.10;
 export const ISLAND_NORTH_PATH:[number,number][]=[
  [-12.1,-22.7],[-9,-22],[-3,-22.15],[3,-22.10],[9.4,-22],[12.9,-22],[13.5,-22],
 ];
@@ -89,7 +111,7 @@ export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
  {points:[[7,21.8],[7.35,25],[7.0,28.1],[7,30.96]],width:1.55},
  {points:[[7,24],[12.1,23.25],[17,22.45],[21.6,21.6],[25.3,21.03]],width:1.05},
  {points:[[7,.95],[10.4,1.61],[15.4,.66],[16.8,-3.1],[18.65,-5.9],[19.85,-8.08],[18.70,-10.5]],width:1.05},
- {points:[[7,1.45],[3.8,1.55],[.5,.86],[-2.7,-2.5],[-5.7,-6.3],[-7.3,-10.9],[-8.25,-13.6],[-11.8,-13.83],[-13.55,-16.25],[-11.9,-19.1],[-12.1,-22.7],[-14.2,-24.2],[-17.6,-24.5]],width:.91,hill:true},
+ {points:[[7,1.45],[3.8,1.55],[.5,.86],[-2.7,-2.5],[-5.7,-6.3],[-7.3,-10.9],[-8.25,-13.6],[-11.8,-13.83],[-13.55,-16.25],[-11.9,-19.1],[-12.1,-22.7],[-14.2,-24.2],[-17.6,-24.5]],width:1.24,hill:true},
 ];
 export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
  if(['Bukit_Latar','Jalur_Bukit','Awan'].includes(p.asset))return false;

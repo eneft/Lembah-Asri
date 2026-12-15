@@ -1,7 +1,7 @@
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {islandFallStoneShape,islandFallStoneSites} from './duplicateIslandFallStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
-import {ISLAND_FRESHWATER_BASE,islandPaintedRiver,type IslandRiverArt} from './duplicateIslandRiverPaint.ts';
+import {ISLAND_FRESHWATER_PIGMENT_GLSL,islandPaintedRiver,type IslandRiverArt} from './duplicateIslandRiverPaint.ts';
 import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {hillHeight} from './duplicateIslandLayout.ts';
@@ -168,22 +168,31 @@ export function islandLakeGeometry(){
 }
 function lakeMaterial(time:{value:number},paint?:T.Texture,continuous=true){
  const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.43,metalness:.08});
- mat.customProgramCacheKey=()=> paint?(continuous?'island-lake-joined-v3':'island-lake-muted-paint-v2'):'island-lake-toba-v1';
+ mat.customProgramCacheKey=()=> paint?(continuous?'island-lake-shared-river-v4':'island-lake-muted-paint-v2'):'island-lake-toba-v1';
  mat.onBeforeCompile=shader=>{
   shader.uniforms.lakeTime=time;
   if(paint)shader.uniforms.lakePaint={value:paint};
   shader.vertexShader='varying vec2 vLakeXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLakeXZ = position.xz;');
-  shader.fragmentShader=(paint?'uniform sampler2D lakePaint;\n':'')+'uniform float lakeTime; varying vec2 vLakeXZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  shader.fragmentShader=(paint?'uniform sampler2D lakePaint;\n':'')+(paint&&continuous?ISLAND_FRESHWATER_PIGMENT_GLSL:'')+'uniform float lakeTime; varying vec2 vLakeXZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    vec2 p=vLakeXZ;
    float longW=pow(max(0.0,sin(p.y*3.5+p.x*.53+sin(p.x*.46)*.71-lakeTime*.8)),12.0);
    float chop=pow(max(0.0,sin(p.y*18.4-p.x*.92+sin(p.x*3.2)*.7-lakeTime*1.26)),9.0);
    float mask=smoothstep(-.13,.83,sin(p.x*.94+p.y*.075)*cos(p.y*.55-p.x*.43));
    float glint=(longW*.18+chop*.075)*mask;
    ${paint?`vec3 lagoon=texture2D(lakePaint,vec2(.52+fract(p.x*.025)*.35, p.y*.044-lakeTime*.019)).rgb;
-   ${continuous?`float outlet=1.-smoothstep(1.0,5.4,length(p-vec2(-24.5,-30.1)));
-   vec3 freshwater=mix(${ISLAND_FRESHWATER_BASE},lagoon,.52);
-   diffuseColor.rgb=mix(diffuseColor.rgb,freshwater,.26+.44*outlet);
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.82,.84),glint*.22);`:'diffuseColor.rgb=mix(diffuseColor.rgb,lagoon*vec3(.55,.69,.75),.16);'}`:
+   ${continuous?`vec2 toOutlet=vec2(.54,.842);
+   vec2 outletDelta=p-vec2(-25.44,-33.20);
+   float toStream=dot(outletDelta,toOutlet);
+   float shoreDistance=length((p-vec2(-35.,-43.))/vec2(16.2,16.5));
+   float nearOutlet=1.-smoothstep(1.5,5.6,length(outletDelta));
+   float across=dot(outletDelta,vec2(-.842,.54));
+   // Same pigment, scale and UV origin where the channel starts. Fan it out and
+   // slow the phase on open water; moving white foam stays in the river.
+   float width=mix(11.,2.1,nearOutlet);
+   vec3 freshwater=islandFreshwaterPigment(lakePaint,clamp(across/width,-1.,1.),toStream,lakeTime*mix(.33,1.,nearOutlet));
+   vec3 deep=mix(freshwater*.69,freshwater,smoothstep(.2,1.05,shoreDistance));
+   diffuseColor.rgb=mix(deep,freshwater,.16+.84*nearOutlet);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.61,.82,.84),glint*.21*(1.-nearOutlet));`:'diffuseColor.rgb=mix(diffuseColor.rgb,lagoon*vec3(.55,.69,.75),.16);'}`:
    'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.87,.84),glint);'}
   `);
  };

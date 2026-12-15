@@ -1,3 +1,4 @@
+import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {ISLAND_VILLAGE_ROAD} from './duplicateIslandRoadArt.ts';
 import * as T from 'three';
 import {masterplanGroundPaint} from './masterplanGroundPaint.ts';
@@ -34,7 +35,7 @@ const reliefTurfPaint=`
    }
    // Keep grass over the shoulder, with an uneven edge rather than a painted line.
    float lipFray=.08*((cliffTex.g-.5)+sin(xz.x*5.4+xz.y*4.3)*sin(xz.x*8.7-xz.y*7.1));
-   float islandCliffMask=smoothstep(.27,.81,grassBank+lipFray);
+   float islandCliffMask=smoothstep(.23,.86,grassBank+lipFray);
    float stoneTone=smoothstep(.14,.89,cliffTex.g);
    vec3 rockFace=mix(vec3(.183,.111,.084),vec3(.416,.291,.214),stoneTone);
    vec3 cliff=rockFace*mix(.63,1.06,cliffTex.b);
@@ -61,19 +62,19 @@ const villageRoadPaint=`
    float oldSoil=dot(texture2D(roadEarth,xz*.73).rgb,vec3(.2126,.7152,.0722));
    float broadSoil=dot(texture2D(roadEarth,xz*.21+vec2(.61,.28)).rgb,vec3(.2126,.7152,.0722));
    vec3 loam=texture2D(earth,xz*.46+vec2(.23,.71)).rgb;
-   vec3 pathBase=loam*.88+vec3(.078,.050,.024);
+   vec3 pathBase=loam*.94+vec3(.100,.063,.023);
    pathBase*=clamp(1.+2.6*(oldSoil-broadSoil),.73,1.21);
    // Irregular clusters of grass and dirt intermingle, rather than two parallel lines.
    float edgePattern=sin(xz.x*2.3+xz.y*1.73+1.2*sin(xz.y*1.09))*cos(xz.y*2.9-xz.x*.69);
    float speck=clamp((oldSoil-broadSoil)*2.4,-.18,.18);
-   float shoulderMask=1.-smoothstep(.44,.96,abs(vTrailCross)+edgePattern*.16+speck);
+   float shoulderMask=1.-smoothstep(.36,.98,abs(vTrailCross)+edgePattern*.20+speck);
    float endCover=smoothstep(.08,.58,vTrailTip-abs(vTrailCross)*.21+edgePattern*.13);
    vec3 verge=terrainPaint(xz,0.,n,vec2(islandPatch,0.))
       *mix(vec3(.73,1.11,.81),vec3(1.045,1.24,.68),smoothstep(.16,.86,islandPatch));
    painted=mix(verge,pathBase,smoothstep(.12,.90,shoulderMask));
    diffuseColor.a*=smoothstep(0.,.51,shoulderMask)*endCover;
 `;
-export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;loam?:boolean};
+export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;studioPaint?:StudioTerrainLayer;loam?:boolean};
 export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false,withLoam=false):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
  const tile=async(name:string)=>{
@@ -102,10 +103,12 @@ export function islandMeadowPigment(x:number,z:number,out:T.Color){
 }
 export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'earth'|'trail',referencePaint=false,villageRoad=false){
  const trail=mode==='trail', road=trail&&villageRoad, relief=referencePaint&&mode==='turf'&&!!tiles.cliff;
+ const layer=tiles.studioPaint;
  const material=new T.MeshStandardMaterial({color:0xffffff,roughness:1,toneMapped:false,side:mode==='turf'?T.FrontSide:T.DoubleSide,transparent:trail,depthWrite:!trail,forceSinglePass:trail});
  material.name=ISLAND_SURFACE_REVISION+' '+mode;
  material.onBeforeCompile=shader=>{
   shader.uniforms.grass={value:tiles.grass};shader.uniforms.earth={value:tiles.earth};
+  if(layer)Object.assign(shader.uniforms,layer.uniforms);
   if(road)shader.uniforms.roadEarth={value:tiles.roadEarth??tiles.earth};
   if(relief) shader.uniforms.cliffRelief={value:tiles.cliff};
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
@@ -122,7 +125,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    ${relief?'uniform sampler2D cliffRelief;':''}
    ${road?'uniform sampler2D roadEarth; varying float vTrailCross; varying float vTrailTip;':''}
    ${trail?'varying float vTrailWeight;':''}
-  `+masterplanGroundPaint).replace('#include <map_fragment>',`#include <map_fragment>
+  `+masterplanGroundPaint+(layer?terrainMaskGLSL:'')).replace('#include <map_fragment>',`#include <map_fragment>
    vec2 xz=islandWorld.xz;
    float islandPatch=clamp(.5+.34*sin(xz.x*.19+sin(xz.y*.14)*.9)*cos(xz.y*.17-xz.x*.11)+.23*sin(xz.x*.39-xz.y*.31),0.,1.);
    vec3 n=normalize(islandNorm);
@@ -130,13 +133,21 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    vec3 painted=terrainPaint(xz,dirt,n,vec2(islandPatch,0.));
    ${referencePaint?(mode==='turf'?(relief?reliefTurfPaint:referenceTurfPaint):referenceEarthPaint):''}
    ${road?villageRoadPaint:''}
+   ${layer?`
+   float brush=studioTerrainAt(xz);
+   vec3 brushGrass=terrainPaint(xz,0.,n,vec2(islandPatch,0.))
+      *mix(vec3(.73,1.11,.81),vec3(1.045,1.24,.68),smoothstep(.16,.86,islandPatch));
+   vec3 brushSoil=terrainPaint(xz,1.,n,vec2(islandPatch,0.))*vec3(1.10,1.04,.91)+vec3(.065,.042,.014);
+   painted=mix(painted,mix(brushGrass,brushSoil,step(0.,brush)),clamp(abs(brush),0.,1.));
+   ${trail?'diffuseColor.a*=1.-clamp(-brush,0.,1.);':''}
+   `:''}
    // Keep this scene's real shadow reception without multiplying the shared pigment by full sunlight.
    diffuseColor.rgb=painted*.78;
    ${trail&&!road?'diffuseColor.a*=smoothstep(.06,.42,vTrailWeight);':''}
   `);
   if(relief) shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',reliefNormals);
  };
- material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(relief?'|'+ISLAND_CLIFF_RELIEF:'')+(road?'|'+ISLAND_VILLAGE_ROAD:'');
+ material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(relief?'|'+ISLAND_CLIFF_RELIEF:'')+(road?'|'+ISLAND_VILLAGE_ROAD:'')+(layer?'|island-studio-paint-v1':'');
  return material;
 }
 
