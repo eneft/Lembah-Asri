@@ -1,3 +1,4 @@
+import {mountVillagePlaza} from './duplicateIslandPlaza.ts';
 import {makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
 import * as T from 'three';
 import {mountFishingVillage} from './duplicateFishingVillage.ts';
@@ -285,8 +286,9 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
  }
  mountIslandWayfinding(scene);
  const fishing=mountFishingVillage(scene);
- hit.push(...fishing.hit);
+ const plaza=mountVillagePlaza(scene);
+ hit.push(...fishing.hit,...plaza.hit,...plaza.houseHit);
  staticMesh.flush('Dermaga, teras sawah, dan saung bukit');
  details.flush('Batu pantai, padi, dan perabot pulau');
- return {hit,colliders,groundMeshes,fishingHouses:fishing.houses,tickFishing:fishing.tick};
+ return {hit,colliders,groundMeshes,plaza,fishingHouses:fishing.houses,tickFishing:fishing.tick};
 }

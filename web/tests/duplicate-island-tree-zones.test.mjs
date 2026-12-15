@@ -6,7 +6,7 @@ import {FISHING_PALMS} from '../src/world/duplicateFishingVillage.ts';
 import {islandStudioObjectId} from '../src/world/duplicateIslandStudio.ts';
 
 test('Randu become four landmarks while the yard, short stream, dry hill and fishing village use their own plants',()=>{
- assert.equal(islandZonedTrees.length,49);
+ assert.equal(islandZonedTrees.length,52);
  const speciesIn=zone=>new Set(islandZonedTrees.filter(t=>t.zone===zone).map(t=>t.species));
  assert.deepEqual([...speciesIn('sawah')],['randu']);
  assert.deepEqual([...speciesIn('pesisir')],['ketapang']);

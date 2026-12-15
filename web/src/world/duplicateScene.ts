@@ -1,3 +1,4 @@
+import {ISLAND_PLAZA_REVISION,ISLAND_PLAZA_SPAWN,ISLAND_PLAZA_TARGET} from './duplicateIslandPlazaLayout.ts';
 import {applyIslandRanduBend,createIslandRanduBatch,frontTreeAlbedo,ISLAND_RANDU_REVISION,loadIslandRandu,prepareIslandRandu} from './duplicateIslandRandu.ts';
 import {configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,islandBazaarLook,makeIslandBazaarGrade} from './duplicateIslandBazaarLook.ts';
 import {createIslandCourtyardBatch,prepareIslandCourtyardTree} from './duplicateIslandCourtyardBatch.ts';
@@ -118,12 +119,13 @@ export async function mountDuplicateScene(root:HTMLElement){
  const bazaarLook=islandBazaarLook(fullIsland,query.get('look'));
  const placements=fullIsland?islandZonedPlacements:classic?classicPlacements:duplicatePlacements;
  const defaultSpawn=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
+ const focusPlaza=fullIsland&&query.get('view')==='alun-alun';
  const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara',focusTrees=fullIsland&&query.get('view')==='pohon',focusLake=fullIsland&&query.get('view')==='danau',focusFishing=fullIsland&&query.get('view')==='nelayan';
  // Camera links also choose where Jelajahi starts, without moving the default home spawn.
- const spawnPt=focusFishing?FISHING_VILLAGE_START:focusLake?{x:-16.20,z:-37.25}:defaultSpawn;
+ const spawnPt=focusPlaza?ISLAND_PLAZA_SPAWN:focusFishing?FISHING_VILLAGE_START:focusLake?{x:-16.20,z:-37.25}:defaultSpawn;
  const startViewOffset=focusFishing?new T.Vector3(0,5.9,-10.5):focusLake?new T.Vector3(10,6.5,3.2):followOffset;
- const overviewAt=focusFishing?new T.Vector3(-29.9,1.7,43.1):focusLake?new T.Vector3(-32,6.1,-37):focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):focusTrees?new T.Vector3(-8,2.85,27):fullIsland?new T.Vector3(-10,0,-4.5):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
- const overviewView=focusFishing?new T.Vector3(19.5,21.4,27.7):focusLake?new T.Vector3(22,35,32):focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):focusTrees?new T.Vector3(7.3,3.7,11.5):fullIsland?new T.Vector3(11,138,94):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
+ const overviewAt=focusPlaza?new T.Vector3(...ISLAND_PLAZA_TARGET):focusFishing?new T.Vector3(-29.9,1.7,43.1):focusLake?new T.Vector3(-32,6.1,-37):focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):focusTrees?new T.Vector3(-8,2.85,27):fullIsland?new T.Vector3(-10,0,-4.5):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
+ const overviewView=focusPlaza?new T.Vector3(8.4,21,24.0):focusFishing?new T.Vector3(19.5,21.4,27.7):focusLake?new T.Vector3(22,35,32):focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):focusTrees?new T.Vector3(7.3,3.7,11.5):fullIsland?new T.Vector3(11,138,94):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=studioMode?STUDIO_MAPS[1].href:classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
  host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden aria-label="Kontrol sentuh"><div class="dup-stick" role="group" aria-label="Joystick jalan"><span class="dup-stick-knob" aria-hidden="true"></span></div><div class="dup-actions"><button type="button" class="dup-run" aria-label="Tahan untuk lari">Lari</button><button type="button" class="dup-jump" aria-label="Lompat">Lompat</button></div></div>';
@@ -212,9 +214,13 @@ export async function mountDuplicateScene(root:HTMLElement){
   }
   const conceptHits=classic?mountDuplicateConceptDressing(scene,fullIsland):[];
   if(island){
-   const managed=new Set(studioMode?island.fishingHouses.map(h=>h.hit):[]);
+   const managed=new Set(studioMode?[...island.fishingHouses.map(h=>h.hit),...island.plaza.houseHit]:[]);
    conceptHits.push(...island.hit.filter(hit=>!managed.has(hit)));
-   if(islandTools)for(const [i,h] of island.fishingHouses.entries())studioSlots.push(islandTools.createFishingHouseSlot(h.visual,h.hit,i));
+   host.dataset.islandPlaza=ISLAND_PLAZA_REVISION;
+   if(islandTools){
+    for(const [i,h] of island.fishingHouses.entries())studioSlots.push(islandTools.createFishingHouseSlot(h.visual,h.hit,i));
+    studioSlots.push(islandTools.createVillageHeadHouseSlot(island.plaza.house,island.plaza.houseHit));
+   }
   }
   const bases=new Map<string,T.Group>(),loader=fullIsland&&!import.meta.env.DEV?islandKitLoader():new GLTFLoader();
   const anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
@@ -322,6 +328,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    cameraButton('Keseluruhan',new T.Vector3(-10,0,-4.5),new T.Vector3(11,138,94));
    cameraButton('Rumah',new T.Vector3(-6,1.3,12),new T.Vector3(10,14,22));
    cameraButton('Telaga',new T.Vector3(-32,6.1,-37),new T.Vector3(22,35,32));
+   cameraButton('Alun-alun',new T.Vector3(...ISLAND_PLAZA_TARGET),new T.Vector3(8.4,21,24.0));
    cameraButton('Nelayan',new T.Vector3(-29.9,1.7,43.1),new T.Vector3(19.5,21.4,27.7));
    studioWalk=document.createElement('button');studioWalk.type='button';studioWalk.dataset.cameraPreset='walk';studioWalk.textContent='Uji jalan';studioWalk.disabled=true;
    studioWalk.onclick=()=>viewButton.click();tools.append(studioWalk);

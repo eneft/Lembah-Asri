@@ -18,7 +18,7 @@ const palette={
  pekarangan:[['randu',-12.4,9.1],['mangga',-16.8,14],['mangga',-14.9,18.9,.86],['nangka',-16,23],['nangka',-13.5,24.0,.88],['mangga',-8,27],['mangga',-20.5,27.9],['nangka',-12.5,31.4],['mangga',-9.3,35.2],['pisang',-10.9,12.1],['pisang',-15.1,16.6],['pisang',-9,22],['pisang',-6,28],['pisang',13.55,12.5]],
  // Upstream bank/dry side of the levee; don't plant across either bridge ramp.
  bantaran:[['elo',22,-2],['bambu',-14,1.1,.91],['bambu',-16,1.35,.82],['elo',-19,-2],['bambu',-19,-4,.9],['bambu',-18,-5.7,.8],['elo',-25,-11],['elo',-17,-16]],
- pasar:[['beringin',.65,-3.95,1.02],['mangga',-1.55,-7.25,.86],['nangka',-3,-19,.83],['pisang',17.5,-7]],
+ pasar:[['beringin',.65,-3.95,1.02],['mangga',-1.55,-7.25,.86],['nangka',-3,-19,.83],['pisang',17.5,-7],['mangga',-1.15,-39.3,.88],['mangga',10.75,-41,.94],['nangka',22.5,-40.5,.85]],
  sawah:[['randu',30,-13,.79]],
  // Randu only at the open foot of the ridge. Jati gather on the dry outer rim.
  bukit:[['randu',-12,-29],['randu',-8.2,-25],['jati',-54,-42,.89],['jati',-54.4,-47,.96],['jati',-54,-51,.80],['jati',-44,-58],['jati',-48,-59.9,.91],['jati',-38,-60],['jati',-39,-64,.97],['jati',-24,-55],['jati',-22.1,-58.4,.96],['jati',-17,-46],['jati',-16.2,-49.6,.96],['jati',-16,-53,.87]],

@@ -1,3 +1,4 @@
+import {inVillagePlazaHardscape} from './duplicateIslandPlazaLayout.ts';
 import * as T from 'three';
 import {accentGeometry,createMeadowBladeMaterial,masterplanBladeGeometry} from './masterplanMeadow.ts';
 import {islandMeadowPatch,islandMeadowPigment} from './duplicateIslandSurfaceArt.ts';
@@ -20,6 +21,7 @@ const square=(x:number,z:number,cx:number,cz:number,hx:number,hz:number)=>Math.a
 export function islandMeadowClear(x:number,z:number){
  if(![[0,0],[-.59,0],[.59,0],[0,-.59],[0,.59]].every(([dx,dz])=>islandLandContains(x+dx,z+dz)))return false;
  if(lakeRadius(x,z)<1.035||fishingBeach(x,z)||(z>20&&x>16)||(z>28&&x>-5&&x<18))return false;
+ if(inVillagePlazaHardscape(x,z))return false;
  if(tracks.some(t=>lineDistance(x,z,t.start,t.end)<t.width+.34))return false;
  if(square(x,z,CONCEPT_HOUSE.x,CONCEPT_HOUSE.z,4.85,4.65)||square(x,z,CONCEPT_PEN.x,CONCEPT_PEN.z,4.4,4.35))return false;
  if((x>-13.55&&x<6.05&&z>16&&z<22)||(x>13.5&&z< -9.7&&z> -29.7)||square(x,z,7,-5.4,4.1,7.7)||square(x,z,-30.4,43.7,8.8,3.4)||square(x,z,3.25,27.9,2.6,2.2))return false;

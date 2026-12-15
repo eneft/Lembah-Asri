@@ -4,7 +4,10 @@ import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import R from "../node_modules/@dimforge/rapier3d-compat/rapier.es.js";
 import {CONCEPT_SPAWN,CONCEPT_MOSQUE} from '../src/world/duplicateConceptLayout.ts';
-import {FISHING_TRAILS,FISHING_VILLAGE,ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,ISLAND_LAKE_TRAIL,islandPlacements,islandLandContains} from '../src/world/duplicateIslandLayout.ts';
+import {FISHING_TRAILS,FISHING_VILLAGE,ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,ISLAND_LAKE_TRAIL,islandLandContains} from '../src/world/duplicateIslandLayout.ts';
+import {ISLAND_HEAD_HOUSE,ISLAND_PLAZA,ISLAND_PLAZA_RING,ISLAND_PLAZA_TRAILS} from '../src/world/duplicateIslandPlazaLayout.ts';
+import {createVillageHeadHouseSlot} from '../src/world/duplicateIslandStudio.ts';
+import {ISLAND_SPECIES,islandZonedPlacements,islandZonedPlacementInfo} from '../src/world/duplicateIslandTreeZones.ts';
 import {mountIsland} from '../src/world/duplicateIsland.ts';
 import {mountDuplicateConceptDressing} from '../src/world/duplicateConceptDressing.ts';
 
@@ -20,6 +23,16 @@ test('all six zones form one walkable island with an open river mouth and coast'
  assert.equal(scene.children.filter(o=>o.name.startsWith('Los pasar')).length,4);
  assert.equal(scene.children.filter(o=>o.name==='Perahu nelayan').length,2);
  assert.ok(scene.getObjectByName('Masjid kampung'));
+ assert.ok(scene.getObjectByName('Alun-alun desa'));assert.ok(scene.getObjectByName('Rumah kepala desa'));
+ for(const [x,z] of [...ISLAND_PLAZA_RING,[ISLAND_HEAD_HOUSE.x-4.1,ISLAND_HEAD_HOUSE.z-3.4],[ISLAND_HEAD_HOUSE.x+4.1,ISLAND_HEAD_HOUSE.z-3.4],[ISLAND_HEAD_HOUSE.x-4.1,ISLAND_HEAD_HOUSE.z+3.4],[ISLAND_HEAD_HOUSE.x+4.1,ISLAND_HEAD_HOUSE.z+3.4]])
+  assert.ok(islandLandContains(x,z),x+','+z+' plaza and house full footprint stays on land');
+ assert.ok(!islandLandContains(11,-50),'the new land has an outer coastline');
+ const cloned=island.plaza.house.clone();
+ const edit=createVillageHeadHouseSlot(cloned,island.plaza.houseHit),solids=edit.authoredSolids(edit.id,edit.anchor);
+ assert.equal(solids.length,island.plaza.houseHit.length);assert.ok(edit.height>4);
+ const wall=solids[1];edit.anchor.position.x+=2;
+ assert.equal(edit.authoredSolids(edit.id,edit.anchor)[1].x,wall.x+2);
+
  const world=new R.World({x:0,y:-9.81,z:0});
  try{
  const catalog=JSON.parse(readFileSync(new URL('../src/world/duplicateSceneColliders.json',import.meta.url))).assets;
@@ -40,9 +53,11 @@ test('all six zones form one walkable island with an open river mouth and coast'
   Bangku_Kayu:[{type:'box',center:[0,.41,0],halfExtents:[.56,.41,.24]}],
  });
  const axis=new THREE.Vector3(0,1,0);
- for(const p of islandPlacements){
+ for(const p of islandZonedPlacements){
+  const tree=islandZonedPlacementInfo.get(p);
+  const shapes=!tree||tree.species==='randu'||tree.species==='pisang'?catalog[p.asset]:[{type:'cylinder',center:[0,.68,0],radius:ISLAND_SPECIES[tree.species].r,height:1.36}];
   const q=new THREE.Quaternion().setFromAxisAngle(axis,p.yaw);
-  for(const c of catalog[p.asset]??[]){
+  for(const c of shapes??[]){
    const v=new THREE.Vector3(c.center[0]*p.scale*p.sx,c.center[1]*p.scale,c.center[2]*p.scale*p.sz).applyQuaternion(q);
    const r=c.rotation?q.clone().multiply(new THREE.Quaternion(...c.rotation)):q;
    const d=c.type==='box'?R.ColliderDesc.cuboid(c.halfExtents[0]*p.scale*p.sx,c.halfExtents[1]*p.scale,c.halfExtents[2]*p.scale*p.sz):R.ColliderDesc.cylinder(c.height*p.scale/2,c.radius*p.scale);
@@ -80,6 +95,15 @@ test('all six zones form one walkable island with an open river mouth and coast'
  assert.ok(walk(7,5.5,'Bamboo bridge').y>1.12,JSON.stringify(body.translation()));
  assert.ok(walk(7,-2.38,'Market aisle').y<1.01);
  assert.ok(walk(7,CONCEPT_MOSQUE.z+3.18,'Village forecourt').y<1.1);
+ for(const [x,z] of ISLAND_PLAZA_TRAILS[0].points)walk(x,z,'Pasar–alun-alun, lewat sisi masjid '+x+','+z);
+ assert.ok(walk(ISLAND_PLAZA.x,ISLAND_PLAZA.z,'Lapangan alun-alun').y<1);
+ walk(13.10,-29.90,'Tepi lapangan');
+ for(const [x,z] of ISLAND_PLAZA_TRAILS[2].points.slice(1))walk(x,z,'Pekarangan rumah kepala desa');
+ assert.ok(walk(ISLAND_HEAD_HOUSE.x,-33.05,'Naik teras rumah tanpa lompat').y>1.09);
+ walk(ISLAND_HEAD_HOUSE.x,-31.93,'Turun dari teras');
+ for(const [x,z] of [...ISLAND_PLAZA_TRAILS[2].points].reverse().slice(1))walk(x,z,'Kembali lewat pekarangan');
+ walk(ISLAND_PLAZA.x,ISLAND_PLAZA.z,'Kembali ke lapangan');
+ for(const [x,z] of [...ISLAND_PLAZA_TRAILS[0].points].reverse())walk(x,z,'Kembali ke pasar');
  walk(7,1.52,'Market boardwalk');
  for(const [x,z] of [[12,1.56],[15.4,.66],[16.8,-3.1],[18.65,-5.9],[19.85,-8.08],[18.7,-10.5],[18.78,-14.0],[18.54,-19.5],[18.53,-22],[18.80,-25.5]])walk(x,z,'East rice lane');
  assert.ok(body.translation().y>2.2,'rice viewpoint is elevated');

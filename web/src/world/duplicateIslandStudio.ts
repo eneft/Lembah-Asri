@@ -1,3 +1,4 @@
+import {ISLAND_HEAD_HOUSE} from './duplicateIslandPlazaLayout.ts';
 import * as T from 'three';
 import type {StudioSlot} from './masterplanStudioSlots.ts';
 import type {StudioSolid} from './masterplanStudioCollision.ts';
@@ -46,6 +47,15 @@ export function createFishingHouseSlot(visual:T.Group,hit:HitBox,i:number):Studi
  const shape={type:'box',center:[0,hit.y,0],halfExtents:[hit.hx,hit.hy,hit.hz]};
  return {id:'old:nelayan:'+i,label:'Rumah nelayan '+(i+1),group:'Kampung Nelayan',anchor,height:box.max.y-box.min.y,
   authoredSolids:(key,holder)=>islandSlotSolids(key,holder,[1,1,1],[shape])};
+}
+
+export function createVillageHeadHouseSlot(visual:T.Group,hits:readonly HitBox[]):StudioSlot{
+ const {x,z}=ISLAND_HEAD_HOUSE;
+ const anchor=makeAnchor(visual),box=new T.Box3().setFromObject(anchor);
+ const shapes: IslandShape[]=hits.map(h=>({type:'box',center:[h.x-x,h.y,h.z-z],halfExtents:[h.hx,h.hy,h.hz]}));
+ const id='old:Rumah_Kepala_Desa:'+x.toFixed(4)+':'+z.toFixed(4)+':0';
+ return {id,label:'Rumah kepala desa',group:'Pusat Kampung',anchor,height:box.max.y-box.min.y,
+  authoredSolids:(key,holder)=>islandSlotSolids(key,holder,[1,1,1],shapes)};
 }
 
 export function islandStudioObjectId(p:DuplicatePlacement,seen:Map<string,number>){
