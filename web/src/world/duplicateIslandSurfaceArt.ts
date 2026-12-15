@@ -4,6 +4,7 @@ import {MEADOW_STYLE} from './masterplanMeadowStyle.ts';
 
 export const ISLAND_SURFACE_REVISION='island-map-baru-surface-v1';
 export const ISLAND_REFERENCE_SURFACE='konsep-lama-terrain-reference-v2';
+export const ISLAND_CLIFF_RELIEF='konsep-lama-cliff-relief-v1';
 const referenceTurfPaint=`
    float grassBank=(1.-smoothstep(.52,.83,n.y))*smoothstep(.18,1.72,islandWorld.y);
    float grassPatch=smoothstep(.16,.86,islandPatch);
@@ -14,19 +15,63 @@ const referenceTurfPaint=`
    vec3 cliff=cliffGrey*(.97+.17*cliffMottle+.055*cliffVeins)+painted*.26;
    painted=mix(green,cliff,smoothstep(.17,.74,grassBank));
 `;
+// RGB channels store elevation, rock pigment, and light occlusion from one tile.
+const reliefTurfPaint=`
+   float grassBank=(1.-smoothstep(.55,.84,n.y))*smoothstep(.25,1.7,islandWorld.y);
+   float grassPatch=smoothstep(.16,.86,islandPatch);
+   vec3 green=painted*mix(vec3(.73,1.11,.81),vec3(1.045,1.24,.68),grassPatch);
+   vec2 cliffUVx=vec2(islandWorld.z*.107+islandWorld.y*.009,islandWorld.y*.081);
+   vec2 cliffUVz=vec2(islandWorld.x*.107-islandWorld.y*.012,islandWorld.y*.081)+vec2(.337,.58);
+   vec2 cliffXdx=dFdx(cliffUVx),cliffXdy=dFdy(cliffUVx);
+   vec2 cliffZdx=dFdx(cliffUVz),cliffZdy=dFdy(cliffUVz);
+   vec3 cliffTex=vec3(.5,.5,1.);
+   if(grassBank>.08) {
+    float canyonBlend=pow(abs(n.x),5.)/(pow(abs(n.x),5.)+pow(abs(n.z),5.)+.0001);
+    cliffTex=mix(textureGrad(cliffRelief,cliffUVz,cliffZdx,cliffZdy).rgb,
+                 textureGrad(cliffRelief,cliffUVx,cliffXdx,cliffXdy).rgb,canyonBlend);
+   }
+   // Keep grass over the shoulder, with an uneven edge rather than a painted line.
+   float lipFray=.08*((cliffTex.g-.5)+sin(xz.x*5.4+xz.y*4.3)*sin(xz.x*8.7-xz.y*7.1));
+   float islandCliffMask=smoothstep(.27,.81,grassBank+lipFray);
+   float stoneTone=smoothstep(.14,.89,cliffTex.g);
+   vec3 rockFace=mix(vec3(.183,.111,.084),vec3(.416,.291,.214),stoneTone);
+   vec3 cliff=rockFace*mix(.63,1.06,cliffTex.b);
+   painted=mix(green,cliff,islandCliffMask);
+   float islandReliefHeight=(cliffTex.r-.5)*.34;
+`;
+const reliefNormals=`
+   #include <normal_fragment_maps>
+   // Perturb the lighting normal only; keep the mesh and collision untouched.
+   vec3 cliffDpX=dFdx(-vViewPosition),cliffDpY=dFdy(-vViewPosition);
+   vec3 cliffCrossX=cross(cliffDpY,normal),cliffCrossY=cross(normal,cliffDpX);
+   float cliffDet=dot(cliffDpX,cliffCrossX);
+   vec3 cliffGradient=sign(cliffDet)*(dFdx(islandReliefHeight)*cliffCrossX+dFdy(islandReliefHeight)*cliffCrossY);
+   if(islandCliffMask>.002&&abs(cliffDet)>1e-10) {
+    vec3 bump=cliffGradient/abs(cliffDet);
+    normal=normalize(normal-bump/(1.+.60*length(bump))*islandCliffMask);
+   }
+`;
 const referenceEarthPaint=`
    painted*=mix(vec3(1.13,1.10,.94),vec3(1.25,1.19,1.03),islandPatch);
 `;
-export type IslandGroundTiles={grass:T.Texture;earth:T.Texture};
-export async function loadIslandGroundTiles(anisotropy:number):Promise<IslandGroundTiles>{
+export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;cliff?:T.Texture};
+export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
  const tile=async(name:string)=>{
   const map=await loader.loadAsync('./textures/terrain/'+name);
   map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=anisotropy;
   return map;
  };
- const [grass,earth]=await Promise.all([tile('spring_meadow_ground.webp'),tile('spring_earth_ground.webp?v=33ae152')]);
- return {grass,earth};
+ const relief=async()=>{
+  const map=await loader.loadAsync('./textures/terrain/island_cliff_relief.webp');
+  map.colorSpace=T.NoColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=anisotropy;
+  return map;
+ };
+ const [grass,earth,cliff]=await Promise.all([
+  tile('spring_meadow_ground.webp'),tile('spring_earth_ground.webp?v=33ae152'),
+  withCliffRelief?relief().catch(()=>undefined):undefined
+ ]);
+ return {grass,earth,cliff};
 }
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 // Same continuous variation as Map Baru, without inheriting its tree coordinates.
@@ -36,11 +81,12 @@ export function islandMeadowPigment(x:number,z:number,out:T.Color){
  return out.setRGB(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t).multiplyScalar(.94);
 }
 export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'earth'|'trail',referencePaint=false){
- const trail=mode==='trail';
+ const trail=mode==='trail', relief=referencePaint&&mode==='turf'&&!!tiles.cliff;
  const material=new T.MeshStandardMaterial({color:0xffffff,roughness:1,toneMapped:false,side:mode==='turf'?T.FrontSide:T.DoubleSide,transparent:trail,depthWrite:!trail,forceSinglePass:trail});
  material.name=ISLAND_SURFACE_REVISION+' '+mode;
  material.onBeforeCompile=shader=>{
   shader.uniforms.grass={value:tiles.grass};shader.uniforms.earth={value:tiles.earth};
+  if(relief) shader.uniforms.cliffRelief={value:tiles.cliff};
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
    varying vec3 islandWorld; varying vec3 islandNorm;
    ${trail?'attribute float trailWeight; varying float vTrailWeight;':''}
@@ -50,6 +96,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
   `);
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
    varying vec3 islandWorld; varying vec3 islandNorm;
+   ${relief?'uniform sampler2D cliffRelief;':''}
    ${trail?'varying float vTrailWeight;':''}
   `+masterplanGroundPaint).replace('#include <map_fragment>',`#include <map_fragment>
    vec2 xz=islandWorld.xz;
@@ -57,13 +104,14 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    vec3 n=normalize(islandNorm);
    float dirt=${trail?'vTrailWeight':mode==='earth'?'1.':'(1.-smoothstep(.48,.82,n.y))*smoothstep(.2,1.6,islandWorld.y)*.76'};
    vec3 painted=terrainPaint(xz,dirt,n,vec2(islandPatch,0.));
-   ${referencePaint?(mode==='turf'?referenceTurfPaint:referenceEarthPaint):''}
+   ${referencePaint?(mode==='turf'?(relief?reliefTurfPaint:referenceTurfPaint):referenceEarthPaint):''}
    // Keep this scene's real shadow reception without multiplying the shared pigment by full sunlight.
    diffuseColor.rgb=painted*.78;
    ${trail?'diffuseColor.a*=smoothstep(.06,.42,vTrailWeight);':''}
   `);
+  if(relief) shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',reliefNormals);
  };
- material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'');
+ material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(relief?'|'+ISLAND_CLIFF_RELIEF:'');
  return material;
 }
 
@@ -81,3 +129,4 @@ export function fitIslandTreeVisual(source:T.Group,original:T.Group){
  shape.traverse(o=>{if(o instanceof T.Mesh){o.castShadow=true;o.receiveShadow=true;}});
  const fit=new T.Group();fit.add(shape);return fit;
 }
+

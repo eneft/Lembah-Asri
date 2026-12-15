@@ -89,3 +89,26 @@ test('reference terrain keeps existing atlases and blends the bright grass, dirt
  assert.match(trail.code,/diffuseColor\.a\*=smoothstep/);assert.doesNotMatch(trail.code,/cliffVeins|asriSlopeShade/);
  assert.doesNotMatch(before.code,/cliffVeins|asriSlopeShade/);
 });
+
+test('cliff texture drives lighting normals only on the modern Konsep Lama turf',()=>{
+ const tiles={grass:new T.Texture(),earth:new T.Texture(),cliff:new T.Texture()};
+ const compile=(mode,reference,input=tiles)=>{
+  const material=makeIslandSurfaceMaterial(input,mode,reference);
+  const shader={vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>\n#include <tonemapping_fragment>',uniforms:{}};
+  makeIslandBazaarGrade(true)(new T.Mesh(new T.PlaneGeometry(),material));
+  material.onBeforeCompile(shader);
+  return {shader,key:material.customProgramCacheKey()};
+ };
+ const relief=compile('turf',true);
+ assert.equal(relief.shader.uniforms.cliffRelief.value,tiles.cliff);
+ assert.match(relief.key,/konsep-lama-cliff-relief-v1/);
+ assert.match(relief.shader.fragmentShader,/textureGrad\(cliffRelief/);
+ assert.match(relief.shader.fragmentShader,/dFdx\(islandReliefHeight\)/);
+ assert.match(relief.shader.fragmentShader,/asriSlopeShade/);
+ assert.doesNotMatch(relief.shader.fragmentShader,/cliffVeins/);
+ for(const variant of [compile('earth',true),compile('trail',true),compile('turf',false),compile('turf',true,{...tiles,cliff:undefined})]){
+  assert.equal(variant.shader.uniforms.cliffRelief,undefined);
+  assert.doesNotMatch(variant.key,/cliff-relief/);
+  assert.doesNotMatch(variant.shader.fragmentShader,/islandReliefHeight/);
+ }
+});

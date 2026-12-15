@@ -5,7 +5,7 @@ import {createIslandCourtyardBatch,prepareIslandCourtyardTree} from './duplicate
 import {FRONT_TREE_FILE} from './frontTreeCanopy.ts';
 import {ISLAND_TREE_TRUNK,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
 import {applyGreenPigment} from './grassPalette.ts';
-import {ISLAND_REFERENCE_SURFACE,ISLAND_SURFACE_REVISION,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
+import {ISLAND_CLIFF_RELIEF,ISLAND_REFERENCE_SURFACE,ISLAND_SURFACE_REVISION,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
 import {mountIslandMeadow} from './duplicateIslandMeadow.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -161,7 +161,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const northEdge=river.z-river.half,southEdge=river.z+river.half,xlim=limits.halfX;
   let lawn:T.Texture|undefined;
   if(classic&&!fullIsland)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
-  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy())).catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
+  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy()),sunShade&&query.get('cliff')!=='flat').catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
   const yardBananaReady=fullIsland?new GLTFLoader().loadAsync('./models/duplicate-scene/Pohon_Pisang_Pekarangan.glb').then(({scene:source})=>{
    const visual=new T.Group();
    source.scale.setScalar(3.15);
@@ -179,6 +179,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(islandTiles)host.dataset.islandSurface=ISLAND_SURFACE_REVISION;
   const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade):undefined;
   if(sunShade){host.dataset.islandStoneLook=ISLAND_REFERENCE_STONES;if(islandTiles)host.dataset.islandSurfaceLook=ISLAND_REFERENCE_SURFACE;}
+  if(islandTiles?.cliff)host.dataset.islandCliff=ISLAND_CLIFF_RELIEF;
   if(!fullIsland){
   islandFloor(scene,0,(limits.minZ+northEdge)/2,2*xlim,northEdge-limits.minZ,classic?'#83a556':'#919655',lawn);
   islandFloor(scene,0,(southEdge+limits.maxZ)/2,2*xlim,limits.maxZ-southEdge,classic?'#89a052':'#959959',lawn);
@@ -540,3 +541,4 @@ export async function mountDuplicateScene(root:HTMLElement){
   const a=document.createElement('a');a.href=returnRoute;a.textContent='Muat ulang';notice.append(a);
  }
 }
+
