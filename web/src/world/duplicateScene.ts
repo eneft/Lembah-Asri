@@ -9,6 +9,7 @@ import {ISLAND_FALL_STONES} from './duplicateIslandFallStones.ts';
 import {ISLAND_HANGING_GRASS,mountIslandHangingGrass} from './duplicateIslandHangingGrass.ts';
 import {ISLAND_ROCK_ALBEDO,applyIslandRockArt,loadIslandRockArt} from './duplicateIslandRockArt.ts';
 import {ISLAND_RIVER_CONTINUITY,ISLAND_RIVER_PAINT,loadIslandRiverArt} from './duplicateIslandRiverPaint.ts';
+import {makePaintedIslandProps} from './duplicateIslandPropPaint.ts';
 import {ISLAND_MATERIAL_ART,makeIslandMaterialArt} from './duplicateIslandMaterialArt.ts';
 import {ISLAND_CLINIC_REVISION,ISLAND_CLINIC_SPAWN,ISLAND_CLINIC_TARGET,ISLAND_PLAZA_REVISION,ISLAND_PLAZA_SPAWN,ISLAND_PLAZA_TARGET} from './duplicateIslandPlazaLayout.ts';
 import {applyIslandRanduBend,createIslandRanduBatch,frontTreeAlbedo,ISLAND_RANDU_REVISION,loadIslandRandu,prepareIslandRandu} from './duplicateIslandRandu.ts';
@@ -165,9 +166,9 @@ export async function mountDuplicateScene(root:HTMLElement){
   const sun=new T.DirectionalLight('#fff0d4',2.24);sun.position.set(-22,35,classic?23:19);sun.target.position.set(0,0,classic?9:-1);scene.add(sun,sun.target);
   Object.assign(sun.shadow.camera,fullIsland?{left:-44,right:44,top:40,bottom:-42,near:.5,far:125}:{left:-24,right:24,top:23,bottom:-23,near:.5,far:82});
   sun.castShadow=true;sun.shadow.mapSize.set(fullIsland?2048:1536,fullIsland?2048:1536);sun.shadow.bias=-.00045;sun.shadow.normalBias=.032;sun.shadow.radius=2;sun.shadow.camera.updateProjectionMatrix();
-  const grade=bazaarLook?makeIslandBazaarGrade(sunShade):undefined;
-  const materialArt=sunShade&&query.get('materials')!=='classic'?makeIslandMaterialArt():undefined;
-  if(grade){configureIslandBazaarDaylight(scene,renderer,hemi,sun,sunShade);host.dataset.islandLook=sunShade?ISLAND_SUN_SHADE_LOOK:ISLAND_BAZAAR_LOOK;}
+  const paintedLook=sunShade&&query.get('materials')!=='classic';
+  const grade=bazaarLook&&!paintedLook?makeIslandBazaarGrade(sunShade):undefined;
+  if(bazaarLook){configureIslandBazaarDaylight(scene,renderer,hemi,sun,sunShade);host.dataset.islandLook=sunShade?ISLAND_SUN_SHADE_LOOK:ISLAND_BAZAAR_LOOK;}
   const camera=new T.PerspectiveCamera(43,1,.15,fullIsland?520:140);
   const tickBackdrop=fullIsland&&query.get('background')!=='classic'?mountIslandBackdrop(scene):undefined;
   if(tickBackdrop)host.dataset.islandBackdrop=ISLAND_BACKDROP;
@@ -180,7 +181,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const northEdge=river.z-river.half,southEdge=river.z+river.half,xlim=limits.halfX;
   let lawn:T.Texture|undefined;
   if(classic&&!fullIsland)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
-  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy()),sunShade&&query.get('cliff')!=='flat',sunShade&&query.get('ground')!=='classic').catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
+  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy()),sunShade&&query.get('cliff')!=='flat',sunShade&&query.get('ground')!=='classic',paintedLook).catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
   const rockArtReady=sunShade&&query.get('rocks')!=='classic'?loadIslandRockArt(Math.min(4,renderer.capabilities.getMaxAnisotropy())).catch(()=>undefined):undefined;
   const riverArtReady=sunShade&&query.get('water')!=='classic'?loadIslandRiverArt(Math.min(4,renderer.capabilities.getMaxAnisotropy())).catch(e=>{console.warn('Tekstur air Map Baru tidak tersedia',e);return undefined;}):undefined;
   const yardBananaReady=fullIsland?new GLTFLoader().loadAsync('./models/duplicate-scene/Pohon_Pisang_Pekarangan.glb').then(({scene:source})=>{
@@ -196,6 +197,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    applyHandPaintedMaterials(source,4);return source;
   }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
   const islandTiles=await islandTilesReady;
+  const materialArt=paintedLook?(islandTiles?.workshop?makePaintedIslandProps(islandTiles.workshop):makeIslandMaterialArt()):undefined;
   const islandRelease=await publishedIslandReady;
   const publishedIsland=studioMode?undefined:islandRelease;
   const islandBounds={minX:-ISLAND_WORLD.halfX,maxX:ISLAND_WORLD.halfX,minZ:ISLAND_WORLD.minZ,maxZ:ISLAND_WORLD.maxZ};
@@ -211,6 +213,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(rockArt)host.dataset.islandRockAlbedo=ISLAND_ROCK_ALBEDO;
   if(islandTiles)host.dataset.islandSurface=ISLAND_SURFACE_REVISION;
   const riverArt=await riverArtReady;
+  if(riverArt&&islandTiles?.current)riverArt.current=islandTiles.current;
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
   if(island&&query.get('banks')!=='classic'){mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface);host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;}
   const grass3d=lakeHillSurface&&(studioMode||islandRelease?.data.grass3d)?createGrassBrushLayer(islandBounds,lakeHillSurface,undefined,islandRelease?.data.grass3d):undefined;
@@ -227,7 +230,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(riverArt)host.dataset.islandRiverPaint=ISLAND_RIVER_PAINT;
   if(islandTiles?.loam)host.dataset.islandSoilAlbedo=ISLAND_SOIL_ALBEDO;
   if(sunShade){host.dataset.islandStoneLook=ISLAND_REFERENCE_STONES;if(islandTiles)host.dataset.islandSurfaceLook=ISLAND_REFERENCE_SURFACE;}
-  if(islandTiles?.cliff)host.dataset.islandCliff=ISLAND_CLIFF_RELIEF;
+  if(islandTiles?.outcrop)host.dataset.islandCliff='painted-outcrop-v1';
+  else if(islandTiles?.cliff)host.dataset.islandCliff=ISLAND_CLIFF_RELIEF;
   if(!fullIsland){
   islandFloor(scene,0,(limits.minZ+northEdge)/2,2*xlim,northEdge-limits.minZ,classic?'#83a556':'#919655',lawn);
   islandFloor(scene,0,(southEdge+limits.maxZ)/2,2*xlim,limits.maxZ-southEdge,classic?'#89a052':'#959959',lawn);

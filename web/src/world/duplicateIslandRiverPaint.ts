@@ -15,7 +15,7 @@ export const MAP_BARU_WATER_ART=[
  'creek_cobbles.webp',
  'creek_foam_painterly_restored_v2.png',
 ] as const;
-export type IslandRiverArt={paint:T.Texture;bed:T.Texture;foam:T.Texture};
+export type IslandRiverArt={paint:T.Texture;bed:T.Texture;foam:T.Texture;current?:T.Texture};
 export async function loadIslandRiverArt(anisotropy:number):Promise<IslandRiverArt>{
  const loader=new T.TextureLoader();
  const [paint,bed,foam]=await Promise.all(MAP_BARU_WATER_ART.map(async (name,i)=>{
@@ -33,7 +33,7 @@ export async function loadIslandRiverArt(anisotropy:number):Promise<IslandRiverA
 export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},continuous=true){
  return new T.ShaderMaterial({
   side:T.DoubleSide,transparent:true,depthWrite:false,
-  uniforms:{time,paint:{value:art.paint},bed:{value:art.bed},foam:{value:art.foam}},
+  uniforms:{time,paint:{value:art.paint},bed:{value:art.bed},foam:{value:art.foam},brush:{value:art.current}},
   vertexShader:`
    varying vec2 course; varying vec3 riverPoint;
    void main(){
@@ -43,6 +43,7 @@ export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},contin
   fragmentShader:`
    uniform float time;
    uniform sampler2D paint,bed,foam;
+   ${art.current?'uniform sampler2D brush;':''}
    varying vec2 course;varying vec3 riverPoint;
    ${ISLAND_FRESHWATER_PIGMENT_GLSL}
    void main(){
@@ -58,6 +59,11 @@ export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},contin
     // and transmits less light as depth increases, without moving the waterline.
     float channelDepth=1.-smoothstep(.24,.82,abs(x));
     c=mix(c,vec3(.019,.104,.129),channelDepth*.35);`:''}
+    ${art.current?`
+    vec2 strokes=texture2D(brush,vec2(drift*.20,course.y*1.7+.035*sin(s*.41))).rg;
+    c=mix(c,vec3(.043,.274,.279)*(.84+.32*strokes.r),.32*(1.-edge));
+    c+=vec3(.015,.036,.035)*strokes.g*(1.-edge);
+    `:''}
     vec3 p=riverPoint;
     float fall=smoothstep(-20.86,-20.28,p.z)*(1.-smoothstep(-19.12,-18.86,p.z));
     fall*=smoothstep(1.23,1.67,p.y)*(1.-smoothstep(5.42,5.87,p.y));
@@ -78,6 +84,7 @@ export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},contin
     c=mix(mix(c,pool,.30*fall),vec3(.83,.95,.93),fall*fallingFoam);
     `:'c=mix(c,curtain,fall*.96);'}
     c=mix(c,vec3(.89,.97,.94),plunge*(.12+froth*.44));
+    ${art.current?'c=mix(c,vec3(.91,.99,.96),strokes.g*(.42*fall+.24*plunge));':''}
     float estuary=smoothstep(25.5,37.0,p.x);
     float shoreFade=1.-smoothstep(.73,1.,abs(x));
     float a=mix(${continuous?'.96':'.89'},.69,edge)*(1.-estuary)*mix(1.,shoreFade,smoothstep(27.,32.,p.x));

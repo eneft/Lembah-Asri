@@ -43,3 +43,17 @@ test('pigment hooks preserve Studio slots, authored maps, cutout, and original b
  assert.equal(geom.getAttribute('uv'),uv);
  assert.equal(banana.material.map,map);
 });
+
+test('painted material slots retain their maps and share one island atlas',async()=>{
+ const {makePaintedIslandProps}=await import('../src/world/duplicateIslandPropPaint.ts');
+ const atlas=new T.Texture(),paint=makePaintedIslandProps(atlas),map=new T.Texture();
+ const parts=[new T.MeshStandardMaterial({map}),new T.MeshStandardMaterial({alphaTest:.4})];
+ const mesh=new T.Mesh(new T.BoxGeometry(),parts);mesh.name='Rumah_Limasan';
+ assert.equal(paint(mesh),2);assert.equal(paint(mesh),0);
+ for(const material of parts){
+  const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.islandWorkshop.value,atlas);
+ }
+ assert.equal(mesh.material,parts);assert.equal(parts[0].map,map);assert.equal(parts[1].alphaTest,.4);
+});
