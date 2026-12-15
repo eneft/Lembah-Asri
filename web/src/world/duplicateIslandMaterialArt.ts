@@ -90,7 +90,7 @@ export function makeIslandMaterialArt(){
    const profile=islandMaterialProfile(o);
    if(!profile||o.name.includes('Papan')||o.name.includes('Tulisan'))return;
    for(const m of Array.isArray(o.material)?o.material:[o.material]){
-    if(!(m instanceof T.MeshStandardMaterial)||painted.has(m)||m.userData.islandBaseColor)continue;
+    if(!(m instanceof T.MeshStandardMaterial)||painted.has(m)||m.userData.islandBaseColor||m.userData.islandRockAlbedo)continue;
     painted.add(m);
     const before=m.onBeforeCompile,key=m.customProgramCacheKey();
     m.onBeforeCompile=function(shader,renderer){

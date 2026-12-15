@@ -25,6 +25,7 @@ export function batch(parent:T.Object3D,cast=true){
   if(!buff.length)return;
   const mesh=new T.Mesh(mergeGeometries(buff),new T.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:.99,side:T.DoubleSide}));mesh.name=name;mesh.castShadow=cast;mesh.receiveShadow=true;parent.add(mesh);
   for(const g of buff)g.dispose();
+  return mesh;
  }
  return {add,flush};
 }

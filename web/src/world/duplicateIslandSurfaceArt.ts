@@ -4,6 +4,7 @@ import {MEADOW_STYLE} from './masterplanMeadowStyle.ts';
 
 export const ISLAND_SURFACE_REVISION='island-map-baru-surface-v1';
 export const ISLAND_REFERENCE_SURFACE='konsep-lama-terrain-reference-v2';
+export const ISLAND_SOIL_ALBEDO='konsep-lama-loam-albedo-v1';
 export const ISLAND_CLIFF_RELIEF='konsep-lama-cliff-relief-v1';
 const referenceTurfPaint=`
    float grassBank=(1.-smoothstep(.52,.83,n.y))*smoothstep(.18,1.72,islandWorld.y);
@@ -54,8 +55,8 @@ const reliefNormals=`
 const referenceEarthPaint=`
    painted*=mix(vec3(1.13,1.10,.94),vec3(1.25,1.19,1.03),islandPatch);
 `;
-export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;cliff?:T.Texture};
-export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false):Promise<IslandGroundTiles>{
+export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;cliff?:T.Texture;loam?:boolean};
+export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false,withLoam=false):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
  const tile=async(name:string)=>{
   const map=await loader.loadAsync('./textures/terrain/'+name);
@@ -67,11 +68,13 @@ export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=fa
   map.colorSpace=T.NoColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=anisotropy;
   return map;
  };
- const [grass,earth,cliff]=await Promise.all([
+ const [grass,earth,cliff,loam]=await Promise.all([
   tile('spring_meadow_ground.webp'),tile('spring_earth_ground.webp?v=33ae152'),
-  withCliffRelief?relief().catch(()=>undefined):undefined
+  withCliffRelief?relief().catch(()=>undefined):undefined,
+  withLoam?tile('island_loam_albedo.webp').catch(()=>undefined):undefined
  ]);
- return {grass,earth,cliff};
+ if(loam)earth.dispose();
+ return {grass,earth:loam??earth,cliff,loam:!!loam};
 }
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 // Same continuous variation as Map Baru, without inheriting its tree coordinates.

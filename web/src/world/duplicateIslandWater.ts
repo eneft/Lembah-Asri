@@ -1,3 +1,5 @@
+import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
+import {islandPaintedRiver,type IslandRiverArt} from './duplicateIslandRiverPaint.ts';
 import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {hillHeight} from './duplicateIslandLayout.ts';
@@ -44,7 +46,7 @@ export function watershedGeometry(path:readonly WaterPoint[]=ISLAND_WATER_PATH){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
  return g;
 }
-export function mountIslandWatershed(scene:T.Scene,referencePaint=false){
+export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt?:IslandRiverArt,rockArt?:T.Texture){
  const time={value:0};
  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:0,transparent:true,depthWrite:false});
  material.onBeforeCompile=shader=>{
@@ -91,10 +93,10 @@ export function mountIslandWatershed(scene:T.Scene,referencePaint=false){
   `);
  };
  material.customProgramCacheKey=()=> 'island-watershed-impact-foam-v2';
- const stream=new T.Mesh(watershedGeometry(),material);stream.name='Hulu, air terjun, sungai dan muara timur';scene.add(stream);
- const lake=new T.Mesh(islandLakeGeometry(),lakeMaterial(time));
+ const stream=new T.Mesh(watershedGeometry(),riverArt?islandPaintedRiver(riverArt,time):material);stream.name='Hulu, air terjun, sungai dan muara timur';scene.add(stream);
+ const lake=new T.Mesh(islandLakeGeometry(),lakeMaterial(time,riverArt?.paint));
  lake.name='Danau Bukit Pandang';scene.add(lake);
- const upperRocks=batch(scene);
+ const upperRocks=batch(scene),upperDry=rockArt?batch(scene):upperRocks;
  for(let i=0;i<52;i++){
   const angle=i/52*Math.PI*2,seed=random(i+145),[x,z]=lakePoint(angle,1.007+seed*.036);
   if(Math.hypot(x+24.6,z+29.6)<3.1||x>-19)continue; // channel and east footpath
@@ -104,10 +106,15 @@ export function mountIslandWatershed(scene:T.Scene,referencePaint=false){
  const pool=ISLAND_UPPER_POOL;
  for(const side of [-1,1])for(let k=0;k<4;k++){
   const x=pool.x+side*(1.4+(k%2)*.16),z=pool.z+.22+k*.39;
-  upperRocks.add(stone,x,hillHeight(x,z),z,.41+k*.044,.33,.45,k*.67,(referencePaint?referenceDryRock:bankColors)[k%5]);
+  upperDry.add(stone,x,hillHeight(x,z),z,.41+k*.044,.33,.45,k*.67,(referencePaint?referenceDryRock:bankColors)[k%5]);
  }
- upperRocks.flush('Batu tepian danau dan saluran limpasan');
- const rocks=batch(scene);
+ const bankBatch=upperRocks.flush('Batu tepian danau dan saluran limpasan');
+ if(rockArt){
+  if(bankBatch)applyIslandRockArt(bankBatch.material,rockArt,true);
+  const outcrop=upperDry.flush('Batu di samping aliran hulu');
+  if(outcrop)applyIslandRockArt(outcrop.material,rockArt);
+ }
+ const rocks=batch(scene),decor=rockArt?batch(scene):rocks;
  // Wet stone shelves sit behind the thread and leave its face unobstructed.
  for(const [x,y,z,w,h,d] of [[-22.72,5.53,-20.71,.91,.61,.55],[-22.69,4.65,-20.56,.93,1.18,.58],[-22.64,3.62,-20.43,.87,1.12,.61],[-22.61,2.78,-20.30,1.09,.99,.68],[-22.53,1.80,-20.02,.99,.96,.57]]){
   rocks.add(stone,x,y,z-.24,w,h,d,.28,referencePaint?'#606d70':'#737d70',.17);
@@ -119,14 +126,18 @@ export function mountIslandWatershed(scene:T.Scene,referencePaint=false){
   const x=ISLAND_WATERFALL.x+side*(1.15+r*.91),y=hillHeight(x,z);
   const size=.64+r*1.18;
   rocks.add(stone,x,y-.04,z,size,.46+r*.92,size*.86,r*6,(referencePaint?referenceWetRock:bankColors)[k%5],r*.44);
-  if(k%2===0)rocks.add(leaf,x+.14,y+.25,z+.13,size*.77,.27,size*.66,r*6,k%3===0?'#7d9c56':'#6d894b');
+  if(k%2===0)decor.add(leaf,x+.14,y+.25,z+.13,size*.77,.27,size*.66,r*6,k%3===0?'#7d9c56':'#6d894b');
  }
  const p=ISLAND_WATER_PATH.reduce((a,b)=>Math.abs(b.z+18.20)<Math.abs(a.z+18.20)?b:a);
  for(let k=0;k<10;k++){
   const v=random(k+90),u=random(k+172);
-  rocks.add(leaf,p.x+(v-.5)*2.16,p.y+.025,p.z+(u-.44)*.93,.064+v*.15,.012,.048+u*.09,v*8,k%3===0?'#e0efe5':'#b0d7c9');
+  decor.add(leaf,p.x+(v-.5)*2.16,p.y+.025,p.z+(u-.44)*.93,.064+v*.15,.012,.048+u*.09,v*8,k%3===0?'#e0efe5':'#b0d7c9');
  }
- rocks.flush('Batu lembap dan buih kolam terjun');
+ const fallRocks=rocks.flush('Batu lembap dan buih kolam terjun');
+ if(rockArt){
+  if(fallRocks)applyIslandRockArt(fallRocks.material,rockArt,true);
+  decor.flush('Lumut dan buih kolam terjun');
+ }
  return (seconds:number)=>{time.value=seconds;};
 }
 
@@ -147,19 +158,22 @@ export function islandLakeGeometry(){
  g.setIndex(idx);g.computeVertexNormals();
  return g;
 }
-function lakeMaterial(time:{value:number}){
+function lakeMaterial(time:{value:number},paint?:T.Texture){
  const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.43,metalness:.08});
- mat.customProgramCacheKey=()=> 'island-lake-toba-v1';
+ mat.customProgramCacheKey=()=> paint?'island-lake-muted-paint-v2':'island-lake-toba-v1';
  mat.onBeforeCompile=shader=>{
   shader.uniforms.lakeTime=time;
+  if(paint)shader.uniforms.lakePaint={value:paint};
   shader.vertexShader='varying vec2 vLakeXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLakeXZ = position.xz;');
-  shader.fragmentShader='uniform float lakeTime; varying vec2 vLakeXZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  shader.fragmentShader=(paint?'uniform sampler2D lakePaint;\n':'')+'uniform float lakeTime; varying vec2 vLakeXZ;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    vec2 p=vLakeXZ;
    float longW=pow(max(0.0,sin(p.y*3.5+p.x*.53+sin(p.x*.46)*.71-lakeTime*.8)),12.0);
    float chop=pow(max(0.0,sin(p.y*18.4-p.x*.92+sin(p.x*3.2)*.7-lakeTime*1.26)),9.0);
    float mask=smoothstep(-.13,.83,sin(p.x*.94+p.y*.075)*cos(p.y*.55-p.x*.43));
    float glint=(longW*.18+chop*.075)*mask;
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.87,.84),glint);
+   ${paint?`vec3 lagoon=texture2D(lakePaint,vec2(.52+fract(p.x*.025)*.35, p.y*.044-lakeTime*.019)).rgb;
+   diffuseColor.rgb=mix(diffuseColor.rgb,lagoon*vec3(.55,.69,.75),.16);`:
+   'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.87,.84),glint);'}
   `);
  };
  return mat;

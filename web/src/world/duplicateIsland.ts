@@ -1,3 +1,4 @@
+import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import {mountVillageClinic} from './duplicateIslandClinic.ts';
 import {mountVillagePlaza} from './duplicateIslandPlaza.ts';
 import {makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
@@ -144,10 +145,11 @@ function colorLand(g:T.BufferGeometry,kind:'land'|'hill'){
  }
  g.setAttribute('color',new T.Float32BufferAttribute(arr,3));
 }
-export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGroundTiles,referencePaint=false){
+export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGroundTiles,referencePaint=false,rockArt?:T.Texture){
  const hit:HitBox[]=[],groundMeshes:T.Mesh[]=[];
  const colliders=[islandSurfaceGeometry(),islandHillGeometry(),riceFootpathGeometry()];
  const staticMesh=batch(scene),details=batch(scene,false);
+ const coastRock=rockArt?batch(scene,false):details,fieldRock=rockArt?batch(scene,false):details;
  // Coast meets lagoon: sand on the bay and stacked volcanic rocks on steeper edges.
  const sea=new T.Mesh(new T.PlaneGeometry(330,330).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:'#438e90',roughness:.65,metalness:.035}));
  sea.name='Laut sekitar pulau';sea.position.y=-.58;scene.add(sea);
@@ -175,7 +177,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
     edgePts.push(x+(aa[0]+(bb[0]-aa[0])*t)*s,y,z+(aa[1]+(bb[1]-aa[1])*t)*s);const col=hex(c).multiplyScalar(.98+.04*Math.sin(x*1.2+z*.6));edgeColors.push(col.r,col.g,col.b);
    }
    if(k>0)for(let q=0;q<3;q++){const a=first+(k-1)*4+q,b=a+4;edgeIdx.push(a,b,a+1,a+1,b,b+1);}
-   if(!beach&&k<count&&(k%2===0||v>.76))details.add(stone,x-ux*.16,-.17+(v-.5)*.25,z-uz*.16,.58+v*.56,.45+v*.59,.53+v*.39,v*6.28,(referencePaint?dampCoastColors:rockColors)[seed%5],v*.55);
+   if(!beach&&k<count&&(k%2===0||v>.76))coastRock.add(stone,x-ux*.16,-.17+(v-.5)*.25,z-uz*.16,.58+v*.56,.45+v*.59,.53+v*.39,v*6.28,(referencePaint?dampCoastColors:rockColors)[seed%5],v*.55);
    if(k%3===1)details.add(leaf,x-ux*(beach?1.48:.94),-.555,z-uz*(beach?1.48:.94),.50+v*.89,.01,.14,z*Math.PI*.2,'#c4daca');
   }
  }
@@ -284,7 +286,7 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
  hit.push({x:lx+.70,y:ly+.46,z:lz,hx:.24,hy:.45,hz:.72,yaw:0});
  for(const [dx,dz,s] of [[-.42,-1.2,.65],[-.88,1.22,.61],[.85,-.97,.46]]){
   const x=lx+dx,z=lz+dz;
-  details.add(stone,x,hillHeight(x,z)-.09,z,s,.48,s*.83,.63,'#919482');
+  fieldRock.add(stone,x,hillHeight(x,z)-.09,z,s,.48,s*.83,.63,'#919482');
  }
  mountIslandWayfinding(scene);
  const fishing=mountFishingVillage(scene);
@@ -293,5 +295,10 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
  hit.push(...fishing.hit,...plaza.hit,...plaza.houseHit,...clinic.hits);
  staticMesh.flush('Dermaga, teras sawah, dan saung bukit');
  details.flush('Batu pantai, padi, dan perabot pulau');
+ if(rockArt){
+  const coast=coastRock.flush('Batu basah pesisir Konsep Lama'),field=fieldRock.flush('Batu darat Konsep Lama');
+  if(coast)applyIslandRockArt(coast.material,rockArt,true);
+  if(field)applyIslandRockArt(field.material,rockArt);
+ }
  return {hit,colliders,groundMeshes,plaza,clinic,fishingHouses:fishing.houses,tickFishing:fishing.tick};
 }

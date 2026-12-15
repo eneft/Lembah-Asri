@@ -1,3 +1,5 @@
+import {ISLAND_ROCK_ALBEDO,applyIslandRockArt,loadIslandRockArt} from './duplicateIslandRockArt.ts';
+import {ISLAND_RIVER_PAINT,loadIslandRiverArt} from './duplicateIslandRiverPaint.ts';
 import {ISLAND_MATERIAL_ART,makeIslandMaterialArt} from './duplicateIslandMaterialArt.ts';
 import {ISLAND_CLINIC_REVISION,ISLAND_CLINIC_SPAWN,ISLAND_CLINIC_TARGET,ISLAND_PLAZA_REVISION,ISLAND_PLAZA_SPAWN,ISLAND_PLAZA_TARGET} from './duplicateIslandPlazaLayout.ts';
 import {applyIslandRanduBend,createIslandRanduBatch,frontTreeAlbedo,ISLAND_RANDU_REVISION,loadIslandRandu,prepareIslandRandu} from './duplicateIslandRandu.ts';
@@ -6,8 +8,8 @@ import {createIslandCourtyardBatch,prepareIslandCourtyardTree} from './duplicate
 import {FRONT_TREE_FILE} from './frontTreeCanopy.ts';
 import {ISLAND_TREE_TRUNK,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
 import {applyGreenPigment} from './grassPalette.ts';
-import {ISLAND_CLIFF_RELIEF,ISLAND_REFERENCE_SURFACE,ISLAND_SURFACE_REVISION,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
-import {mountIslandMeadow} from './duplicateIslandMeadow.ts';
+import {ISLAND_SOIL_ALBEDO,ISLAND_CLIFF_RELIEF,ISLAND_REFERENCE_SURFACE,ISLAND_SURFACE_REVISION,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
+import {ISLAND_GRASS_FRINGE,mountIslandMeadow} from './duplicateIslandMeadow.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
@@ -163,7 +165,9 @@ export async function mountDuplicateScene(root:HTMLElement){
   const northEdge=river.z-river.half,southEdge=river.z+river.half,xlim=limits.halfX;
   let lawn:T.Texture|undefined;
   if(classic&&!fullIsland)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
-  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy()),sunShade&&query.get('cliff')!=='flat').catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
+  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy()),sunShade&&query.get('cliff')!=='flat',sunShade&&query.get('ground')!=='classic').catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
+  const rockArtReady=sunShade&&query.get('rocks')!=='classic'?loadIslandRockArt(Math.min(4,renderer.capabilities.getMaxAnisotropy())).catch(()=>undefined):undefined;
+  const riverArtReady=sunShade&&query.get('water')!=='classic'?loadIslandRiverArt(Math.min(4,renderer.capabilities.getMaxAnisotropy())).catch(e=>{console.warn('Tekstur air Map Baru tidak tersedia',e);return undefined;}):undefined;
   const yardBananaReady=fullIsland?new GLTFLoader().loadAsync('./models/duplicate-scene/Pohon_Pisang_Pekarangan.glb').then(({scene:source})=>{
    const visual=new T.Group();
    source.scale.setScalar(3.15);
@@ -177,9 +181,14 @@ export async function mountDuplicateScene(root:HTMLElement){
    applyHandPaintedMaterials(source,4);return source;
   }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
   const islandTiles=await islandTilesReady;
-  const island=fullIsland?mountIsland(scene,lawn,islandTiles,sunShade):undefined;
+  const rockArt=await rockArtReady;
+  const island=fullIsland?mountIsland(scene,lawn,islandTiles,sunShade,rockArt):undefined;
+  if(rockArt)host.dataset.islandRockAlbedo=ISLAND_ROCK_ALBEDO;
   if(islandTiles)host.dataset.islandSurface=ISLAND_SURFACE_REVISION;
-  const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade):undefined;
+  const riverArt=await riverArtReady;
+  const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade,riverArt,rockArt):undefined;
+  if(riverArt)host.dataset.islandRiverPaint=ISLAND_RIVER_PAINT;
+  if(islandTiles?.loam)host.dataset.islandSoilAlbedo=ISLAND_SOIL_ALBEDO;
   if(sunShade){host.dataset.islandStoneLook=ISLAND_REFERENCE_STONES;if(islandTiles)host.dataset.islandSurfaceLook=ISLAND_REFERENCE_SURFACE;}
   if(islandTiles?.cliff)host.dataset.islandCliff=ISLAND_CLIFF_RELIEF;
   if(!fullIsland){
@@ -257,6 +266,7 @@ export async function mountDuplicateScene(root:HTMLElement){
      if(!(mat instanceof T.MeshStandardMaterial))continue;
      if(sunShade&&name==='Batu_Darat')mat.color.multiply(new T.Color().setRGB(1.08,1.025,.93));
      if(sunShade&&name==='Batu_Sungai')mat.color.multiply(new T.Color().setRGB(.83,.91,.95));
+     if(rockArt&&(name==='Batu_Sungai'||name==='Batu_Darat'||name==='Tebing_Tepian'))applyIslandRockArt(mat,rockArt,name!=='Batu_Darat');
      if(mat.map){mat.map.anisotropy=anisotropy;if(mat.alphaTest>0){cutout=true;if(fullIsland&&name==='Pohon_Pisang_Tanpa_Buah')applyGreenPigment(mat);}}
      if(name==='Permukaan_Air'&&mat.map){mat.side=T.DoubleSide;mat.roughness=.8;mat.map.wrapS=T.RepeatWrapping;mat.map.wrapT=T.RepeatWrapping;if(classic){mat.map.repeat.set(2.25,2.1);mat.color.set('#9ce0df');mat.roughness=.46;softMap(mat,.65);}mat.map.needsUpdate=true;waterMaps.add(mat.map);}
     }
@@ -324,8 +334,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   const rootGrass=clustered.get('Rumpun_Rumput')??[];
   if(fullIsland)rootGrass.push(...createIslandRootGrass(placements));
   const islandMeadow=fullIsland&&lakeHillSurface?mountIslandMeadow(scene,lakeHillSurface,rootGrass,
-   placements.filter(p=>p.asset==='Bunga_Liar'),placements.filter(p=>p.asset==='Semak')):undefined;
-  if(islandMeadow){host.dataset.islandGrassRoots=String(islandMeadow.roots);}
+   placements.filter(p=>p.asset==='Bunga_Liar'),placements.filter(p=>p.asset==='Semak'),sunShade&&query.get('ground')!=='classic'):undefined;
+  if(islandMeadow){host.dataset.islandGrassRoots=String(islandMeadow.roots);if(islandMeadow.fringe){host.dataset.islandGrassFringe=ISLAND_GRASS_FRINGE;host.dataset.islandGrassFringeCount=String(islandMeadow.fringe);}}
   const batchRoot=new T.Object3D();
   for(const [asset,plants] of clustered){
    if(fullIsland&&tinyIslandBaked.has(asset))continue;

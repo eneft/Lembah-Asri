@@ -46,9 +46,49 @@ export function islandMeadowRoots(surface:(x:number,z:number)=>number,painted:re
  painted.forEach((p,i)=>add(p.x,p.z,i+21000,Math.min(1.55,.82+p.scale*.28)));
  return result;
 }
-export function mountIslandMeadow(scene:T.Scene,surface:(x:number,z:number)=>number,grass:readonly (DuplicatePlacement|IslandRootGrass)[],flowers:readonly DuplicatePlacement[],shrubs:readonly DuplicatePlacement[]){
+export const ISLAND_GRASS_FRINGE='konsep-lama-grass-fringe-v1';
+/** Place sparse tufts just outside the masked walkable center, and on shelves
+ * above the cliff rather than dripping down the rock or floating into the lake. */
+export function islandGrassFringe(surface:(x:number,z:number)=>number){
+ const roots:ArtRoot[]=[];
+ const slope=(x:number,z:number,r:number)=>{
+  return Math.hypot(surface(x+r,z)-surface(x-r,z),surface(x,z+r)-surface(x,z-r))/(2*r);
+ };
+ const limits={cliff:164,road:124,yard:56};
+ const used={cliff:0,road:0,yard:0};
+ const occupied=new Set<string>();
+ function candidate(x:number,z:number,i:number){
+  if(!islandMeadowClear(x,z))return;
+  const y=surface(x,z),grade=slope(x,z,.25);
+  if(y<-.07||grade>.83)return;
+  const yardDist=Math.hypot((x-CONCEPT_HOUSE.x)/1.26,z-CONCEPT_HOUSE.z);
+  const bank=y>1.25&&(grade>.35||[[-.74,0],[.74,0],[0,-.74],[0,.74]].some(([dx,dz])=>y-surface(x+dx,z+dz)>.67));
+  const verge=tracks.some(t=>{const d=lineDistance(x,z,t.start,t.end)-t.width;return d>.34&&d<1.07;});
+  const type=bank?'cliff':yardDist>5.35&&yardDist<9.5?'yard':verge?'road':undefined;
+  if(!type||used[type]>=limits[type])return;
+  const key=Math.floor(x*2)+':'+Math.floor(z*2);
+  if(occupied.has(key))return;occupied.add(key);used[type]++;
+  const tall=.28+noise(i+563)*(type==='cliff'?.35:.24);
+  const height=tall*(.83+.23*islandMeadowPatch(x,z));
+  roots.push({x,y:y-.038,z,height,width:.75+.63*noise(i+446),yaw:noise(i+91)*Math.PI*2});
+ }
+ // Multi-pass deterministic scattering avoids regularly spaced rows along the verge.
+ const step=.79;
+ for(let row=0,z=ISLAND_WORLD.minZ+.9;z<ISLAND_WORLD.maxZ-.5;z+=step,row++){
+  for(let col=0,x=-ISLAND_WORLD.halfX+1;x<33;x+=step,col++){
+   const seed=row*977+col*43;
+   if(noise(seed+8)>.73)continue;
+   const px=x+(noise(seed+29)-.5)*step,pz=z+(noise(seed+37)-.5)*step;
+   candidate(px,pz,seed);
+   if(noise(seed+750)>.59)candidate(px+(noise(seed+63)-.5)*.67,pz+(noise(seed+64)-.5)*.63,seed+997);
+  }
+ }
+ return roots;
+}
+export function mountIslandMeadow(scene:T.Scene,surface:(x:number,z:number)=>number,grass:readonly (DuplicatePlacement|IslandRootGrass)[],flowers:readonly DuplicatePlacement[],shrubs:readonly DuplicatePlacement[],withFringe=false){
  const group=new T.Group();group.name='Konsep Lama • rumput Map Baru';scene.add(group);
- const roots=islandMeadowRoots(surface,grass);
+ const fringe=withFringe?islandGrassFringe(surface):[];
+ const roots=[...islandMeadowRoots(surface,grass),...fringe];
  const {material,wind}=createMeadowBladeMaterial(),dummy=new T.Object3D(),color=new T.Color(),tile=13;
  const geom=Array.from({length:4},(_,v)=>[masterplanBladeGeometry(v,0),masterplanBladeGeometry(v,2)]);
  const bins=new Map<string,{x:number;z:number;items:ArtRoot[];variant:number}>();
@@ -82,7 +122,7 @@ export function mountIslandMeadow(scene:T.Scene,surface:(x:number,z:number)=>num
    mesh.computeBoundingSphere();group.add(mesh);
   }
  }
- return {roots:roots.length,update(camera:T.Camera,time:number){
+ return {roots:roots.length,fringe:fringe.length,update(camera:T.Camera,time:number){
   wind.value=time;
   for(const c of chunks){
    const near=Math.hypot(camera.position.x-c.b.x,camera.position.z-c.b.z,camera.position.y*.8)<(c.near?29:25);
