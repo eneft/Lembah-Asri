@@ -1,3 +1,4 @@
+import {ISLAND_PUBLIC_RELEASE,applyIslandPublicRelease,getIslandPublicRelease} from './duplicateIslandPublicRelease.ts';
 import {ISLAND_VILLAGE_ROAD,mountVillageRoadChips,villageRoadCrown,villageRoadSpan} from './duplicateIslandRoadArt.ts';
 import {ISLAND_FALL_STONES} from './duplicateIslandFallStones.ts';
 import {ISLAND_HANGING_GRASS,mountIslandHangingGrass} from './duplicateIslandHangingGrass.ts';
@@ -123,6 +124,7 @@ function islandKitLoader(){
 export async function mountDuplicateScene(root:HTMLElement){
  const query=new URLSearchParams(location.search),classic=query.get('map')==='konsep-lama';
  const fullIsland=classic&&query.get('stage')!=='2-4';
+ const publishedIslandReady=fullIsland&&!query.has('studio')?getIslandPublicRelease():undefined;
  const studioMode=fullIsland&&query.get('studio')==='1';
  const bazaarLook=islandBazaarLook(fullIsland,query.get('look')),sunShade=islandSunShadeLook(fullIsland,query.get('look'));
  const placements=fullIsland?islandZonedPlacements:classic?classicPlacements:duplicatePlacements;
@@ -232,8 +234,10 @@ export async function mountDuplicateScene(root:HTMLElement){
   let studio:ReturnType<typeof mountMasterplanStudio>|undefined;
   let colliderLayer:ReturnType<typeof createStudioColliderLayer>|undefined,activeStudioSolids:readonly StudioSolid[]=[];
   const studioSlots:StudioSlot[]=[],studioPlacementSet=new Set<typeof placements[number]>(),seen=new Map<string,number>();
-  const islandTools=studioMode?await import('./duplicateIslandStudio.ts'):undefined;
-  const studioPhysics=studioMode?await import('./masterplanStudioCollision.ts'):undefined;
+  const publishedIsland=await publishedIslandReady;
+  const managed=studioMode||!!publishedIsland;
+  const islandTools=managed?await import('./duplicateIslandStudio.ts'):undefined;
+  const studioPhysics=managed?await import('./masterplanStudioCollision.ts'):undefined;
   const authored:Record<string,readonly IslandShape[]>=shapes.assets;
   const solids:Record<string,readonly IslandShape[]>={...authored,
    Pohon_Besar:[{type:'cylinder',...ISLAND_TREE_TRUNK}],
@@ -254,8 +258,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   }
   const conceptHits=classic?mountDuplicateConceptDressing(scene,fullIsland):[];
   if(island){
-   const managed=new Set(studioMode?[...island.fishingHouses.map(h=>h.hit),...island.plaza.houseHit,...island.clinic.hits]:[]);
-   conceptHits.push(...island.hit.filter(hit=>!managed.has(hit)));
+   const managedHits=new Set(managed?[...island.fishingHouses.map(h=>h.hit),...island.plaza.houseHit,...island.clinic.hits]:[]);
+   conceptHits.push(...island.hit.filter(hit=>!managedHits.has(hit)));
    host.dataset.islandClinic=ISLAND_CLINIC_REVISION;
    host.dataset.islandPlaza=ISLAND_PLAZA_REVISION;
    if(islandTools){
@@ -392,12 +396,18 @@ export async function mountDuplicateScene(root:HTMLElement){
    });
    header.hidden=true;footer.hidden=true;host.dataset.studioMap='lama';
   }
+  const appliedIsland=publishedIsland&&lakeHillSurface?await applyIslandPublicRelease(scene,studioSlots,publishedIsland.data.objects,lakeHillSurface,{minX:-ISLAND_WORLD.halfX,maxX:ISLAND_WORLD.halfX,minZ:ISLAND_WORLD.minZ,maxZ:ISLAND_WORLD.maxZ}):undefined;
+  if(appliedIsland&&publishedIsland){
+   activeStudioSolids=appliedIsland.solids;host.dataset.islandPublicRelease=ISLAND_PUBLIC_RELEASE;
+   host.dataset.islandReleaseVersion=publishedIsland.version;host.dataset.islandReleaseObjects=String(appliedIsland.changed);host.dataset.islandReleaseSkipped=String(appliedIsland.skipped);
+  }
   if(materialArt){const count=materialArt(scene);if(count)host.dataset.islandMaterialArt=ISLAND_MATERIAL_ART;}
   grade?.(scene);
   dbg.status='ready';notice.hidden=true;renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);
   let animating=true,frame=0;let update=(dt:number)=>{void dt;};let last=performance.now();let time=0;
   function render(now:number){if(!animating)return;const dt=Math.min(.045,(now-last)/1000);last=now;time+=dt;
    tickWatershed?.(time);
+   appliedIsland?.update(dt);
    island?.tickFishing(time);
    studio?.update(dt);
    for(const m of waterMaps)m.offset.x=time*.011%1;

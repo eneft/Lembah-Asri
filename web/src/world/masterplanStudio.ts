@@ -835,6 +835,7 @@ export function mountMasterplanStudio(o:{
    }
   });
   cloud.onclick=()=>{if(!busy&&!playing&&!liveView)portal();};
+  q<HTMLButtonElement>('[data-island-publish]').onclick=cloud.onclick;
  }
  discardDraft.onclick=async()=>{
   if(busy||playerBusy||playing)return;

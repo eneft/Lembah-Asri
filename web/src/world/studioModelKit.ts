@@ -33,12 +33,12 @@ export function fitStudioModel(model:StudioModel,slot:StudioSlot,materialMode?:S
  const pivot=new THREE.Group();pivot.scale.set(x,h,z);pivot.position.set(-center.x*x,-model.bounds.min.y*h,-center.z*z);pivot.add(root);applyStudioMaterial(root,materialMode,materialSlots??model.embeddedMaterialSlots);
  return {root,pivot,clips:model.clips,embeddedMaterialSlots:model.embeddedMaterialSlots,materials:listStudioGlbMaterials(root),footprint:{halfX:Math.max(.03,size.x*x/2),halfY:slot.height/2,halfZ:Math.max(.03,size.z*z/2)}};
 }
-export function studioPublishedModels(origin:string){
+export function studioPublishedModels(origin:string,modelPath='/api/model/'){
  const cache=new Map<string,Promise<StudioModel>>();
  return (id:string)=>{
   if(!STUDIO_HASH.test(id))throw Error('Identitas GLB tidak valid.');
   if(!cache.has(id))cache.set(id,(async()=>{
-   const response=await fetch(origin+'/api/model/'+id,{mode:'cors',credentials:'omit',signal:AbortSignal.timeout(8000)});
+   const response=await fetch(origin+modelPath+id,{mode:'cors',credentials:'omit',signal:AbortSignal.timeout(8000)});
    if(!response.ok)throw Error('GLB publik belum tersedia.');
    return readStudioModel(await response.arrayBuffer(),'model.glb');
   })().catch(e=>{cache.delete(id);throw e}));
