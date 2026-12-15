@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {islandMeadowClear} from './duplicateIslandMeadow.ts';
-export const ISLAND_HANGING_GRASS='konsep-lama-cliff-hanging-grass-v2';
+export const ISLAND_HANGING_GRASS='konsep-lama-cliff-hanging-grass-v3';
 
 const rand=(n:number)=>{const r=Math.sin(n*42.197+13.81)*15439.83;return r-Math.floor(r);};
 const rootCol=new T.Color('#526337'),tipCol=new T.Color('#88a947');
@@ -42,15 +42,16 @@ export function mountIslandHangingGrass(parent:T.Scene,surface:(x:number,z:numbe
   const upright=blade===0,back=upright?.12:0;
   const ox=x-dz*off-dx*back,oz=z+dx*off-dz*back;
   const root=surface(ox,oz)+.018;
-  const reach=upright?.14+rand(q+23)*.14:.29+rand(q+23)*.32,hang=.22+rand(q+71)*.38;
-  const w=.034+rand(q+96)*.037,splay=(rand(q+107)-.5)*.18;
+  const reach=upright?.20+rand(q+23)*.23:.43+rand(q+23)*.49;
+  const hang=.43+rand(q+71)*.57+Math.min(.14,Math.max(0,(surface(ox,oz)-surface(ox+dx*reach,oz+dz*reach))*.09));
+  const w=.046+rand(q+96)*.044,splay=(rand(q+107)-.5)*.18;
   const at=pos.length/3;
   for(let j=0;j<4;j++){
    const f=j/3;
    const travel=reach*f;
    const drift=f*f*splay;
    const X=ox+dx*travel-dz*drift,Z=oz+dz*travel+dx*drift;
-   const shapeY=upright?root+(.16+rand(q+55)*.13)*f:root+.12*Math.sin(Math.PI*f)-hang*Math.pow(f,1.52);
+   const shapeY=upright?root+(.31+rand(q+55)*.22)*f:root+.23*Math.sin(Math.PI*f)-hang*Math.pow(f,1.48);
    const Y=Math.max(shapeY,surface(X,Z)+.038+.06*f);
    const half=w*(j===3?.035:1-f*.81);
    hue.copy(rootCol).lerp(tipCol,.18+f*.66).multiplyScalar(.85+rand(q+191)*.23);
@@ -69,7 +70,7 @@ export function mountIslandHangingGrass(parent:T.Scene,surface:(x:number,z:numbe
  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
  geo.setIndex(indices);geo.computeVertexNormals();
- const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1});
+ const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1,emissive:'#526337',emissiveIntensity:.16});
  const object=new T.Mesh(geo,mat);object.name='Rumpun rumput menjuntai dari bibir tebing';object.receiveShadow=true;parent.add(object);
  return crests.length;
 }

@@ -210,8 +210,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(rockArt)host.dataset.islandRockAlbedo=ISLAND_ROCK_ALBEDO;
   if(islandTiles)host.dataset.islandSurface=ISLAND_SURFACE_REVISION;
   const riverArt=await riverArtReady;
-  if(island&&query.get('banks')!=='classic'){mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint);host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;}
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
+  if(island&&query.get('banks')!=='classic'){mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface);host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;}
   const softFalls=sunShade&&query.get('fallrocks')!=='classic'?lakeHillSurface:undefined;
   const continuousWater=!!riverArt&&query.get('riverflow')!=='classic';
   const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade,riverArt,rockArt,softFalls,softStones,continuousWater):undefined;
@@ -374,7 +374,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(fullIsland)rootGrass.push(...createIslandRootGrass(placements));
   const islandMeadow=fullIsland&&lakeHillSurface?mountIslandMeadow(scene,lakeHillSurface,rootGrass,
    placements.filter(p=>p.asset==='Bunga_Liar'),placements.filter(p=>p.asset==='Semak'),sunShade&&query.get('ground')!=='classic',terrainPaint):undefined;
-  if(islandMeadow){if(islandMeadow.trailFlowers)host.dataset.islandTrailFlowers=String(islandMeadow.trailFlowers);if(islandMeadow.lush)host.dataset.islandLushGrass='konsep-lama-zoned-lush-grass-v1';host.dataset.islandGrassRoots=String(islandMeadow.roots);if(islandMeadow.fringe){host.dataset.islandGrassFringe=ISLAND_GRASS_FRINGE;host.dataset.islandGrassFringeCount=String(islandMeadow.fringe);}}
+  if(islandMeadow){if(islandMeadow.trailFlowers)host.dataset.islandTrailFlowers=String(islandMeadow.trailFlowers);if(islandMeadow.lush)host.dataset.islandLushGrass='konsep-lama-zoned-lush-grass-v2';host.dataset.islandGrassRoots=String(islandMeadow.roots);if(islandMeadow.fringe){host.dataset.islandGrassFringe=ISLAND_GRASS_FRINGE;host.dataset.islandGrassFringeCount=String(islandMeadow.fringe);}}
   const batchRoot=new T.Object3D();
   for(const [asset,plants] of clustered){
    if(fullIsland&&tinyIslandBaked.has(asset))continue;
@@ -599,4 +599,3 @@ export async function mountDuplicateScene(root:HTMLElement){
   const a=document.createElement('a');a.href=returnRoute;a.textContent='Muat ulang';notice.append(a);
  }
 }
-

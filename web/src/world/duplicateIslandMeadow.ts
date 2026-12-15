@@ -89,7 +89,8 @@ export function islandGrassFringe(surface:(x:number,z:number)=>number){
 export function islandLushGrass(surface:(x:number,z:number)=>number){
  const out:ArtRoot[]=[];
  const domains=[{x0:CONCEPT_HOUSE.x-10,x1:CONCEPT_HOUSE.x+3,z0:CONCEPT_HOUSE.z-12,z1:CONCEPT_HOUSE.z-4.6,max:134,stride:.48},
-  {x0:-57,x1:-13,z0:-60,z1:-8,max:500,stride:.75}];
+  {x0:-35,x1:-17,z0:-28,z1:-10,max:150,stride:.60},
+  {x0:-57,x1:-13,z0:-60,z1:-28,max:350,stride:.75}];
  for(const [zone,d] of domains.entries()){
   let count=0;
   for(let z=d.z0,j=0;z<d.z1&&count<d.max;z+=d.stride)for(let x=d.x0;x<d.x1&&count<d.max;x+=d.stride,j++){
@@ -97,10 +98,10 @@ export function islandLushGrass(surface:(x:number,z:number)=>number){
    const patch=islandMeadowPatch(px*.92,pz*.88);
    if(noise(seed+41)>.16+patch*.42||!islandMeadowClear(px,pz))continue;
    const w=nearestHeadwater(px,pz),y=surface(px,pz);
-   if(y<-.045||zone===1&&y<1.4||w.distance<w.width+.9&&y<w.y+.13)continue;
+   if(y<-.045||zone>0&&y<1.35||w.distance<w.width+.9&&y<w.y+.13)continue;
    if(Math.hypot(surface(px+.30,pz)-surface(px-.30,pz),surface(px,pz+.30)-surface(px,pz-.30))>.46)continue;
    const yaw=.49+.50*Math.sin(px*.16+pz*.18)+.54*(noise(seed+79)-.5);
-   out.push({x:px,y:y-.023,z:pz,height:.25+.31*noise(seed+88),width:.70+.48*noise(seed+114),yaw});
+   out.push({x:px,y:y-.023,z:pz,height:.57+.41*noise(seed+88),width:.84+.54*noise(seed+114),yaw});
    count++;
   }
  }
@@ -147,7 +148,7 @@ export function mountIslandMeadow(scene:T.Scene,surface:(x:number,z:number)=>num
    dummy.position.set(p.x-b.x,p.y,p.z-b.z);dummy.rotation.set(0,p.yaw,0);dummy.scale.set(p.width,p.height,p.width);dummy.updateMatrix();
    mesh.setMatrixAt(i,dummy.matrix);mesh.setColorAt(i,islandMeadowPigment(p.x,p.z,color));
   });
-  mesh.computeBoundingSphere();if(mesh.boundingSphere)mesh.boundingSphere.radius+=.49;
+  mesh.computeBoundingSphere();if(mesh.boundingSphere)mesh.boundingSphere.radius+=.66;
   mesh.name='Island matched meadow chunk';group.add(mesh);
   return {mesh,b,near:false};
  });

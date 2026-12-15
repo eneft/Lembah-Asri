@@ -1,10 +1,11 @@
 import * as T from 'three';
+import {ISLAND_WATER_PATH} from './duplicateIslandWatershed.ts';
 import {islandLandContains} from './duplicateIslandLayout.ts';
 import {batch} from './duplicateConceptDressing.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 
-export const ISLAND_RIVER_BANKS='konsep-lama-sculpted-riverbanks-v1';
+export const ISLAND_RIVER_BANKS='konsep-lama-sculpted-riverbanks-v2';
 const lowerStart=-17.0,lowerEnd=25.8;
 const swell=(t:number)=>{const u=Math.min(1,Math.max(0,t));return u*u*(3-2*u);};
 const wave=(s:number)=>.13*Math.sin(s*1.17)+.071*Math.cos(s*2.9)+.043*Math.sin(s*5.1);
@@ -41,7 +42,59 @@ export function islandRiverBanksGeometry(){
  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('bankTurf',new T.Float32BufferAttribute(ground,1));
  g.setIndex(id);g.computeVertexNormals();return g;
 }
-export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>,soil?:T.Texture,grass?:T.Texture,paint?:StudioTerrainLayer){
+/**
+ * Wet gravel, a cut dirt face, then a turf shoulder on both sides of the
+ * original stream. Start at the splash pool (not across the vertical fall),
+ * and join the existing floodplain at the bend before the main bridge.
+ */
+export function islandFallRunoffBanksGeometry(surface:(x:number,z:number)=>number){
+ const pos:number[]=[],colors:number[]=[],uv:number[]=[],turf:number[]=[],indices:number[]=[];
+ const colorset=['#495c53','#817663','#9e8769','#a08865','#6f8b47','#789e52','#77994e'].map(c=>new T.Color(c));
+ const path=ISLAND_WATER_PATH,start=16,end=32;
+ const stride=.22;
+ const lerp=T.MathUtils.lerp;
+ for(const side of [-1,1]){
+  let last=-1;
+  for(let i=start;i<end;i++){
+   const a=path[i],b=path[i+1],before=path[i-1],after=path[i+2];
+   const n=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/stride);
+   for(let j=i===start?0:1;j<=n;j++){
+    const t=j/n,x=lerp(a.x,b.x,t),y=lerp(a.y,b.y,t),z=lerp(a.z,b.z,t),w=lerp(a.halfWidth,b.halfWidth,t);
+    const dx=lerp(b.x-before.x,after.x-a.x,t),dz=lerp(b.z-before.z,after.z-a.z,t),d=Math.hypot(dx,dz);
+    const nx=-dz/d*side,nz=dx/d*side;
+    const ripple=wave(z+x*.25+side*19)+.13*Math.sin(z*.79+x*.45+side*2.5);
+    const tie=swell((x+19.75)/3.14);
+    const head=swell(Math.hypot(x-path[start].x,z-path[start].z)/1.5);
+    const cut=w+.09+ripple*.37*(1-tie),shoulder=cut+.56+(1-tie)*.22*Math.sin(z*1.11+side);
+    const edgeTop=surface(x+nx*shoulder,z+nz*shoulder);
+    const raise=lerp(.16+.10*(.5+.5*Math.sin(z*.88+side)),.31,swell((-z-11)/8));
+    const crest=Math.max(y+raise,edgeTop+.045);
+    const rim=lerp(crest-Math.max(0,ripple)*.14,Math.max(edgeTop+.02,y+.30),tie);
+    const profile=[
+     [w*.54,y-.29],[w*.81,y-.16],[cut-.035,y-.015],[cut+.12,lerp(y,rim,.72)],
+     [shoulder,rim],[shoulder+.32,lerp(rim,surface(x+nx*(shoulder+.32),z+nz*(shoulder+.32)),.70)],
+     [shoulder+.74,surface(x+nx*(shoulder+.74),z+nz*(shoulder+.74))-.033],
+    ];
+    const row=pos.length/3;
+    for(let k=0;k<profile.length;k++){
+     const [offset,height]=profile[k];
+     const X=x+nx*offset,Z=z+nz*offset;
+     const Height=k>2?lerp(Math.max(y-.018,surface(X,Z)-.018),height,.55+.45*head):height;
+     pos.push(X,Height,Z);
+     const c=colorset[k].clone().multiplyScalar(.91+.13*Math.sin(z*.84+x*.62+k*.28+side)+.04*Math.sin(z*4.1+k*1.8));
+     colors.push(c.r,c.g,c.b);uv.push((z+x*.39)*.63,Height*1.6+offset*.45);turf.push(k>=4?1:k===3?.20:0);
+    }
+    if(last>=0)for(let k=0;k<6;k++){const l=last+k,m=row+k;indices.push(l,m,l+1,l+1,m,m+1);}
+    last=row;
+   }
+  }
+ }
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('bankTurf',new T.Float32BufferAttribute(turf,1));
+ g.setIndex(indices);g.computeVertexNormals();return g;
+}
+export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>,soil?:T.Texture,grass?:T.Texture,paint?:StudioTerrainLayer,surface?:(x:number,z:number)=>number){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide});
  if(soil&&grass){
   m.customProgramCacheKey=()=>ISLAND_RIVER_BANKS+(paint?'|paint':'');
@@ -60,6 +113,11 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
   };
  }
  const bank=new T.Mesh(islandRiverBanksGeometry(),m);bank.name='Bibir rumput, dinding tanah, dan dasar tepian sungai';bank.receiveShadow=true;scene.add(bank);
+ if(surface){
+  const upper=new T.Mesh(islandFallRunoffBanksGeometry(surface),m);
+  upper.name='Tepian menerus dari kaki air terjun hingga belokan sungai';upper.receiveShadow=true;scene.add(upper);
+ }
+
  // Remove the ocean plane only under this inland reach, never at the sea
  // outlet. An opaque creek bed remains under the banks and the surface.
  const bottom=new T.Mesh(new T.PlaneGeometry(lowerEnd-lowerStart,7.7).rotateX(-Math.PI/2),

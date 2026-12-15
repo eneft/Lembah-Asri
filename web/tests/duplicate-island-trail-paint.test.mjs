@@ -78,3 +78,36 @@ test('colored bank geometry descends below water without an obstruction at the b
  }
  assert.ok(dry>8&&sub>8&&g.index.count/3<4000);
 });
+
+test('both 3D banks flank the splash pool and follow the runoff into the lower bend',async()=>{
+ const {islandFallRunoffBanksGeometry}=await import('../src/world/duplicateIslandRiverBanks.ts');
+ const {ISLAND_WATER_PATH:path}=await import('../src/world/duplicateIslandWatershed.ts');
+ const geometry=islandFallRunoffBanksGeometry(hillHeight),p=geometry.attributes.position;
+ const sideCount=p.count/2;
+ assert.ok(sideCount%7===0 && p.count>1200 && geometry.index.count/3<3500);
+ for(const [a,b] of [[0,sideCount],[sideCount,p.count]]){
+  assert.ok(Math.hypot(p.getX(a)-path[16].x,p.getZ(a)-path[16].z)<.60);
+  assert.ok(Math.hypot(p.getX(b-7)-path[32].x,p.getZ(b-7)-path[32].z)<1.65);
+  for(let j=a;j<b;j+=7){
+   assert.ok(p.getY(j+4)-p.getY(j)>.36);
+   for(let k=0;k<7;k++)assert.ok(Number.isFinite(p.getY(j+k)));
+  }
+ }
+ assert.ok([...geometry.attributes.bankTurf.array].some(x=>x===1));
+});
+
+test('long grass is tall enough to read in hill and back-yard pockets without covering paths',async()=>{
+ const {islandHillGeometry,sampleIslandHill}=await import('../src/world/duplicateIsland.ts');
+ const h=sampleIslandHill(islandHillGeometry()),roots=islandLushGrass(h);
+ assert.ok(roots.every(p=>p.height>=.57&&p.height<=.98&&islandMeadowClear(p.x,p.z)));
+ assert.ok(roots.some(p=>p.z>0&&p.height>.8));
+ assert.ok(roots.filter(p=>p.z>-27&&p.z<-11&&p.x>-32&&p.x<-17&&p.height>.76).length>22);
+ const {mountIslandHangingGrass}=await import('../src/world/duplicateIslandHangingGrass.ts');
+ const scene=new T.Scene(),n=mountIslandHangingGrass(scene,h);
+ assert.ok(n>40 && n<=132);
+ const [rim]=scene.children,xyz=rim.geometry.attributes.position;
+ let falls=0;
+ for(let i=0;i<xyz.count;i+=12)if(xyz.getY(i+1)-xyz.getY(i+10)>.60)falls++;
+ assert.ok(falls>24,'visibly trailing blades: '+falls);
+ assert.ok(rim.geometry.index.count/3<=7920);
+});
