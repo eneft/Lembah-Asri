@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import {CONCEPT_BRIDGE_X,classicPlacements,usesNaturalVillageBank} from '../src/world/duplicateConceptLayout.ts';
 import {islandRiverBanksGeometry} from '../src/world/duplicateIslandRiverBanks.ts';
 
-test('natural village bank replaces only the highlighted west approach, not the bridge or opposite bank',()=>{
+test('natural village bank replaces only the highlighted west approaches on both banks, not the crossing',()=>{
  const replaced=classicPlacements.filter(p=>p.asset==='Tebing_Tepian'&&usesNaturalVillageBank(p.x,p.z));
- assert.deepEqual(replaced.map(p=>p.x),[-17,-13,-9,-5,-1,3]);
+ assert.deepEqual(replaced.map(p=>p.x),[-17,-17,-13,-13,-9,-9,-5,-5,-1,-1,3,3]);
  assert.ok(!usesNaturalVillageBank(CONCEPT_BRIDGE_X,2.55));
- assert.ok(!usesNaturalVillageBank(3,8.45));
+ assert.ok(usesNaturalVillageBank(3,8.45));
+ assert.ok(!usesNaturalVillageBank(CONCEPT_BRIDGE_X,8.45));
  assert.ok(!usesNaturalVillageBank(11,2.55));
 });
-test('north bank extends gently into the water with no change in mesh budget or bridge geometry',()=>{
+test('both banks extend gently into the water with no change in mesh budget or bridge geometry',()=>{
  const before=islandRiverBanksGeometry(false), after=islandRiverBanksGeometry();
  const a=before.attributes.position,b=after.attributes.position;
  assert.equal(after.index.count,before.index.count);
@@ -19,9 +20,19 @@ test('north bank extends gently into the water with no change in mesh budget or 
   assert.equal(b.getX(i),a.getX(i));
   if(b.getZ(i)===a.getZ(i)&&b.getY(i)===a.getY(i))continue;
   changed++;
-  assert.ok(usesNaturalVillageBank(b.getX(i),2.5));
-  assert.ok(b.getZ(i)<4.5);
+  const shore=a.getZ(i)<5.5?2.5:8.5;
+  assert.ok(usesNaturalVillageBank(b.getX(i),shore));
+  assert.ok(Math.abs(b.getZ(i)-shore)<2);
   assert.ok(b.getY(i)<=.001);
  }
- assert.ok(changed>300);
+ assert.ok(changed>600);
+});
+
+test('the island reuses the actual Map Baru river mesh and its original paint',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const src=readFileSync(new URL('../src/world/duplicateIslandRiverBanks.ts',import.meta.url),'utf8');
+ assert.match(src,/findCuratedRockVariant\(source,0\)\.geometry\.clone\(\)/);
+ assert.match(src,/loadPlainRockPaint\(\)/);
+ assert.match(src,/projectRockExportUV\(geometry\)/);
+ assert.match(src,/new T\.InstancedMesh\(geometry,material,westBankDeposits\.length\)/);
 });

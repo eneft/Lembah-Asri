@@ -1,9 +1,9 @@
 import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
 
 export const CONCEPT_BRIDGE_X=7;
-// Village-side bank seen west of the bamboo bridge; leave its abutments in place.
+// Both banks west of the bamboo bridge; leave its abutments in place.
 export function usesNaturalVillageBank(x:number,z:number){
- return x>=-17&&x<CONCEPT_BRIDGE_X-1.33&&z>=2.45&&z<=2.65;
+ return x>=-17&&x<CONCEPT_BRIDGE_X-1.33&&((z>=2.45&&z<=2.65)||(z>=8.35&&z<=8.55));
 }
 export const CONCEPT_SPAWN={x:CONCEPT_BRIDGE_X,z:12.8};
 export const CONCEPT_HOUSE={x:-7.5,z:10.8};

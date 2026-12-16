@@ -3,10 +3,12 @@ import {ISLAND_WATER_PATH} from './duplicateIslandWatershed.ts';
 import {islandLandContains} from './duplicateIslandLayout.ts';
 import {CONCEPT_BRIDGE_X,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
 import {batch} from './duplicateConceptDressing.ts';
+import {findCuratedRockVariant,loadCuratedRockSource} from './homeRocks.ts';
+import {loadPlainRockPaint,ROCK_PAINT_GLSL,projectRockExportUV} from './masterplanRockPaint.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 
-export const ISLAND_RIVER_BANKS='konsep-lama-sculpted-riverbanks-v3';
+export const ISLAND_RIVER_BANKS='konsep-lama-sculpted-riverbanks-v4';
 const lowerStart=-17.0,lowerEnd=25.8;
 const swell=(t:number)=>{const u=Math.min(1,Math.max(0,t));return u*u*(3-2*u);};
 const wave=(s:number)=>.13*Math.sin(s*1.17)+.071*Math.cos(s*2.9)+.043*Math.sin(s*5.1);
@@ -154,10 +156,55 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
  const stones=batch(scene,false);
  for(const sign of [-1,1])for(let j=0;j<34;j++){
   const x=-15.9+j*1.21+.23*Math.sin(j*6.14),z=(sign===-1?2.5:8.5)-sign*(.68+.20*Math.sin(j*2.3));
-  if(nearCrossing(x)||!islandLandContains(x,(sign===-1?2.5:8.5)+sign*.58))continue;
+  const shore=sign===-1?2.5:8.5;
+  if(nearCrossing(x)||(naturalVillageBank&&usesNaturalVillageBank(x,shore))||!islandLandContains(x,shore+sign*.58))continue;
   const w=.18+.15*(.5+.5*Math.sin(j*3.26+sign));
   stones.add(roundedIslandStone(j,true),x,-.48,z,w,w*.66,w*.81,j*.8,'#8d8574');
  }
  stones.flush('Kerikil setengah terendam di tepian sungai');
  return bank;
+}
+
+// Map Baru's river mesh (variant 00) and projected original variant 02 pigment.
+// Small deposits sit in the cut bank instead of recreating a continuous retaining wall.
+const westBankDeposits=[
+ [-14.6,2.5,.89,.56,.36],[-14.13,2.5,1.17,.28,.18],[-8.8,2.5,.78,.43,.32],
+ [-3.25,2.5,.86,.65,.37],[-2.75,2.5,1.23,.27,.19],[1.8,2.5,1.14,.46,.26],
+ [-14.9,8.5,1.10,.49,.25],[-11.5,8.5,.82,.70,.43],[-10.88,8.5,1.09,.34,.25],
+ [-5.35,8.5,1.12,.51,.29],[-.92,8.5,.86,.66,.34],[-.31,8.5,1.27,.28,.18],
+ [3.4,8.5,1.08,.51,.26],[-9.6,2.5,1.68,.61,.34],[.25,8.5,1.79,.60,.34]
+] as const;
+export async function mountVillageBankRocks(scene:T.Scene){
+ const [source,paint]=await Promise.all([loadCuratedRockSource(),loadPlainRockPaint()]);
+ const geometry=findCuratedRockVariant(source,0).geometry.clone();
+ geometry.computeBoundingBox();
+ const bounds=geometry.boundingBox!,center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+ geometry.translate(-center.x,-bounds.min.y,-center.z);
+ projectRockExportUV(geometry);
+ const material=new T.MeshBasicMaterial({map:paint,toneMapped:false});
+ material.customProgramCacheKey=()=>'island-shared-masterplan-rock-paint-v1';
+ material.onBeforeCompile=shader=>{
+  const vary='varying vec3 bankRockLocal; varying vec3 bankRockNormal;\n';
+  shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   bankRockLocal=position/vec3(${size.x.toFixed(8)},${size.y.toFixed(8)},${size.z.toFixed(8)});
+   bankRockNormal=normal;
+  `);
+  shader.fragmentShader=vary+ROCK_PAINT_GLSL+shader.fragmentShader.replace('#include <map_fragment>',
+   'diffuseColor.rgb *= originalStonePaint(map,bankRockLocal,bankRockNormal)*(.84+.16*max(bankRockNormal.y,0.))*vec3(.93,.95,.96);');
+ };
+ const rocks=new T.InstancedMesh(geometry,material,westBankDeposits.length);
+ const transform=new T.Object3D();
+ westBankDeposits.forEach(([x,z,d,w,h],i)=>{
+  const side=z<5?-1:1;
+  const offset=d+wave(x+side*19)*.62;
+  const surface=T.MathUtils.lerp(-.445,-.66,T.MathUtils.clamp((d-.81)/.34,0,1.3));
+  transform.position.set(x,surface-h*.24,z-side*offset);
+  transform.rotation.set(0,i*2.39,0);
+  transform.scale.set(w/Math.max(size.x,size.z),h/size.y,w/Math.max(size.x,size.z));
+  transform.updateMatrix();rocks.setMatrixAt(i,transform.matrix);
+ });
+ rocks.computeBoundingSphere();
+ rocks.name='Batu tepian dari Map Baru';
+ scene.add(rocks);
+ return rocks;
 }

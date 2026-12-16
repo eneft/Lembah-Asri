@@ -1,5 +1,5 @@
 import {createGrassBrushLayer,mountStudioGrass} from './studioGrassBrushLayer.ts';
-import {ISLAND_RIVER_BANKS,mountIslandRiverBanks} from './duplicateIslandRiverBanks.ts';
+import {ISLAND_RIVER_BANKS,mountIslandRiverBanks,mountVillageBankRocks} from './duplicateIslandRiverBanks.ts';
 import {ISLAND_BACKDROP,mountIslandBackdrop} from './duplicateIslandBackdrop.ts';
 import {mountIslandMusic} from './duplicateIslandMusic.ts';
 import {ISLAND_ROUNDED_STONES,roundedIslandKitGeometry} from './duplicateIslandRoundedStones.ts';
@@ -135,7 +135,7 @@ export async function mountDuplicateScene(root:HTMLElement){
  const studioMode=fullIsland&&query.get('studio')==='1';
  const bazaarLook=islandBazaarLook(fullIsland,query.get('look')),sunShade=islandSunShadeLook(fullIsland,query.get('look'));
  const naturalVillageBank=fullIsland&&query.get('banks')!=='classic'&&query.get('revetment')!=='classic';
- const placements=fullIsland?(naturalVillageBank?islandZonedPlacements.filter(p=>p.asset!=='Tebing_Tepian'||!usesNaturalVillageBank(p.x,p.z)):islandZonedPlacements):classic?classicPlacements:duplicatePlacements;
+ const placements=fullIsland?(naturalVillageBank?islandZonedPlacements.filter(p=>!(p.asset==='Tebing_Tepian'&&usesNaturalVillageBank(p.x,p.z))&&!(p.asset==='Batu_Sungai'&&usesNaturalVillageBank(p.x,2.5))):islandZonedPlacements):classic?classicPlacements:duplicatePlacements;
  const defaultSpawn=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
  const focusClinic=fullIsland&&query.get('view')==='puskesmas',focusBanana=fullIsland&&query.get('view')==='pisang';
  const focusPlaza=fullIsland&&query.get('view')==='alun-alun';
@@ -219,6 +219,8 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(riverArt&&islandTiles?.current)riverArt.current=islandTiles.current;
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
   if(island&&query.get('banks')!=='classic'){mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank);host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;}
+  if(naturalVillageBank)void mountVillageBankRocks(scene).then(()=>{host.dataset.islandBankRocks='map-baru-original';})
+   .catch(e=>{console.warn('Batu Map Baru tidak tersedia di tepian Konsep Lama',e);});
   const grass3d=lakeHillSurface&&(studioMode||islandRelease?.data.grass3d)?createGrassBrushLayer(islandBounds,lakeHillSurface,undefined,islandRelease?.data.grass3d):undefined;
   const tickStudioGrass=grass3d?mountStudioGrass(scene,grass3d,host):undefined;
   const softFalls=sunShade&&query.get('fallrocks')!=='classic'?lakeHillSurface:undefined;
