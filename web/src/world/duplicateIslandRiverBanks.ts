@@ -1,3 +1,4 @@
+import {islandSpringPaint} from './duplicateIslandSurfaceArt.ts';
 import * as T from 'three';
 import {ISLAND_WATER_PATH} from './duplicateIslandWatershed.ts';
 import {islandLandContains} from './duplicateIslandLayout.ts';
@@ -107,15 +108,15 @@ export function islandFallRunoffBanksGeometry(surface:(x:number,z:number)=>numbe
  g.setAttribute('naturalBank',new T.Float32BufferAttribute(new Float32Array(pos.length/3),1));
  g.setIndex(indices);g.computeVertexNormals();return g;
 }
-export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>,soil?:T.Texture,grass?:T.Texture,paint?:StudioTerrainLayer,surface?:(x:number,z:number)=>number,naturalVillageBank=true){
+export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>,soil?:T.Texture,grass?:T.Texture,paint?:StudioTerrainLayer,surface?:(x:number,z:number)=>number,naturalVillageBank=true,spring=false){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide});
  if(soil&&grass){
-  m.customProgramCacheKey=()=>ISLAND_RIVER_BANKS+(paint?'|paint':'');
+  m.customProgramCacheKey=()=>ISLAND_RIVER_BANKS+(paint?'|paint':'')+(spring?'|spring':'');
   m.onBeforeCompile=shader=>{
    shader.uniforms.bankSoil={value:soil};shader.uniforms.bankGrass={value:grass};if(paint)Object.assign(shader.uniforms,paint.uniforms);
    const vary='varying vec3 oldBankPoint;varying vec2 oldBankUv;varying float oldBankTurf; varying float villageBank;\n';
    shader.vertexShader='attribute float bankTurf; attribute float naturalBank;\n'+vary+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\noldBankPoint=position;oldBankUv=uv;oldBankTurf=bankTurf;villageBank=naturalBank;');
-   shader.fragmentShader=vary+'uniform sampler2D bankSoil,bankGrass;\n'+(paint?terrainMaskGLSL+'\n':'')+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   shader.fragmentShader=vary+'uniform sampler2D bankSoil,bankGrass;\n'+(spring?islandSpringPaint:'')+(paint?terrainMaskGLSL+'\n':'')+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec3 soil=texture2D(bankSoil,oldBankUv).rgb;
     vec3 turf=texture2D(bankGrass,oldBankPoint.xz*.25).rgb;
     float edge=oldBankTurf+.17*sin(oldBankPoint.x*6.5+oldBankPoint.z*8.3)*cos(oldBankPoint.x*3.2);
@@ -126,12 +127,14 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
     vec2 turfUV=xz*.22+vec2(.035*sin(xz.y*.61),.041*cos(xz.x*.49));
     vec3 villageTurf=mix(texture2D(bankGrass,turfUV).rgb,texture2D(bankGrass,mat2(.61,-.79,.79,.61)*xz*.09).rgb,.36)
       *mix(vec3(.80,.92,.85),vec3(1.12,1.06,.86),bankPatch)*.78;
+    ${spring?'villageTurf=springGrass(bankGrass,xz)*.78;':''}
     vec3 loam=texture2D(bankSoil,oldBankUv*vec2(.86,1.28)).rgb;
     float damp=smoothstep(.08,.59,-oldBankPoint.y);
     vec3 mud=mix(loam*.48+vec3(.022,.022,.008),loam*.25+vec3(.029,.045,.036),damp);
     float irregular=.14*sin(xz.x*3.7+xz.y*6.1)+.070*sin(xz.x*13.1+xz.y*12.);
     float grassLip=smoothstep(.24,.91,edge+irregular*(1.-oldBankTurf));
     diffuseColor.rgb=mix(mix(diffuseColor.rgb,bank,.44),mix(mud,villageTurf,grassLip),villageBank);
+    ${spring?'diffuseColor.rgb=mix(diffuseColor.rgb,villageTurf,smoothstep(.85,1.,oldBankTurf)*grassLip);':''}
    `);
   };
  }

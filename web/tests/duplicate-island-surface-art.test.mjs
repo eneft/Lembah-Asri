@@ -44,15 +44,16 @@ test('shared painted tree variants fit the authored canopy and base without movi
  assert.deepEqual(new T.Box3().setFromObject(src),srcBox);
 });
 
-test('local lawn shares the reference tile on turf and painted route shoulders, not bare earth',()=>{
- const shared=new T.Texture(),tiles={grass:new T.Texture(),earth:new T.Texture(),yardMeadow:shared};
- for(const [mode,road,expected] of [['turf',false,true],['trail',true,true],['trail',false,false],['earth',false,false]]){
-  const m=makeIslandSurfaceMaterial(tiles,mode,true,road);
+test('spring turf, exposed earth and road shoulders share world coordinates across the island',()=>{
+ const tiles={grass:new T.Texture(),earth:new T.Texture(),spring:true};
+ for(const mode of ['turf','earth','trail']){
+  const m=makeIslandSurfaceMaterial(tiles,mode,true,mode==='trail');
   const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <map_fragment>'};
   m.onBeforeCompile(shader);
-  assert.equal(shader.uniforms.yardMeadow?.value,expected?shared:undefined);
-  assert.equal(shader.fragmentShader.includes('float lawn='),expected);
-  assert.equal(shader.fragmentShader.includes('verge=mix(verge,lawnGrass,lawn)'),road);
-  assert.equal(m.customProgramCacheKey().includes('pekarangan-alun-alun'),expected);
+  assert.equal(shader.uniforms.grass.value,tiles.grass);
+  assert.equal(shader.uniforms.earth.value,tiles.earth);
+  assert.match(shader.fragmentShader,/springGrass\(grass,xz\)/);
+  assert.match(shader.fragmentShader,/springEarth\(earth,xz\)/);
+  assert.doesNotMatch(shader.fragmentShader,/yardEdge|plazaEdge/);
  }
 });

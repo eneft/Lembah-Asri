@@ -221,7 +221,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const riverArt=await riverArtReady;
   if(riverArt&&islandTiles?.current)riverArt.current=islandTiles.current;
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
-  if(island&&query.get('banks')!=='classic'){mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank);host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;}
+  if(island&&query.get('banks')!=='classic'){mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank,islandTiles?.spring);host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;}
   if(naturalVillageBank)void mountVillageBankRocks(scene).then(()=>{host.dataset.islandBankRocks='map-baru-original';})
    .catch(e=>{console.warn('Batu Map Baru tidak tersedia di tepian Konsep Lama',e);});
   const grass3d=lakeHillSurface&&(studioMode||islandRelease?.data.grass3d)?createGrassBrushLayer(islandBounds,lakeHillSurface,undefined,islandRelease?.data.grass3d):undefined;
