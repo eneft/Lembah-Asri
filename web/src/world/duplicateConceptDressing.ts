@@ -2,7 +2,7 @@ import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {CONCEPT_BRIDGE_X,CONCEPT_MARKET,CONCEPT_MOSQUE,CONCEPT_PEN} from './duplicateConceptLayout.ts';
+import {CONCEPT_BRIDGE_X,CONCEPT_MARKET,CONCEPT_MOSQUE,CONCEPT_PEN,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
 
 export type HitBox={x:number;y:number;z:number;hx:number;hy:number;hz:number;yaw:number};
 function hash(i:number){const v=Math.sin(31.879*i+.89)*28119.813;return v-Math.floor(v);}
@@ -41,14 +41,14 @@ function topCloth(span:number,depth:number,sag:number){
  g.computeVertexNormals();return g;
 }
 
-export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,softStones=false,rockArt?:T.Texture):HitBox[]{
+export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,softStones=false,rockArt?:T.Texture,naturalVillageBank=false):HitBox[]{
  const hit:HitBox[]=[];
  const stat=batch(scene),light=batch(scene,false),plants=batch(scene,false);
  const stones=softStones?batch(scene,false):light;
  const shape=(seed:number)=>softStones?roundedIslandStone(seed,true):rock;
  // Stone revetments with individual staggered caps. The bridge opening remains clear.
  for(const z of [2.6,8.39])for(let i=0;i<94;i++){
-  const x=-24.8+.54*i;if(Math.abs(x-7)<1.33||(fullIsland&&(x< -17||x>24)))continue;
+  const x=-24.8+.54*i;if((naturalVillageBank&&usesNaturalVillageBank(x,z))||Math.abs(x-7)<1.33||(fullIsland&&(x< -17||x>24)))continue;
   for(let row=0;row<2;row++){
    const k=i+row*97,X=x+(row===0?.14:0)+(hash(k)-.5)*.083;
    stones.add(shape(k),X,-.44+.31*row+(hash(k+77)-.5)*.072,z+(hash(k+209)-.5)*.17,.58+hash(k+6)*.10,.32+hash(k+69)*.08,.51,hash(k+22)*7,palette.stone[k%6],(hash(k+32)-.5)*.4);
