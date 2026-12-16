@@ -1,3 +1,4 @@
+import {BRIDGE_SHORE_ROCKS} from './duplicateIslandBridgeShore.ts';
 import * as T from 'three';
 export const ISLAND_RIVER_PAINT='konsep-lama-river-map-baru-v1';
 export const ISLAND_RIVER_CONTINUITY='konsep-lama-water-continuity-v1';
@@ -30,10 +31,10 @@ export async function loadIslandRiverArt(anisotropy:number):Promise<IslandRiverA
 /** Map Baru water, bed and foam artwork on the existing Konsep Lama watershed UVs.
  * Its UVs are [meters along the channel, normalized across]. Preserve the mouth
  * blend into seawater; concentrate whitewater only at the waterfall and edges. */
-export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},continuous=true){
+export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},continuous=true,bridgeShore=false){
  return new T.ShaderMaterial({
   side:T.DoubleSide,transparent:true,depthWrite:false,
-  uniforms:{time,paint:{value:art.paint},bed:{value:art.bed},foam:{value:art.foam},brush:{value:art.current}},
+  uniforms:{bridgeShore:{value:bridgeShore?1:0},bridgeStones:{value:BRIDGE_SHORE_ROCKS.map(([x,z,width])=>new T.Vector3(x,z,width))},time,paint:{value:art.paint},bed:{value:art.bed},foam:{value:art.foam},brush:{value:art.current}},
   vertexShader:`
    varying vec2 course; varying vec3 riverPoint;
    void main(){
@@ -41,7 +42,8 @@ export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},contin
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
    }`,
   fragmentShader:`
-   uniform float time;
+   uniform float time,bridgeShore;
+   uniform vec3 bridgeStones[${BRIDGE_SHORE_ROCKS.length}];
    uniform sampler2D paint,bed,foam;
    ${art.current?'uniform sampler2D brush;':''}
    varying vec2 course;varying vec3 riverPoint;
@@ -85,9 +87,28 @@ export function islandPaintedRiver(art:IslandRiverArt,time:{value:number},contin
     `:'c=mix(c,curtain,fall*.96);'}
     c=mix(c,vec3(.89,.97,.94),plunge*(.12+froth*.44));
     ${art.current?'c=mix(c,vec3(.91,.99,.96),strokes.g*(.42*fall+.24*plunge));':''}
+    // At the bridge, transparent green shallows reveal the real cobbles; the deep
+    // channel stays blue. Animated broken crescents are tied to the large rocks.
+    float bridgeReach=bridgeShore*smoothstep(-4.,.6,p.x)*(1.-smoothstep(14.8,19.,p.x));
+    float clearEdge=smoothstep(.40,.82,abs(x)+.026*sin(s*2.8))*bridgeReach;
+    c=mix(c,mix(vec3(.070,.294,.231),gravel*vec3(.46,.76,.55),.28),clearEdge*.37);
+    float foamWake=0.;
+    for(int i=0;i<${BRIDGE_SHORE_ROCKS.length};i++){
+     vec3 stone=bridgeStones[i];
+     vec2 q=(p.xz-stone.xy)/stone.z;
+     float rad=length(vec2(q.x*.88,q.y*1.27));
+     float mask=smoothstep(.02,.27,q.x+.26)*(1.-smoothstep(.82,1.25,q.x));
+     float arc=1.-smoothstep(.020,.055,abs(rad-.60-.045*sin(q.x*10.-time*3.)));
+     float broken=smoothstep(-.40,.50,sin(q.x*31.+q.y*13.-time*2.5));
+     foamWake=max(foamWake,arc*mask*(.34+.66*broken));
+    }
+    foamWake*=bridgeShore;
+    c=mix(c,vec3(.81,.93,.86),foamWake*.61);
     float estuary=smoothstep(25.5,37.0,p.x);
     float shoreFade=1.-smoothstep(.73,1.,abs(x));
     float a=mix(${continuous?'.96':'.89'},.69,edge)*(1.-estuary)*mix(1.,shoreFade,smoothstep(27.,32.,p.x));
+    a=mix(a,.32,clearEdge*(1.-foamWake*.58));
+    a=max(a,foamWake*.64);
     gl_FragColor=vec4(c,mix(a,${continuous?'.89':'.93'}*(1.-estuary),fall));
     #include <colorspace_fragment>
    }`

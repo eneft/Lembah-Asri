@@ -48,7 +48,7 @@ export function watershedGeometry(path:readonly WaterPoint[]=ISLAND_WATER_PATH){
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
  return g;
 }
-export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt?:IslandRiverArt,rockArt?:T.Texture,fallSurface?:((x:number,z:number)=>number),softStones=false,continuous=true){
+export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt?:IslandRiverArt,rockArt?:T.Texture,fallSurface?:((x:number,z:number)=>number),softStones=false,continuous=true,bridgeShore=false){
  const time={value:0};
  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.62,metalness:0,transparent:true,depthWrite:false});
  material.onBeforeCompile=shader=>{
@@ -95,7 +95,7 @@ export function mountIslandWatershed(scene:T.Scene,referencePaint=false,riverArt
   `);
  };
  material.customProgramCacheKey=()=> 'island-watershed-impact-foam-v2';
- const stream=new T.Mesh(watershedGeometry(),riverArt?islandPaintedRiver(riverArt,time,continuous):material);stream.name='Hulu, air terjun, sungai dan muara timur';scene.add(stream);
+ const stream=new T.Mesh(watershedGeometry(),riverArt?islandPaintedRiver(riverArt,time,continuous,bridgeShore):material);stream.name='Hulu, air terjun, sungai dan muara timur';scene.add(stream);
  const lake=new T.Mesh(islandLakeGeometry(),lakeMaterial(time,riverArt?.paint,continuous));
  lake.name='Danau Bukit Pandang';scene.add(lake);
  const upperRocks=batch(scene),upperDry=rockArt?batch(scene):upperRocks;

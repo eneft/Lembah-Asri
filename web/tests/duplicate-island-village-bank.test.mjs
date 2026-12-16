@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {CONCEPT_BRIDGE_X,classicPlacements,usesNaturalVillageBank} from '../src/world/duplicateConceptLayout.ts';
+import {BRIDGE_SHORE_COBBLES,BRIDGE_SHORE_ROCKS,bridgeShorePlants} from '../src/world/duplicateIslandBridgeShore.ts';
 import {islandRiverBanksGeometry} from '../src/world/duplicateIslandRiverBanks.ts';
 
 test('natural village bank replaces only the inland retaining walls on both sides of the crossing',()=>{
@@ -37,5 +38,21 @@ test('the island reuses the actual Map Baru river mesh and its original paint',a
  assert.match(src,/findCuratedRockVariant\(source,0\)\.geometry\.clone\(\)/);
  assert.match(src,/loadPlainRockPaint\(\)/);
  assert.match(src,/projectRockExportUV\(geometry\)/);
- assert.match(src,/new T\.InstancedMesh\(geometry,material,villageBankDeposits\.length\)/);
+ assert.match(src,/new T\.InstancedMesh\(geometry,material,villageBankDeposits\.length\+BRIDGE_SHORE_ROCKS\.length\+BRIDGE_SHORE_COBBLES\.length\)/);
+});
+
+test('bridge plants cover both banks, avoid the bridge approach and fit a single lightweight mesh',()=>{
+ const plant=bridgeShorePlants(),a=plant.geometry.attributes.position;
+ assert.equal(a.count,plant.geometry.attributes.color.count);
+ assert.ok(a.count/3<4000);
+ let north=0,south=0;
+ for(let i=0;i<a.count;i++){
+  assert.ok(Math.abs(a.getX(i)-CONCEPT_BRIDGE_X)>1.33);
+  if(a.getZ(i)<2.85)north++;
+  if(a.getZ(i)>8.2)south++;
+ }
+ assert.ok(north>500&&south>500);
+ assert.ok(BRIDGE_SHORE_COBBLES.every(([,z,,h])=>z>3.65&&z<7.25&&-.756+h<-.53));
+ assert.deepEqual(BRIDGE_SHORE_ROCKS.map(r=>r[1]<5.5),[true,true,false,false]);
+ assert.ok(BRIDGE_SHORE_ROCKS.every(([x,z,w])=>Math.abs(x-CONCEPT_BRIDGE_X)-w*.5>1.33&&z>2.5&&z<8.5));
 });

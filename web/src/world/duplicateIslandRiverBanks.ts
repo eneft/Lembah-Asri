@@ -1,3 +1,4 @@
+import {BRIDGE_SHORE_COBBLES,BRIDGE_SHORE_ROCKS,bridgeShorePlants} from './duplicateIslandBridgeShore.ts';
 import {islandSpringPaint} from './duplicateIslandSurfaceArt.ts';
 import * as T from 'three';
 import {ISLAND_WATER_PATH} from './duplicateIslandWatershed.ts';
@@ -139,6 +140,7 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
   };
  }
  const bank=new T.Mesh(islandRiverBanksGeometry(naturalVillageBank),m);bank.name='Bibir rumput, dinding tanah, dan dasar tepian sungai';bank.receiveShadow=true;scene.add(bank);
+ if(naturalVillageBank)scene.add(bridgeShorePlants());
  if(surface){
   const upper=new T.Mesh(islandFallRunoffBanksGeometry(surface),m);
   upper.name='Tepian menerus dari kaki air terjun hingga belokan sungai';upper.receiveShadow=true;scene.add(upper);
@@ -204,7 +206,7 @@ export async function mountVillageBankRocks(scene:T.Scene){
   shader.fragmentShader=vary+ROCK_PAINT_GLSL+shader.fragmentShader.replace('#include <map_fragment>',
    'diffuseColor.rgb *= originalStonePaint(map,bankRockLocal,bankRockNormal)*(.84+.16*max(bankRockNormal.y,0.))*vec3(.93,.95,.96);');
  };
- const rocks=new T.InstancedMesh(geometry,material,villageBankDeposits.length);
+ const rocks=new T.InstancedMesh(geometry,material,villageBankDeposits.length+BRIDGE_SHORE_ROCKS.length+BRIDGE_SHORE_COBBLES.length);
  const transform=new T.Object3D();
  villageBankDeposits.forEach(([x,z,d,w,h],i)=>{
   const side=z<5?-1:1;
@@ -214,6 +216,20 @@ export async function mountVillageBankRocks(scene:T.Scene){
   transform.rotation.set(0,i*2.39,0);
   transform.scale.set(w/Math.max(size.x,size.z),h/size.y,w/Math.max(size.x,size.z));
   transform.updateMatrix();rocks.setMatrixAt(i,transform.matrix);
+ });
+ BRIDGE_SHORE_ROCKS.forEach(([x,z,w,h],i)=>{
+  transform.position.set(x,-.355-h*.18,z);
+  transform.rotation.set(0,1.4+i*2.09,0);
+  transform.scale.set(w/Math.max(size.x,size.z),h/size.y,w*.83/Math.max(size.x,size.z));
+  transform.updateMatrix();
+  rocks.setMatrixAt(villageBankDeposits.length+i,transform.matrix);
+ });
+ BRIDGE_SHORE_COBBLES.forEach(([x,z,w,h],i)=>{
+  transform.position.set(x,-.756,z);
+  transform.rotation.set(0,i*2.39,0);
+  transform.scale.set(w/Math.max(size.x,size.z),h/size.y,w*.73/Math.max(size.x,size.z));
+  transform.updateMatrix();
+  rocks.setMatrixAt(villageBankDeposits.length+BRIDGE_SHORE_ROCKS.length+i,transform.matrix);
  });
  rocks.computeBoundingSphere();
  rocks.name='Batu tepian dari Map Baru';

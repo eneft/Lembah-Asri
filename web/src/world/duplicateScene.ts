@@ -228,7 +228,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const tickStudioGrass=grass3d?mountStudioGrass(scene,grass3d,host):undefined;
   const softFalls=sunShade&&query.get('fallrocks')!=='classic'?lakeHillSurface:undefined;
   const continuousWater=!!riverArt&&query.get('riverflow')!=='classic';
-  const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade,riverArt,rockArt,softFalls,softStones,continuousWater):undefined;
+  const tickWatershed=fullIsland?mountIslandWatershed(scene,sunShade,riverArt,rockArt,softFalls,softStones,continuousWater,naturalVillageBank):undefined;
   if(continuousWater)host.dataset.islandRiverContinuity=ISLAND_RIVER_CONTINUITY;
   if(softFalls)host.dataset.islandFallStones=ISLAND_FALL_STONES;
   if(lakeHillSurface&&sunShade&&query.get('cliffgrass')!=='classic'){
