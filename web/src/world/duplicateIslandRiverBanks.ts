@@ -1,15 +1,15 @@
 import * as T from 'three';
 import {ISLAND_WATER_PATH} from './duplicateIslandWatershed.ts';
 import {islandLandContains} from './duplicateIslandLayout.ts';
-import {CONCEPT_BRIDGE_X,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
+import {CONCEPT_BRIDGE_X,CONCEPT_NATURAL_BANK,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
 import {batch} from './duplicateConceptDressing.ts';
 import {findCuratedRockVariant,loadCuratedRockSource} from './homeRocks.ts';
 import {loadPlainRockPaint,ROCK_PAINT_GLSL,projectRockExportUV} from './masterplanRockPaint.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 
-export const ISLAND_RIVER_BANKS='konsep-lama-sculpted-riverbanks-v4';
-const lowerStart=-17.0,lowerEnd=25.8;
+export const ISLAND_RIVER_BANKS='konsep-lama-sculpted-riverbanks-v5';
+const {start:lowerStart,end:lowerEnd,bridgeGap}=CONCEPT_NATURAL_BANK;
 const swell=(t:number)=>{const u=Math.min(1,Math.max(0,t));return u*u*(3-2*u);};
 const wave=(s:number)=>.13*Math.sin(s*1.17)+.071*Math.cos(s*2.9)+.043*Math.sin(s*5.1);
 const nearCrossing=(x:number)=>Math.abs(x-7)<2.1;
@@ -21,19 +21,22 @@ export function islandRiverBanksGeometry(naturalVillageBank=true){
  for(const sign of [-1,1]){
   let prior:number|undefined;
   for(let x=lowerStart;x<=lowerEnd;x+=.27){
-   const z=sign===-1?2.50:8.50,land=islandLandContains(x,z+sign*.58);
+   const nominal=sign===-1?2.50:8.50;
+   const z=!naturalVillageBank?nominal:sign===-1?nominal-Math.max(0,x-25)*(.85/4.9)
+    :nominal+Math.max(0,Math.min(x,24)-18)*.01+Math.max(0,x-24)*(.60/4.4);
+   const land=islandLandContains(x,z+sign*.58);
    if(!land){prior=undefined;continue;}
    const s=x+sign*19,fade=swell((x-lowerStart)/1.45)*swell((lowerEnd-x)/1.7);
    const stagger=(nearCrossing(x)?.27:1)*wave(s)*fade;
    // From underwater gravel and the damp lower slope to the grass that meets the
    // existing terrain at its actual height. No visual cap rises into the ramp.
-   const natural=naturalVillageBank&&usesNaturalVillageBank(x,z)?swell((x+17)/1.3)*swell((CONCEPT_BRIDGE_X-1.33-x)/1.35):0;
+   const natural=naturalVillageBank&&usesNaturalVillageBank(x,nominal)?fade*swell((Math.abs(CONCEPT_BRIDGE_X-x)-bridgeGap)/1.35):0;
    const profile=[
     [1.76,-.81],[1.03+stagger,-.66],[.63+stagger,-.445],[.31+stagger,-.205],
     [.09+stagger*.59,-.064],[-.22,-.002],[-.78,-.008],
    ];
    const from=pos.length/3;
-   const erodedProfile=[[1.82,-.81],[1.15,-.66],[.81,-.445],[.49,-.205],[.22,-.064],[-.12,-.020],[-.59,-.035]];
+   const erodedProfile=[[1.82,-.81],[1.15,-.66],[.81,-.445],[.49,-.205],[.22,-.064],[-.18,x>CONCEPT_BRIDGE_X?-.008:-.020],[-.59,-.035]];
    profile.forEach(([baseD,y],i)=>{
     const d=T.MathUtils.lerp(baseD,erodedProfile[i][0]+stagger*(i===0||i===6?0:.67),natural);
     y=T.MathUtils.lerp(y,erodedProfile[i][1],natural);
@@ -167,12 +170,18 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
 
 // Map Baru's river mesh (variant 00) and projected original variant 02 pigment.
 // Small deposits sit in the cut bank instead of recreating a continuous retaining wall.
-const westBankDeposits=[
+const villageBankDeposits=[
  [-14.6,2.5,.89,.56,.36],[-14.13,2.5,1.17,.28,.18],[-8.8,2.5,.78,.43,.32],
  [-3.25,2.5,.86,.65,.37],[-2.75,2.5,1.23,.27,.19],[1.8,2.5,1.14,.46,.26],
  [-14.9,8.5,1.10,.49,.25],[-11.5,8.5,.82,.70,.43],[-10.88,8.5,1.09,.34,.25],
  [-5.35,8.5,1.12,.51,.29],[-.92,8.5,.86,.66,.34],[-.31,8.5,1.27,.28,.18],
- [3.4,8.5,1.08,.51,.26],[-9.6,2.5,1.68,.61,.34],[.25,8.5,1.79,.60,.34]
+ [3.4,8.5,1.08,.51,.26],[-9.6,2.5,1.68,.61,.34],[.25,8.5,1.79,.60,.34],
+ // The reach beyond the bridge: leave long stretches open between deposits.
+ [10.0,2.5,.90,.62,.34],[10.46,2.5,1.24,.28,.21],[14.3,2.5,1.09,.50,.30],
+ [18.0,2.5,.88,.74,.42],[18.48,2.5,1.19,.31,.25],[22.7,2.5,1.13,.56,.31],
+ [9.6,8.5,1.11,.50,.32],[12.8,8.5,.89,.61,.39],[13.2,8.5,1.15,.30,.24],
+ [16.6,8.5,1.20,.48,.32],[20.8,8.5,.93,.71,.39],[21.2,8.5,1.26,.30,.26],
+ [23.4,8.5,1.12,.54,.32]
 ] as const;
 export async function mountVillageBankRocks(scene:T.Scene){
  const [source,paint]=await Promise.all([loadCuratedRockSource(),loadPlainRockPaint()]);
@@ -192,9 +201,9 @@ export async function mountVillageBankRocks(scene:T.Scene){
   shader.fragmentShader=vary+ROCK_PAINT_GLSL+shader.fragmentShader.replace('#include <map_fragment>',
    'diffuseColor.rgb *= originalStonePaint(map,bankRockLocal,bankRockNormal)*(.84+.16*max(bankRockNormal.y,0.))*vec3(.93,.95,.96);');
  };
- const rocks=new T.InstancedMesh(geometry,material,westBankDeposits.length);
+ const rocks=new T.InstancedMesh(geometry,material,villageBankDeposits.length);
  const transform=new T.Object3D();
- westBankDeposits.forEach(([x,z,d,w,h],i)=>{
+ villageBankDeposits.forEach(([x,z,d,w,h],i)=>{
   const side=z<5?-1:1;
   const offset=d+wave(x+side*19)*.62;
   const surface=T.MathUtils.lerp(-.445,-.66,T.MathUtils.clamp((d-.81)/.34,0,1.3));

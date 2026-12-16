@@ -1,3 +1,4 @@
+import {usesNaturalVillageBank} from './duplicateConceptLayout.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import {mountVillageClinic} from './duplicateIslandClinic.ts';
@@ -146,7 +147,7 @@ function colorLand(g:T.BufferGeometry,kind:'land'|'hill'){
  }
  g.setAttribute('color',new T.Float32BufferAttribute(arr,3));
 }
-export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGroundTiles,referencePaint=false,rockArt?:T.Texture,softStones=false){
+export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGroundTiles,referencePaint=false,rockArt?:T.Texture,softStones=false,naturalVillageBank=false){
  const hit:HitBox[]=[],groundMeshes:T.Mesh[]=[];
  const colliders=[islandSurfaceGeometry(),islandHillGeometry(),riceFootpathGeometry()];
  const staticMesh=batch(scene),details=batch(scene,false);
@@ -166,6 +167,8 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
   const dx=bx-ax,dz=bz-az,l=Math.hypot(dx,dz),cx=(ax+bx)*.5,cz=(az+bz)*.5;
   const nx=-dz/l,nz=dx/l,dir=islandLandContains(cx+nx*.15,cz+nz*.15)?1:-1;
   const ux=nx*dir,uz=nz*dir;const aa=normals[j],bb=normals[(j+1)%normals.length];
+  // The stepped segment near the mouth is covered by the sculpted bank, too.
+  if(naturalVillageBank&&usesNaturalVillageBank(ax,az)&&usesNaturalVillageBank(bx,bz))continue;
   if((az===2.5&&bz===2.5)||(az===8.5&&bz===8.5)||(cx>-25&&cx< -17&&cz>-1&&cz<8.5)||(cx>24&&cz>=1.60&&cz<10))continue;
   const beach=fishingBeach(cx,cz)||(cz>19&&cx>15)||(cz>29&&cx>-4&&cx<17);
   const count=Math.max(2,Math.ceil(l/.53)),first=edgePts.length/3;
