@@ -335,9 +335,10 @@ export async function mountDuplicateScene(root:HTMLElement){
   const lakeTreeGround=new Map<typeof placements[number],number>();
   const frontBridgeTree=await bridgeTreeReady,randuGeometry=await randuReady;
   const atlas=frontBridgeTree?frontTreeAlbedo(frontBridgeTree):undefined;
+  // Keep the authored scale and root alignment when the leaf sprays get fuller.
+  const randuBounds=randuGeometry&&atlas?new T.Box3().setFromObject(randuGeometry,true):undefined;
   let randu:T.Group|undefined;
   if(randuGeometry&&atlas)try{randu=prepareIslandRandu(randuGeometry,atlas);}catch(e){console.warn('Geometri Randu gagal; pakai pohon semula.',e);}
-  const randuBounds=randu?new T.Box3().setFromObject(randu,true):undefined;
   const randuProfiles=new Set<string>();
   const courtyard=frontBridgeTree&&!randu?createIslandCourtyardBatch(await prepareIslandCourtyardTree(frontBridgeTree)):undefined;
   const randuBatch=randu?createIslandRanduBatch(matchMedia('(pointer: coarse)').matches?4:6):undefined;

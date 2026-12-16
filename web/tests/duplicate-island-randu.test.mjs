@@ -16,12 +16,24 @@ test('actual compressed Randu decodes, shares existing atlas, and keeps source L
  assert.equal(doc.images,undefined);
  const {scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),'');
  const atlas=new T.Texture();
+ const originals=new Map();
+ scene.traverse(o=>{if(o.isMesh)originals.set(o,o.geometry.attributes.position.clone());});
  prepareIslandRandu(scene,atlas);
  for(const [n,expected] of [[ISLAND_RANDU_NEAR,11417],[ISLAND_RANDU_FAR,4547]]){
   let triangles=0,leaves=0,flowers=0;
   const level=scene.getObjectByName(n);
   level.traverse(o=>{if(o instanceof T.Mesh){
-   triangles+=o.geometry.getIndex().count/3;
+   const indices=o.geometry.getIndex(),points=o.geometry.attributes.position,original=originals.get(o);
+   triangles+=indices.count/3;
+   if(o.material.name==='RanduLeaves'){
+    const a=new T.Vector3(),b=new T.Vector3();
+    for(let j=0;j<indices.count;j+=3){
+     const u=indices.getX(j),v=indices.getX(j+1);
+     const before=a.fromBufferAttribute(original,u).distanceTo(b.fromBufferAttribute(original,v));
+     const after=a.fromBufferAttribute(points,u).distanceTo(b.fromBufferAttribute(points,v));
+     assert.ok(Math.abs(after-before*1.32)<3e-7);
+    }
+   }else assert.deepEqual(points.array,original.array);
    if(o.material.name==='RanduLeaves'){leaves++;assert.equal(o.material.map,atlas);assert.equal(o.material.side,T.DoubleSide);assert.ok(o.geometry.getAttribute('color'));}
    else if(o.material.name==='RanduFlowers'){flowers++;assert.equal(o.material.map,null);assert.ok(o.geometry.getAttribute('color'));}
    else assert.equal(o.material.map,atlas);
