@@ -25,3 +25,7 @@
 
 .duplicate-scene > [hidden],.duplicate-scene > .studio-workbench[hidden]{display:none!important}
 .duplicate-scene[data-studio-map=lama]{touch-action:auto}
+
+/* Keep the horizon clear in the dedicated scenic view, not while playing. */
+.duplicate-scene.dup-sky-preview > header{top:auto;bottom:max(12px,env(safe-area-inset-bottom));justify-content:flex-end}
+.duplicate-scene.dup-sky-preview > header .dup-title,.duplicate-scene.dup-sky-preview > header nav > :not([data-view]),.duplicate-scene.dup-sky-preview > footer{display:none}
