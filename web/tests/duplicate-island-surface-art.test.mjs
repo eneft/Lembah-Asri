@@ -43,3 +43,16 @@ test('shared painted tree variants fit the authored canopy and base without movi
  assert.ok(fitted.min.z>=oldBox.min.z-.001&&fitted.max.z<=oldBox.max.z+.001);
  assert.deepEqual(new T.Box3().setFromObject(src),srcBox);
 });
+
+test('local lawn shares the reference tile on turf and painted route shoulders, not bare earth',()=>{
+ const shared=new T.Texture(),tiles={grass:new T.Texture(),earth:new T.Texture(),yardMeadow:shared};
+ for(const [mode,road,expected] of [['turf',false,true],['trail',true,true],['trail',false,false],['earth',false,false]]){
+  const m=makeIslandSurfaceMaterial(tiles,mode,true,road);
+  const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <map_fragment>'};
+  m.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.yardMeadow?.value,expected?shared:undefined);
+  assert.equal(shader.fragmentShader.includes('float lawn='),expected);
+  assert.equal(shader.fragmentShader.includes('verge=mix(verge,lawnGrass,lawn)'),road);
+  assert.equal(m.customProgramCacheKey().includes('pekarangan-alun-alun'),expected);
+ }
+});
