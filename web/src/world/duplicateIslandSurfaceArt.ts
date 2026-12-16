@@ -7,7 +7,7 @@ import {ISLAND_PLAZA} from './duplicateIslandPlazaLayout.ts';
 
 export const ISLAND_SURFACE_REVISION='island-map-baru-surface-v1';
 export const ISLAND_REFERENCE_SURFACE='konsep-lama-terrain-reference-v2';
-export const ISLAND_YARD_TERRAIN='konsep-lama-pekarangan-alun-alun-turf-v1';
+export const ISLAND_YARD_TERRAIN='konsep-lama-pekarangan-alun-alun-turf-v2';
 export const ISLAND_SOIL_ALBEDO='konsep-lama-loam-albedo-v1';
 export const ISLAND_CLIFF_RELIEF='konsep-lama-cliff-relief-v1';
 const referenceTurfPaint=`
@@ -65,16 +65,23 @@ const yardTerrainPaint=`
    vec2 plaza=abs(xz-vec2(${ISLAND_PLAZA.x},${ISLAND_PLAZA.z.toFixed(1)}));
    float yardEdge=max(yard.x-8.9,yard.y-5.5);
    float plazaEdge=max(plaza.x-${ISLAND_PLAZA.halfX},plaza.y-${ISLAND_PLAZA.halfZ});
-   float lawn=(1.-smoothstep(-.55,1.15,min(yardEdge,plazaEdge)))*smoothstep(.84,.98,n.y)
-      *(1.-smoothstep(.15,.70,abs(islandWorld.y)));
+   float lawn=(1.-smoothstep(.10,1.58,min(yardEdge,plazaEdge)))*smoothstep(.73,.92,n.y);
+   // The former green-channel gain flattened the original texture on a distant
+   // phone camera. Keep visible brush pigment at two non-aligned world scales.
+   vec2 broadUV=xz*.19+vec2(.095*sin(xz.y*.47+xz.x*.11),.072*cos(xz.x*.39));
+   vec2 fineUV=mat2(.79,.61,-.61,.79)*xz*.71+vec2(.41,.17);
+   vec2 broadDx=dFdx(broadUV),broadDy=dFdy(broadUV);
+   vec2 fineDx=dFdx(fineUV),fineDy=dFdy(fineUV);
    vec3 lawnGrass=vec3(0.);
    if(lawn>.001){
-    vec2 uv=xz*.36+vec2(.07*sin(xz.y*.51),.08*cos(xz.x*.62));
-    vec3 paintA=texture2D(yardMeadow,uv).rgb;
-    vec3 paintB=texture2D(yardMeadow,mat2(.64,.77,-.77,.64)*xz*.18+vec2(.41,.17)).rgb;
-    float lawnPatch=clamp(.70*islandPatch+.30*(.5+.5*sin(xz.x*.77-xz.y*.46)),0.,1.);
-    vec3 pigment=mix(vec3(.124,.268,.024),vec3(.284,.416,.049),smoothstep(.12,.88,lawnPatch));
-    lawnGrass=pigment*clamp(.94+1.16*(mix(paintA,paintB,.39).g-.31),.78,1.18);
+    vec3 broad=textureGrad(yardMeadow,broadUV,broadDx,broadDy).rgb;
+    vec3 fine=textureGrad(yardMeadow,fineUV,fineDx,fineDy).rgb;
+    float brushTone=dot(broad,vec3(.25,.70,.05));
+    float brushed=clamp((brushTone-.365)*5.2,-.43,.45);
+    float flecks=clamp(dot(fine-broad,vec3(.25,.70,.05))*1.9,-.28,.28);
+    float lawnPatch=smoothstep(.08,.92,clamp(islandPatch*.65+.20+brushed*.78,0.,1.));
+    vec3 pigment=mix(vec3(.105,.258,.017),vec3(.39,.50,.049),lawnPatch);
+    lawnGrass=pigment*(1.+brushed*.65+flecks*.59);
    }
 `;
 const villageRoadPaint=(localLawn:boolean)=>`
