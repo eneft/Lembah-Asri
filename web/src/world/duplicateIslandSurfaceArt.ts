@@ -66,22 +66,16 @@ const yardTerrainPaint=`
    float yardEdge=max(yard.x-8.9,yard.y-5.5);
    float plazaEdge=max(plaza.x-${ISLAND_PLAZA.halfX},plaza.y-${ISLAND_PLAZA.halfZ});
    float lawn=(1.-smoothstep(.10,1.58,min(yardEdge,plazaEdge)))*smoothstep(.73,.92,n.y);
-   // The former green-channel gain flattened the original texture on a distant
-   // phone camera. Keep visible brush pigment at two non-aligned world scales.
-   vec2 broadUV=xz*.19+vec2(.095*sin(xz.y*.47+xz.x*.11),.072*cos(xz.x*.39));
-   vec2 fineUV=mat2(.79,.61,-.61,.79)*xz*.71+vec2(.41,.17);
-   vec2 broadDx=dFdx(broadUV),broadDy=dFdy(broadUV);
-   vec2 fineDx=dFdx(fineUV),fineDy=dFdy(fineUV);
-   vec3 lawnGrass=vec3(0.);
-   if(lawn>.001){
-    vec3 broad=textureGrad(yardMeadow,broadUV,broadDx,broadDy).rgb;
-    vec3 fine=textureGrad(yardMeadow,fineUV,fineDx,fineDy).rgb;
-    float brushTone=dot(broad,vec3(.25,.70,.05));
-    float brushed=clamp((brushTone-.365)*5.2,-.43,.45);
-    float flecks=clamp(dot(fine-broad,vec3(.25,.70,.05))*1.9,-.28,.28);
-    float lawnPatch=smoothstep(.08,.92,clamp(islandPatch*.65+.20+brushed*.78,0.,1.));
-    vec3 pigment=mix(vec3(.105,.258,.017),vec3(.39,.50,.049),lawnPatch);
-    lawnGrass=pigment*(1.+brushed*.65+flecks*.59);
+   vec2 broadUV=xz*.29+vec2(.09*sin(xz.y*.47),.07*cos(xz.x*.39));
+   vec2 fineUV=mat2(.79,.61,-.61,.79)*xz*.57+vec2(.41,.17);
+   vec3 broad=texture2D(yardMeadow,broadUV).rgb;
+   vec3 fine=texture2D(yardMeadow,fineUV).rgb;
+   vec3 lawnGrass=mix(broad,fine,.38)*mix(vec3(.77,.97,.90),vec3(1.04,1.14,.86),islandPatch);
+   // A worn apron merges with the existing path in front of the house.
+   float doorstep=length((xz-vec2(-7.1,14.65))/vec2(3.5,1.52));
+   float wear=(1.-smoothstep(.54,1.22,doorstep+(broad.g-.34)*1.6))*lawn;
+   if(wear>.001){
+    lawnGrass=mix(lawnGrass,texture2D(footpath,broadUV).rgb,wear*.94);
    }
 `;
 const villageRoadPaint=(localLawn:boolean)=>`
@@ -100,8 +94,13 @@ const villageRoadPaint=(localLawn:boolean)=>`
       *mix(vec3(.73,1.11,.81),vec3(1.045,1.24,.68),smoothstep(.16,.86,islandPatch));
    ${localLawn?`
    verge=mix(verge,lawnGrass,lawn);
-   vec3 warmLoam=vec3(.53,.424,.178)*clamp(.95+2.4*(oldSoil-broadSoil),.72,1.22);
-   pathBase=mix(pathBase,warmLoam,lawn*.78);
+   vec3 clay=texture2D(footpath,broadUV).rgb;
+   vec3 dryEarth=mix(clay,texture2D(footpath,fineUV).rgb,.33);
+   pathBase=dryEarth*mix(.90,1.04,islandPatch);
+   // Small rooted patches creep onto the worn shoulder while the centre stays clear.
+   float blades=smoothstep(.22,.46,broad.g)*smoothstep(.32,.76,abs(vTrailCross));
+   verge=mix(verge,lawnGrass,.42*blades);
+   shoulderMask=clamp(shoulderMask-.28*blades,0.,1.);
    `:''}
    painted=mix(verge,pathBase,smoothstep(.12,.90,shoulderMask));
    diffuseColor.a*=smoothstep(0.,.51,shoulderMask)*endCover;
@@ -138,7 +137,7 @@ const rockBump=`
    float det=dot(surfaceX,r1);
    normal=normalize(max(abs(det),1e-8)*normal-sign(det)*stoneFace*.075*(dFdx(rockHeight)*r1+dFdy(rockHeight)*r2));
 `;
-export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;outcrop?:T.Texture;edge?:T.Texture;workshop?:T.Texture;current?:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;yardMeadow?:T.Texture;studioPaint?:StudioTerrainLayer;loam?:boolean};
+export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;outcrop?:T.Texture;edge?:T.Texture;workshop?:T.Texture;current?:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;yardMeadow?:T.Texture;footpath?:T.Texture;studioPaint?:StudioTerrainLayer;loam?:boolean};
 export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false,withLoam=false,painted=false):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
  const tile=async(name:string,folder='terrain')=>{
@@ -153,14 +152,14 @@ export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=fa
  };
  if(painted){
   const load=(name:string)=>tile(name+'.webp','konsep-lama');
-  const [grass,earth,outcrop,edge,workshop,current,roadEarth,yardMeadow]=await Promise.all([
+  const [grass,earth,outcrop,edge,workshop,current,roadEarth,yardMeadow,footpath]=await Promise.all([
    load('meadow'),withLoam?load('lane'):tile('spring_earth_ground.webp?v=33ae152'),
    withCliffRelief?load('outcrop'):undefined,withCliffRelief?load('turf-edge'):undefined,
-   load('workshop'),load('current'),tile('spring_earth_ground.webp?v=33ae152'),tile('spring_meadow_ground.webp').catch(()=>undefined)
+   load('workshop'),load('current'),tile('spring_earth_ground.webp?v=33ae152'),load('spring-turf'),load('spring-footpath')
   ]);
   if(edge)edge.wrapT=T.ClampToEdgeWrapping;
   workshop.colorSpace=current.colorSpace=T.NoColorSpace;
-  return {grass,earth,outcrop,edge,workshop,current,roadEarth,yardMeadow,loam:withLoam};
+  return {grass,earth,outcrop,edge,workshop,current,roadEarth,yardMeadow,footpath,loam:withLoam};
  }
  const [grass,earth,cliff,loam]=await Promise.all([
   tile('spring_meadow_ground.webp'),tile('spring_earth_ground.webp?v=33ae152'),
@@ -185,7 +184,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
  material.onBeforeCompile=shader=>{
   shader.uniforms.grass={value:tiles.grass};shader.uniforms.earth={value:tiles.earth};
   if(facets){shader.uniforms.outcrop={value:tiles.outcrop};shader.uniforms.turfEdge={value:tiles.edge};}
-  if(localLawn)shader.uniforms.yardMeadow={value:tiles.yardMeadow};
+  if(localLawn){shader.uniforms.yardMeadow={value:tiles.yardMeadow};shader.uniforms.footpath={value:tiles.footpath??tiles.earth};}
   if(layer)Object.assign(shader.uniforms,layer.uniforms);
   if(road)shader.uniforms.roadEarth={value:tiles.roadEarth??tiles.earth};
   if(relief) shader.uniforms.cliffRelief={value:tiles.cliff};
@@ -203,7 +202,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    ${facets?'uniform sampler2D outcrop,turfEdge;':relief?'uniform sampler2D cliffRelief;':''}
    ${road?'uniform sampler2D roadEarth; varying float vTrailCross; varying float vTrailTip;':''}
    ${trail?'varying float vTrailWeight;':''}
-   ${localLawn?'uniform sampler2D yardMeadow;':''}
+   ${localLawn?'uniform sampler2D yardMeadow; uniform sampler2D footpath;':''}
   `+masterplanGroundPaint+(layer?terrainMaskGLSL:'')).replace('#include <map_fragment>',`#include <map_fragment>
    vec2 xz=islandWorld.xz;
    float islandPatch=clamp(.5+.34*sin(xz.x*.19+sin(xz.y*.14)*.9)*cos(xz.y*.17-xz.x*.11)+.23*sin(xz.x*.39-xz.y*.31),0.,1.);
