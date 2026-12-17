@@ -28,6 +28,21 @@ export function configureIslandBazaarDaylight(scene:T.Scene,renderer:Pick<T.WebG
   sun.shadow.intensity=.96;sun.shadow.normalBias=.024;
  }
 }
+export const ISLAND_DAYLIGHT_BALANCE='konsep-lama-cahaya-desa-v1';
+export function islandBalancedDaylight(sunShade:boolean,lighting:string|null){
+ return sunShade&&lighting!=='sebelum';
+}
+
+/** Warm key and pale sky bounce. Only updates the existing two lights and exposure. */
+export function balanceIslandDaylight(renderer:Pick<T.WebGLRenderer,'toneMappingExposure'>,hemi:T.HemisphereLight,sun:T.DirectionalLight){
+ renderer.toneMappingExposure=1.035;
+ hemi.color.set('#e9f2fc');
+ hemi.groundColor.set('#a2ab9e');
+ hemi.intensity=1.75;
+ sun.color.set('#fff3df');
+ sun.intensity=2.25;
+ sun.shadow.intensity=.87;
+}
 const landGrade=`
    vec3 asriDay = max(gl_FragColor.rgb,vec3(0.));
    float asriValue = dot(asriDay,vec3(.2126,.7152,.0722));

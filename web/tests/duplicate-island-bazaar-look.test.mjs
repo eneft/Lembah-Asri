@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from 'three';
 import {makeIslandSurfaceMaterial,ISLAND_REFERENCE_SURFACE} from '../src/world/duplicateIslandSurfaceArt.ts';
-import {applyIslandBananaBase,ISLAND_BANANA_BASE,configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,ISLAND_SUN_SHADE_LOOK,islandBazaarLook,islandSunShadeLook,makeIslandBazaarGrade} from '../src/world/duplicateIslandBazaarLook.ts';
+import {applyIslandBananaBase,balanceIslandDaylight,islandBalancedDaylight,ISLAND_BANANA_BASE,configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,ISLAND_SUN_SHADE_LOOK,islandBazaarLook,islandSunShadeLook,makeIslandBazaarGrade} from '../src/world/duplicateIslandBazaarLook.ts';
 
 test('only full Konsep Lama gets the new look; classic is a stable comparison path',()=>{
  assert.equal(islandBazaarLook(true,null),true);
@@ -111,4 +111,20 @@ test('cliff texture drives lighting normals only on the modern Konsep Lama turf'
   assert.doesNotMatch(variant.key,/cliff-relief/);
   assert.doesNotMatch(variant.shader.fragmentShader,/islandReliefHeight/);
  }
+});
+
+test('the balanced daylight lifts shade only on modern Konsep Lama without more shadow passes',()=>{
+ for(const look of [null,'classic','soft'])for(const lighting of [null,'sebelum']){
+  assert.equal(islandBalancedDaylight(islandSunShadeLook(true,look),lighting),!look&&!lighting);
+  assert.equal(islandBalancedDaylight(islandSunShadeLook(false,look),lighting),false);
+ }
+ const scene=new T.Scene(),renderer={toneMappingExposure:1},hemi=new T.HemisphereLight(),sun=new T.DirectionalLight();
+ configureIslandBazaarDaylight(scene,renderer,hemi,sun,true);
+ const size=sun.shadow.mapSize.clone(),bias=sun.shadow.normalBias;
+ const key=sun.intensity, fill=hemi.intensity;
+ balanceIslandDaylight(renderer,hemi,sun);
+ assert.ok(hemi.intensity>fill&&sun.intensity<key&&sun.intensity>hemi.intensity);
+ assert.equal(sun.shadow.intensity,.87);
+ assert.ok(size.equals(sun.shadow.mapSize));
+ assert.equal(sun.shadow.normalBias,bias);
 });

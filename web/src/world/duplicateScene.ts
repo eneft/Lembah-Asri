@@ -16,7 +16,7 @@ import {makePaintedIslandProps} from './duplicateIslandPropPaint.ts';
 import {ISLAND_MATERIAL_ART,makeIslandMaterialArt} from './duplicateIslandMaterialArt.ts';
 import {ISLAND_CLINIC_REVISION,ISLAND_CLINIC_SPAWN,ISLAND_CLINIC_TARGET,ISLAND_PLAZA_REVISION,ISLAND_PLAZA_SPAWN,ISLAND_PLAZA_TARGET} from './duplicateIslandPlazaLayout.ts';
 import {applyIslandRanduBend,createIslandRanduBatch,frontTreeAlbedo,ISLAND_RANDU_REVISION,loadIslandRandu,prepareIslandRandu} from './duplicateIslandRandu.ts';
-import {applyIslandBananaBase,ISLAND_BANANA_BASE,configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,ISLAND_SUN_SHADE_LOOK,islandBazaarLook,islandSunShadeLook,makeIslandBazaarGrade} from './duplicateIslandBazaarLook.ts';
+import {applyIslandBananaBase,balanceIslandDaylight,islandBalancedDaylight,ISLAND_DAYLIGHT_BALANCE,ISLAND_BANANA_BASE,configureIslandBazaarDaylight,ISLAND_BAZAAR_LOOK,ISLAND_SUN_SHADE_LOOK,islandBazaarLook,islandSunShadeLook,makeIslandBazaarGrade} from './duplicateIslandBazaarLook.ts';
 import {createIslandCourtyardBatch,prepareIslandCourtyardTree} from './duplicateIslandCourtyardBatch.ts';
 import {FRONT_TREE_FILE} from './frontTreeCanopy.ts';
 import {ISLAND_TREE_TRUNK,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
@@ -182,6 +182,10 @@ export async function mountDuplicateScene(root:HTMLElement){
   const paintedLook=sunShade&&query.get('materials')!=='classic';
   const grade=bazaarLook&&!paintedLook?makeIslandBazaarGrade(sunShade):undefined;
   if(bazaarLook){configureIslandBazaarDaylight(scene,renderer,hemi,sun,sunShade);host.dataset.islandLook=sunShade?ISLAND_SUN_SHADE_LOOK:ISLAND_BAZAAR_LOOK;}
+  if(islandBalancedDaylight(sunShade,query.get('lighting'))){
+   balanceIslandDaylight(renderer,hemi,sun);
+   host.dataset.islandLighting=ISLAND_DAYLIGHT_BALANCE;
+  }
   const camera=new T.PerspectiveCamera(43,1,.15,fullIsland?520:140);
   const tickBackdrop=fullIsland&&query.get('background')!=='classic'?mountIslandBackdrop(scene):undefined;
   if(tickBackdrop)host.dataset.islandBackdrop=ISLAND_BACKDROP;
