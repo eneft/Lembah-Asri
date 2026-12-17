@@ -72,3 +72,11 @@ export function createVillageClinicSlot(visual:T.Group,hits:readonly HitBox[]):S
  return {id,label:'Puskesmas Desa',group:'Pusat Kampung',anchor,height:box.max.y-box.min.y,
   authoredSolids:(key,holder)=>islandSlotSolids(key,holder,[1,1,1],shapes)};
 }
+
+export function createVillageBanyanSlot(anchor:T.Group,trunk:{type:string;center:readonly number[];radius:number;height:number}):StudioSlot{
+ const id='old:Beringin_Alun_Alun:4.8000:-31.0000:0';
+ const shape={...trunk,center:[...trunk.center]};
+ const bounds=new T.Box3().setFromObject(anchor);
+ return {id,label:'Beringin Alun-alun',group:'Pohon & tanaman',anchor,height:bounds.max.y-bounds.min.y,
+  authoredSolids:(key,holder)=>islandSlotSolids(key,holder,[1,1,1],[shape])};
+}
