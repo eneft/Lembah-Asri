@@ -1,5 +1,5 @@
 import {createGrassBrushLayer,mountStudioGrass} from './studioGrassBrushLayer.ts';
-import {ISLAND_RIVER_BANKS,mountIslandRiverBanks,mountVillageBankRocks} from './duplicateIslandRiverBanks.ts';
+import {ISLAND_REFINED_RUNOFF,ISLAND_RIVER_BANKS,ISLAND_RIVER_REACH,mountIslandRiverBanks,mountVillageBankRocks} from './duplicateIslandRiverBanks.ts';
 import {ISLAND_BACKDROP,mountIslandBackdrop} from './duplicateIslandBackdrop.ts';
 import {mountIslandMusic} from './duplicateIslandMusic.ts';
 import {ISLAND_ROUNDED_STONES,roundedIslandKitGeometry} from './duplicateIslandRoundedStones.ts';
@@ -18,7 +18,7 @@ import {createIslandCourtyardBatch,prepareIslandCourtyardTree} from './duplicate
 import {FRONT_TREE_FILE} from './frontTreeCanopy.ts';
 import {ISLAND_TREE_TRUNK,mountIslandBridgeTreeVisual} from './duplicateIslandFeatureTree.ts';
 import {applyGreenPigment} from './grassPalette.ts';
-import {ISLAND_SOIL_ALBEDO,ISLAND_CLIFF_RELIEF,ISLAND_REFERENCE_SURFACE,ISLAND_SURFACE_REVISION,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
+import {ISLAND_REFERENCE_CLIFF,ISLAND_SOIL_ALBEDO,ISLAND_CLIFF_RELIEF,ISLAND_REFERENCE_SURFACE,ISLAND_SURFACE_REVISION,loadIslandGroundTiles,makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
 import {ISLAND_GRASS_FRINGE,mountIslandMeadow} from './duplicateIslandMeadow.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -141,13 +141,15 @@ export async function mountDuplicateScene(root:HTMLElement){
  const focusPlaza=fullIsland&&query.get('view')==='alun-alun';
  const focusDownstream=fullIsland&&query.get('view')==='tepian-muara';
  const focusSky=fullIsland&&query.get('view')==='langit';
+ const focusUpperBank=fullIsland&&query.get('view')==='tepian-hulu';
+ const focusMidBank=fullIsland&&query.get('view')==='tepian-tengah';
  const focusBank=fullIsland&&query.get('view')==='tepian';
  const focusFalls=fullIsland&&query.get('view')==='hulu',focusNorth=fullIsland&&query.get('view')==='jalur-utara',focusTrees=fullIsland&&query.get('view')==='pohon',focusLake=fullIsland&&query.get('view')==='danau',focusFishing=fullIsland&&query.get('view')==='nelayan';
  // Camera links also choose where Jelajahi starts, without moving the default home spawn.
  const spawnPt=focusClinic?ISLAND_CLINIC_SPAWN:focusPlaza?ISLAND_PLAZA_SPAWN:focusFishing?FISHING_VILLAGE_START:focusLake?{x:-16.20,z:-37.25}:defaultSpawn;
  const startViewOffset=focusFishing?new T.Vector3(0,5.9,-10.5):focusLake?new T.Vector3(10,6.5,3.2):followOffset;
- const overviewAt=focusSky?new T.Vector3(-.2,1.55,1.3):focusDownstream?new T.Vector3(11.8,-.05,5.5):focusBank?new T.Vector3(.65,.14,3.5):focusClinic?new T.Vector3(...ISLAND_CLINIC_TARGET):focusBanana?new T.Vector3(-10.9,1.7,12.1):focusPlaza?new T.Vector3(...ISLAND_PLAZA_TARGET):focusFishing?new T.Vector3(-29.9,1.7,43.1):focusLake?new T.Vector3(-32,6.1,-37):focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):focusTrees?new T.Vector3(-8,2.85,27):fullIsland?new T.Vector3(-10,0,-4.5):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
- const overviewView=focusSky?new T.Vector3(4.6,1.8,18.8):focusDownstream?new T.Vector3(-15.4,6.2,-1.22):focusBank?new T.Vector3(4.2,8.4,16.5):focusClinic?new T.Vector3(7.7,12.2,19.6):focusBanana?new T.Vector3(-8,5.5,10.2):focusPlaza?new T.Vector3(8.4,21,24.0):focusFishing?new T.Vector3(19.5,21.4,27.7):focusLake?new T.Vector3(22,35,32):focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):focusTrees?new T.Vector3(7.3,3.7,11.5):fullIsland?new T.Vector3(11,138,94):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
+ const overviewAt=focusUpperBank?new T.Vector3(-20.4,.65,-9.3):focusMidBank?new T.Vector3(-6,-.12,4.85):focusSky?new T.Vector3(-.2,1.55,1.3):focusDownstream?new T.Vector3(11.8,-.05,5.5):focusBank?new T.Vector3(.65,.14,3.5):focusClinic?new T.Vector3(...ISLAND_CLINIC_TARGET):focusBanana?new T.Vector3(-10.9,1.7,12.1):focusPlaza?new T.Vector3(...ISLAND_PLAZA_TARGET):focusFishing?new T.Vector3(-29.9,1.7,43.1):focusLake?new T.Vector3(-32,6.1,-37):focusFalls?new T.Vector3(-22.2,3.05,-21.15):focusNorth?new T.Vector3(1,0,-20.8):focusTrees?new T.Vector3(-8,2.85,27):fullIsland?new T.Vector3(-10,0,-4.5):classic?new T.Vector3(4.0,.7,5.1):overviewTarget;
+ const overviewView=focusUpperBank?new T.Vector3(13,20,14):focusMidBank?new T.Vector3(-10,23,-8):focusSky?new T.Vector3(4.6,1.8,18.8):focusDownstream?new T.Vector3(-15.4,6.2,-1.22):focusBank?new T.Vector3(4.2,8.4,16.5):focusClinic?new T.Vector3(7.7,12.2,19.6):focusBanana?new T.Vector3(-8,5.5,10.2):focusPlaza?new T.Vector3(8.4,21,24.0):focusFishing?new T.Vector3(19.5,21.4,27.7):focusLake?new T.Vector3(22,35,32):focusFalls?new T.Vector3(10.75,14,20.1):focusNorth?new T.Vector3(2,51,35):focusTrees?new T.Vector3(7.3,3.7,11.5):fullIsland?new T.Vector3(11,138,94):classic?new T.Vector3(5.8,18.0,32.0):overviewOffset;
  const returnRoute=studioMode?STUDIO_MAPS[1].href:classic?'?scene=duplicate&map=konsep-lama'+(fullIsland?'':'&stage=2-4'):href;
  const host=document.createElement('main');host.className='duplicate-scene';host.setAttribute('aria-label','Lembah Asri: Duplicate Scene');root.replaceChildren(host);
  host.innerHTML='<header><div class="dup-card dup-title"><small>LEMBAH ASRI · SCENE UJI</small><h1>Duplicate Scene</h1></div><nav class="dup-card" aria-label="Navigasi scene"><a href="?masterplan=1">Map utama</a><button type="button" data-view disabled>Jelajahi</button></nav></header><div class="dup-notice" role="status">Memuat aset baru…</div><footer>Geser untuk putar kamera · Scroll untuk zoom</footer><div class="dup-controls" hidden aria-label="Kontrol sentuh"><div class="dup-stick" role="group" aria-label="Joystick jalan"><span class="dup-stick-knob" aria-hidden="true"></span></div><div class="dup-actions"><button type="button" class="dup-run" aria-label="Tahan untuk lari">Lari</button><button type="button" class="dup-jump" aria-label="Lompat">Lompat</button></div></div>';
@@ -179,7 +181,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const tickBackdrop=fullIsland&&query.get('background')!=='classic'?mountIslandBackdrop(scene):undefined;
   if(tickBackdrop)host.dataset.islandBackdrop=ISLAND_BACKDROP;
   const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.09;orbit.enablePan=false;orbit.maxPolarAngle=Math.PI*.464;orbit.minPolarAngle=.23;
-  orbit.minDistance=focusSky||focusDownstream||focusBank||focusTrees||focusBanana?7:22;orbit.maxDistance=fullIsland?210:85;orbit.target.copy(overviewAt);camera.position.copy(overviewAt).add(overviewView);orbit.update();
+  orbit.minDistance=focusUpperBank||focusMidBank||focusSky||focusDownstream||focusBank||focusTrees||focusBanana?7:22;orbit.maxDistance=fullIsland?210:85;orbit.target.copy(overviewAt);camera.position.copy(overviewAt).add(overviewView);orbit.update();
   function frameOverview(){const scale=fullIsland?Math.max(1,.85/Math.max(.42,camera.aspect)):1;camera.position.copy(overviewAt).addScaledVector(overviewView,scale);orbit.update();}
   let lastAspect=0;
   function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(fullIsland&&dbg.view==='overview'&&Math.abs(camera.aspect-lastAspect)>.10)frameOverview();lastAspect=camera.aspect;}
@@ -187,7 +189,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const northEdge=river.z-river.half,southEdge=river.z+river.half,xlim=limits.halfX;
   let lawn:T.Texture|undefined;
   if(classic&&!fullIsland)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
-  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy()),sunShade&&query.get('cliff')!=='flat',sunShade&&query.get('ground')!=='classic',paintedLook).catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
+  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy()),sunShade&&query.get('cliff')!=='flat',sunShade&&query.get('ground')!=='classic',paintedLook,query.get('cliffArt')!=='classic').catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
   const rockArtReady=sunShade&&query.get('rocks')!=='classic'?loadIslandRockArt(Math.min(4,renderer.capabilities.getMaxAnisotropy())).catch(()=>undefined):undefined;
   const riverArtReady=sunShade&&query.get('water')!=='classic'?loadIslandRiverArt(Math.min(4,renderer.capabilities.getMaxAnisotropy())).catch(e=>{console.warn('Tekstur air Map Baru tidak tersedia',e);return undefined;}):undefined;
   const yardBananaReady=fullIsland?new GLTFLoader().loadAsync('./models/duplicate-scene/Pohon_Pisang_Pekarangan.glb').then(({scene:source})=>{
@@ -221,7 +223,14 @@ export async function mountDuplicateScene(root:HTMLElement){
   const riverArt=await riverArtReady;
   if(riverArt&&islandTiles?.current)riverArt.current=islandTiles.current;
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
-  if(island&&query.get('banks')!=='classic'){mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank,islandTiles?.spring);host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;}
+  if(island&&query.get('banks')!=='classic'){
+   const refineRunoff=!!islandTiles?.referenceCliff&&query.get('runoff')!=='classic';
+   const riverReach=refineRunoff&&naturalVillageBank&&query.get('riverReach')!=='classic';
+   mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank,islandTiles?.spring,refineRunoff,islandTiles?.outcrop,riverReach);
+   if(riverReach)host.dataset.islandRiverReach=ISLAND_RIVER_REACH;
+   host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;
+   if(refineRunoff)host.dataset.islandRunoff=ISLAND_REFINED_RUNOFF;
+  }
   if(naturalVillageBank)void mountVillageBankRocks(scene).then(()=>{host.dataset.islandBankRocks='map-baru-original';})
    .catch(e=>{console.warn('Batu Map Baru tidak tersedia di tepian Konsep Lama',e);});
   const grass3d=lakeHillSurface&&(studioMode||islandRelease?.data.grass3d)?createGrassBrushLayer(islandBounds,lakeHillSurface,undefined,islandRelease?.data.grass3d):undefined;
@@ -238,7 +247,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(riverArt)host.dataset.islandRiverPaint=ISLAND_RIVER_PAINT;
   if(islandTiles?.loam)host.dataset.islandSoilAlbedo=ISLAND_SOIL_ALBEDO;
   if(sunShade){host.dataset.islandStoneLook=ISLAND_REFERENCE_STONES;if(islandTiles)host.dataset.islandSurfaceLook=ISLAND_REFERENCE_SURFACE;}
-  if(islandTiles?.outcrop)host.dataset.islandCliff='painted-outcrop-v1';
+  if(islandTiles?.outcrop)host.dataset.islandCliff=islandTiles.referenceCliff?ISLAND_REFERENCE_CLIFF:'painted-outcrop-v1';
   else if(islandTiles?.cliff)host.dataset.islandCliff=ISLAND_CLIFF_RELIEF;
   if(!fullIsland){
   islandFloor(scene,0,(limits.minZ+northEdge)/2,2*xlim,northEdge-limits.minZ,classic?'#83a556':'#919655',lawn);

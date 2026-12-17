@@ -106,8 +106,24 @@ test('long grass is tall enough to read in hill and back-yard pockets without co
  const scene=new T.Scene(),n=mountIslandHangingGrass(scene,h);
  assert.ok(n>40 && n<=132);
  const [rim]=scene.children,xyz=rim.geometry.attributes.position;
- let falls=0;
- for(let i=0;i<xyz.count;i+=12)if(xyz.getY(i+1)-xyz.getY(i+10)>.60)falls++;
- assert.ok(falls>24,'visibly trailing blades: '+falls);
+ let upright=0;
+ for(let i=0;i<xyz.count;i+=12)if(xyz.getY(i+10)-xyz.getY(i+1)>.10)upright++;
+ assert.ok(upright>=n*4,'crest blades grow up on the shoulder');
  assert.ok(rim.geometry.index.count/3<=7920);
+});
+
+
+test('refined splash banks maintain the channel bottom and bury the outer edge into the hill',async()=>{
+ const {islandFallRunoffBanksGeometry}=await import('../src/world/duplicateIslandRiverBanks.ts');
+ const {ISLAND_WATER_PATH:path}=await import('../src/world/duplicateIslandWatershed.ts');
+ const g=islandFallRunoffBanksGeometry(hillHeight,true),p=g.attributes.position,t=g.attributes.bankTurf,w=g.attributes.runoffWet;
+ assert.ok(p.count>1200&&p.count%14===0&&g.index.count/3<3500);
+ for(const first of [0,p.count/2]){
+  assert.ok(Math.hypot(p.getX(first)-path[16].x,p.getZ(first)-path[16].z)<.60);
+  assert.ok(p.getY(first)<path[16].y-.28);
+ }
+ for(let n=0;n<p.count;n+=7){
+  assert.ok(p.getY(n+6)<hillHeight(p.getX(n+6),p.getZ(n+6))-.031);
+  assert.equal(t.getX(n+6),1);assert.equal(w.getX(n),1);assert.equal(w.getX(n+6),0);
+ }
 });

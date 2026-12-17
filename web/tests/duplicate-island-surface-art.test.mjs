@@ -57,3 +57,19 @@ test('spring turf, exposed earth and road shoulders share world coordinates acro
   assert.doesNotMatch(shader.fragmentShader,/yardEdge|plazaEdge/);
  }
 });
+
+test('reference cliff pigment is isolated from trail and legacy turf shaders',()=>{
+ const tiles={grass:new T.Texture(),earth:new T.Texture(),outcrop:new T.Texture(),edge:new T.Texture(),spring:true};
+ const shader=()=>({uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>'});
+ const a=makeIslandSurfaceMaterial(tiles,'turf',true);
+ const b=makeIslandSurfaceMaterial({...tiles,referenceCliff:true},'turf',true);
+ const sa=shader(),sb=shader(),sc=shader();
+ a.onBeforeCompile(sa); b.onBeforeCompile(sb);
+ makeIslandSurfaceMaterial({...tiles,referenceCliff:true},'trail',true).onBeforeCompile(sc);
+ assert.equal(sa.uniforms.outcrop.value,sb.uniforms.outcrop.value);
+ assert.doesNotMatch(sa.fragmentShader,/float damp /);
+ assert.match(sb.fragmentShader,/rockPigment/);
+ assert.match(sb.fragmentShader,/dFdx\(rockHeight\)/);
+ assert.doesNotMatch(sc.fragmentShader,/rockPigment/);
+ assert.notEqual(a.customProgramCacheKey(),b.customProgramCacheKey());
+});
