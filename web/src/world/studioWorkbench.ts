@@ -10,7 +10,8 @@ const search=icon('<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>')
 
 export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,map:StudioMap='baru',allowIslandTerrain=false){
  const panel=document.createElement('section');
- panel.className='studio-workbench';
+ const simple=map==='lama';
+ panel.className='studio-workbench'+(simple?' sw-simple':'');
  panel.setAttribute('aria-label','Studio Lembah Asri');
  panel.innerHTML=`
   <header class="sw-toolbar">
@@ -128,11 +129,11 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
   (key==='outliner'?outliner:inspector).hidden=!visible;
   dockButtons.find(b=>b.dataset.dockToggle===key)?.setAttribute('aria-expanded',String(visible));
  }
- function setDefaultDocks(){setDock('outliner',!compact.matches);setDock('inspector',!compact.matches);}
+ function setDefaultDocks(){setDock('outliner',!simple&&!compact.matches);setDock('inspector',!compact.matches);}
  setDefaultDocks();compact.addEventListener('change',setDefaultDocks);
  for(const button of dockButtons)button.onclick=()=>{
   const key=button.dataset.dockToggle!,visible=button.getAttribute('aria-expanded')!=='true';
-  if(compact.matches&&visible)setDock(key==='outliner'?'inspector':'outliner',false);
+  if((simple||compact.matches)&&visible)setDock(key==='outliner'?'inspector':'outliner',false);
   setDock(key,visible);
  };
  const menu=q<HTMLDetailsElement>('[data-view-menu]'),viewBody=q('[data-view-body]');
@@ -150,7 +151,7 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
   viewBody.append(label,viewTools);viewTools.classList.add('sw-view-items');
   menu.addEventListener('click',event=>{if(event.target instanceof Element&&event.target.closest('[data-camera-preset]'))menu.open=false;});
  }
- if(map==='lama'){
+ if(simple){
   q('.sw-brand small').textContent='KONSEP LAMA';
   for(const selector of ['[data-publish]','.sw-review','[data-publish-history]','[data-property-tab="animation"]'])q(selector).hidden=true;
   if(!allowIslandTerrain)q('[data-property-tab="terrain"]').hidden=true;
@@ -158,13 +159,65 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
   q('[data-island-publish]').hidden=false;
   const reset=q('[data-discard-draft]');reset.textContent='Reset draf lokal Konsep Lama';
   const localNote=document.createElement('p');localNote.className='sw-map-caption';localNote.textContent='Draf lokal disimpan di browser ini. Buka Draf online untuk menyimpan privat di perangkat lain.';
-  viewBody.append(localNote,reset);
+  const view=q('[data-view-menu] summary span');
+  view.textContent='Map';view.parentElement!.setAttribute('aria-label','Pilih Map');
+  const controls=q('.sw-view-controls'),actions=q('[data-edit-actions]'),save=q('[data-save]');
+  const inspectorHeader=q('.sw-inspector .sw-dock-title');
+  inspectorHeader.querySelector('strong')!.textContent='Edit';
+  inspectorHeader.querySelector('span')!.setAttribute('data-edit-context','');
+  inspectorHeader.querySelector('span')!.textContent='Objek';
+  inspector.setAttribute('aria-label','Edit');
+  q('.sw-tabs').hidden=true;
+  const outlinerToggle=q('[data-dock-toggle=outliner]');
+  outlinerToggle.innerHTML=list;
+  outlinerToggle.setAttribute('aria-label','Cari objek');
+  const inspectorToggle=q('[data-dock-toggle=inspector]');
+  inspectorToggle.innerHTML='Edit';inspectorToggle.setAttribute('aria-label','Tampilkan panel Edit');
+  const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Tutup panel Edit');
+  close.onclick=()=>{setDock('inspector',false);panel.dispatchEvent(new Event('studio-close-edit'));};
+  const extra=document.createElement('div');extra.className='sw-edit-head-actions';extra.append(outlinerToggle,close);inspectorHeader.append(extra);
+  const outlinerClose=close.cloneNode(true) as HTMLButtonElement;outlinerClose.setAttribute('aria-label','Tutup daftar objek');
+  outlinerClose.onclick=()=>{setDock('outliner',false);setDock('inspector',true);};q('.sw-outliner .sw-dock-title').append(outlinerClose);
+  const add=document.createElement('button');add.type='button';add.dataset.toolbarAdd='';add.textContent='+';add.setAttribute('aria-label','Tambah GLB');add.title='Tambah GLB';
+  const editTools=q('.sw-edittools');editTools.setAttribute('aria-label','Riwayat edit');
+  const walk=q<HTMLButtonElement>('[data-compare-walk]');walk.textContent='Tes Main';
+  controls.append(add,editTools,walk,inspectorToggle);
+  viewTools?.querySelector<HTMLElement>('[data-camera-preset=walk]')?.setAttribute('hidden','');
+  save.textContent='Simpan';save.setAttribute('aria-label','Simpan draf lokal');
+  const more=document.createElement('details');more.className='sw-save-menu';more.dataset.saveMenu='';
+  more.innerHTML='<summary aria-label="Opsi simpan dan publish" title="Opsi simpan dan publish">▾</summary><div class="sw-save-menu-body"></div>';
+  const body=more.querySelector('div')!;
+  body.append(q('[data-island-cloud]'),q('[data-island-publish]'),localNote,reset);
+  const limit=document.createElement('p');limit.textContent='Palet tekstur dan cat tepian masih lokal. Keduanya belum bisa dipublish.';body.append(limit);
+  more.addEventListener('click',e=>{if(e.target instanceof Element&&e.target.closest('button'))more.open=false;});
+  actions.append(more);
+  panel.addEventListener('keydown',e=>{if(e.key==='Escape'&&more.open)more.open=false;});
+  panel.addEventListener('pointerdown',e=>{if(e.target instanceof Node&&!more.contains(e.target))more.open=false;});
+  // Keep model editing in the same inspector; rarely used controls stay folded.
+  const advanced=document.createElement('details');advanced.className='sw-block sw-extra-object';
+  advanced.innerHTML='<summary>Setelan tambahan</summary>';
+  const transforms=q('[data-layout]').parentElement!;
+  for(const el of Array.from(transforms.children)){
+   if(el instanceof HTMLElement&&el.matches('label,.sw-grid'))advanced.append(el);
+  }
+  const diagnostics=q('[data-boxes]').closest('section')!;
+  if(diagnostics instanceof HTMLElement)advanced.append(diagnostics);
+  q('[data-property-panel=object]').append(advanced);
+  if(allowIslandTerrain){q<HTMLDetailsElement>('[data-terrain-paint]').open=true;
+   q('[data-property-panel=terrain] .sw-caption').textContent='Aktifkan kuas untuk mulai. Matikan kuas untuk memilih objek lagi.';}
+
  }
 
  const tabs=Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-property-tab]:not([hidden])'));
+ if(simple)for(const tab of tabs)q(`[data-property-panel="${tab.dataset.propertyTab}"]`).removeAttribute('aria-labelledby');
  function selectTab(tab:HTMLButtonElement){
   for(const t of tabs){const active=t===tab;t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;
    q(`[data-property-panel="${t.dataset.propertyTab}"]`).hidden=!active;}
+  if(simple){
+   const kind=tab.dataset.propertyTab!;
+   panel.dataset.editContext=kind;
+   q('[data-edit-context]').textContent=kind==='terrain'?'Terrain':'Objek';
+  }
   panel.dispatchEvent(new CustomEvent('studio-property-tab',{detail:tab.dataset.propertyTab}));
  }
  for(const [i,tab] of tabs.entries()){
@@ -197,7 +250,8 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
  host.append(panel);host.dataset.studioWorkbench='true';
  return {
   panel,
-  openObjectProperties(){setDock('inspector',true);if(compact.matches)setDock('outliner',false);selectTab(tabs[0]);},
+  openObjectProperties(){setDock('inspector',true);if(simple||compact.matches)setDock('outliner',false);if(panel.dataset.editContext!=='object'||!simple)selectTab(tabs[0]);},
+  openTerrainProperties(){const tab=tabs.find(t=>t.dataset.propertyTab==='terrain');if(!tab)return;setDock('inspector',true);if(simple||compact.matches)setDock('outliner',false);if(panel.dataset.editContext!=='terrain'||!simple)selectTab(tab);},
   setTool(label:string){q('[data-workbench-mode]').textContent=label;},
   showSelection(name:string,group:string){q('[data-selected-name]').textContent=name;q('[data-object-group]').textContent=group;filterList();},
   setReviewOnly(active:boolean){

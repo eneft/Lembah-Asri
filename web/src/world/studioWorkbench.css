@@ -194,3 +194,47 @@
 .studio-workbench .sw-map-options [aria-current=page]{color:var(--sw-text);background:var(--sw-selected);border-color:#70839c}
 .studio-workbench p.sw-map-caption{margin:10px 0 6px;padding-top:8px;border-top:1px solid var(--sw-border);font-size:11px}
 .studio-workbench .sw-island-camera{display:flex;flex-wrap:wrap;gap:5px}
+
+/* Konsep Lama: one contextual editor. Existing draft controls and selectors stay intact. */
+.sw-simple .sw-toolbar {grid-template-columns:minmax(0,1fr) auto auto}
+.sw-simple .sw-view-controls {gap:5px}
+.sw-simple .sw-edittools {padding:0;gap:3px}
+.sw-simple .sw-edittools button {min-width:31px}
+.sw-simple .sw-edittools button span {display:none}
+.sw-simple [data-toolbar-add] {font-size:19px;min-width:34px;line-height:1}
+.sw-simple [data-dock-toggle=inspector] {display:none}
+.sw-simple:has(.sw-inspector[hidden]) [data-dock-toggle=inspector] {display:inline-flex}
+.sw-simple .sw-save-actions {gap:0}
+.sw-simple .sw-save-actions [data-save] {border-radius:5px 0 0 5px}
+.sw-simple .sw-save-menu {position:relative}
+.sw-simple .sw-save-menu summary {display:grid;place-items:center;min-height:32px;min-width:28px;cursor:pointer;list-style:none;border:1px solid var(--sw-border);border-left:0;border-radius:0 5px 5px 0;background:var(--sw-input)}
+.sw-simple .sw-save-menu summary::-webkit-details-marker {display:none}
+.sw-simple .sw-save-menu-body {position:absolute;right:0;top:calc(100% + 8px);width:min(290px,94vw);background:var(--sw-panel);border:1px solid var(--sw-border);border-radius:8px;padding:9px;display:grid;gap:7px;box-shadow:0 9px 26px #0007}
+.sw-simple .sw-save-menu-body p {font-size:11px}
+.sw-simple .sw-save-menu-body p.sw-map-caption {margin:0}
+.sw-simple .sw-edit-head-actions {display:flex;margin-inline-start:auto;gap:4px}
+.sw-simple .sw-edit-head-actions button,.sw-simple .sw-outliner .sw-dock-title button {min-height:29px;min-width:32px;padding:3px 6px}
+.sw-simple [data-paint-undo],.sw-simple [data-paint-redo],.sw-simple [data-contour-undo],.sw-simple [data-contour-redo] {display:none!important}
+.sw-simple [data-terrain-paint]>summary {display:none}
+.sw-simple [data-terrain-paint] {border:0;background:none;padding:0}
+.sw-simple .sw-extra-object .sw-block {margin-top:8px!important}
+.sw-simple [data-view-body] {left:0;transform:none}
+@media(max-width:850px){
+ .sw-simple .sw-inspector {top:auto;bottom:calc(var(--sw-bottom) + 6px);max-height:43dvh;width:min(365px,calc(100vw - 14px))}
+ .sw-simple .sw-outliner {width:min(365px,calc(100vw - 14px))}
+ .sw-simple .sw-save-menu summary {min-height:38px}
+}
+@media(max-width:680px){
+ .studio-workbench.sw-simple {--sw-top:51px}
+ .sw-simple .sw-toolbar {grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr;gap:3px;padding-inline:6px}
+ .sw-simple .sw-brand {display:none}
+ .sw-simple .sw-view-controls {grid-column:1;grid-row:1;justify-content:flex-start;gap:3px}
+ .sw-simple .sw-release-actions {grid-column:2;grid-row:1;gap:0}
+ .sw-simple .sw-toolbar button,.sw-simple .sw-view summary {min-height:38px;padding:4px 6px;font-size:11px}
+ .sw-simple .sw-toolbar [data-toolbar-add] {font-size:18px;min-width:30px}
+ .sw-simple .sw-view summary svg {display:none}
+ .sw-simple .sw-edittools button {min-width:26px;padding-inline:3px}
+ .sw-simple .sw-draft-badge {display:none}
+ .sw-simple .sw-status .sw-mode {display:none}
+ .sw-simple .sw-status p {text-align:left}
+}

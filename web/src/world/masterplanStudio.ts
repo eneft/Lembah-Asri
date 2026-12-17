@@ -347,7 +347,7 @@ export function mountMasterplanStudio(o:{
   }};
   input.onchange=input.onblur=()=>{if(!busy){finishField();show();}};
  }
- slot.onchange=()=>{finishField();placing=false;place.textContent='Pilih titik di map';show()};
+ slot.onchange=()=>{finishField();placing=false;place.textContent='Pilih titik di map';if(island)workbench.openObjectProperties();show()};
  function stop(id:string){const mixer=mixers.get(id),kit=kits.get(id);if(mixer&&kit){mixer.stopAllAction();mixer.uncacheRoot(kit.root)}mixers.delete(id);}
  function play(id:string,key:string){
   const kit=kits.get(id),action=key===''?undefined:kit?.clips[Number(key)];stop(id);activeClips.set(id,action?key:'');
@@ -551,7 +551,10 @@ export function mountMasterplanStudio(o:{
  };
  function refreshHistory(){
   const blocked=busy||playerBusy||playing||liveView;
-  undo.disabled=blocked||!history.canUndo;redo.disabled=blocked||!history.canRedo;
+  const brush=island&&propertyTab==='terrain'?
+   (panel.querySelector<HTMLInputElement>('[data-contour-enabled]')?.checked?'contour':'paint'):undefined;
+  undo.disabled=blocked||(brush?q<HTMLButtonElement>(`[data-${brush}-undo]`)?.disabled!==false:!history.canUndo);
+  redo.disabled=blocked||(brush?q<HTMLButtonElement>(`[data-${brush}-redo]`)?.disabled!==false:!history.canRedo);
  }
  async function restoreObject(id:string,entry:Draft[string]|undefined){
   let s=slotsById.get(id);const previous=draft[id],added=studioPropId(id)||!!copySource(id);
@@ -579,8 +582,15 @@ export function mountMasterplanStudio(o:{
   catch(e){note.textContent='Riwayat edit gagal dipulihkan: '+(e instanceof Error?e.message:String(e));}
   finally{busy=false;save.disabled=playerBusy;show();showPlayer();}
  }
- undo.onclick=()=>{void stepHistory('undo');};
- redo.onclick=()=>{void stepHistory('redo');};
+ function toolbarHistory(direction:'undo'|'redo'){
+  if(island&&propertyTab==='terrain'){
+   (contourBrush?.active()?contourBrush:terrainBrush)?.stepHistory(direction);
+   return;
+  }
+  void stepHistory(direction);
+ }
+ undo.onclick=()=>toolbarHistory('undo');
+ redo.onclick=()=>toolbarHistory('redo');
  const shortcutHost=o.host;
  const quickMenu=q('[data-quick-menu]'),quickAdd=q<HTMLButtonElement>('[data-quick-add]'),quickReplace=q<HTMLButtonElement>('[data-quick-replace]');
  let contextSlot:string|undefined,contextAt:Layout|undefined,quickFileAt:Layout|undefined,quickReplaceId:string|undefined;
@@ -601,7 +611,7 @@ export function mountMasterplanStudio(o:{
   }
   const k=event.key.toLowerCase(),direction=k==='y'||k==='z'&&event.shiftKey?'redo':k==='z'?'undo':undefined;
   if(!direction)return;
-  const brush=terrainBrush?.active()?terrainBrush:contourBrush?.active()?contourBrush:undefined;
+  const brush=contourBrush?.active()?contourBrush:terrainBrush?.active()||island&&propertyTab==='terrain'?terrainBrush:undefined;
   if(brush){event.preventDefault();brush.stepHistory(direction);return;}
   if(direction==='undo'?history.canUndo:history.canRedo){event.preventDefault();void stepHistory(direction);}
  });
@@ -626,24 +636,26 @@ export function mountMasterplanStudio(o:{
   }
  }
  // Tap the secondary button to open actions; right-drag stays camera pan.
- let contextPress:{pointer:number;x:number;y:number;moved:boolean}|undefined;
+ let contextPress:{pointer:number;x:number;y:number;moved:boolean;tool:'right'|'touch';at:number}|undefined;
  o.canvas.addEventListener('pointerdown',event=>{
-  if(event.button===2&&canQuickEdit())contextPress={pointer:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+  const tool=event.button===2?'right':island&&event.pointerType==='touch'&&event.isPrimary?'touch':undefined;
+  if(tool&&canQuickEdit())contextPress={pointer:event.pointerId,x:event.clientX,y:event.clientY,moved:false,tool,at:performance.now()};
  },true);
  window.addEventListener('pointermove',event=>{
   if(contextPress&&event.pointerId===contextPress.pointer&&Math.hypot(event.clientX-contextPress.x,event.clientY-contextPress.y)>5)contextPress.moved=true;
  },true);
  window.addEventListener('pointerup',event=>{
-  if(!contextPress||event.pointerId!==contextPress.pointer||event.button!==2)return;
+  if(!contextPress||event.pointerId!==contextPress.pointer)return;
   const start=contextPress;contextPress=undefined;
-  if(start.moved||Math.hypot(event.clientX-start.x,event.clientY-start.y)>5||!canQuickEdit())return;
+  if(start.moved||Math.hypot(event.clientX-start.x,event.clientY-start.y)>5||!canQuickEdit()||
+   (start.tool==='touch'?performance.now()-start.at<470:event.button!==2))return;
   const b=o.canvas.getBoundingClientRect();
   if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)return;
   const target=pick(event),hit=groundHit();finishField();
   const {minX,maxX,minZ,maxZ}=o.bounds;
   contextAt=hit?{x:clamp(hit.point.x,minX,maxX),y:0,z:clamp(hit.point.z,minZ,maxZ),yaw:0,scale:1}:undefined;
   contextSlot=target&&target.id!=='actor'?target.id:undefined;
-  if(contextSlot){slot.value=contextSlot;show();}
+  if(contextSlot){if(island)workbench.openObjectProperties();slot.value=contextSlot;show();}
   quickReplace.hidden=quickDuplicate.hidden=quickDelete.hidden=!contextSlot;
   quickReplace.disabled=!!target?.appearanceOnly||island&&!!target?.fixedSpan;quickDuplicate.disabled=duplicate.disabled;quickDelete.disabled=remove.disabled;
   const lock=!!target?.essential||locked(target);
@@ -656,7 +668,12 @@ export function mountMasterplanStudio(o:{
  window.addEventListener('pointercancel',event=>{if(contextPress?.pointer===event.pointerId)contextPress=undefined;},true);
  window.addEventListener('pointerdown',event=>{if(!(event.target instanceof Node&&quickMenu.contains(event.target)))closeQuickMenu();},true);
  o.canvas.addEventListener('contextmenu',event=>{if(canQuickEdit())event.preventDefault();});
- quickAdd.onclick=()=>{if(!canQuickEdit())return;quickFileAt=contextAt;closeQuickMenu();quickFile.click();};
+ if(island)q('[data-toolbar-add]').onclick=()=>{
+  if(busy||playerBusy||playing||liveView)return;
+  terrainBrush?.disable();contourBrush?.disable();closeQuickMenu();
+  workbench.openObjectProperties();quickFileAt=undefined;quickFile.click();
+ };
+ quickAdd.onclick=()=>{if(!canQuickEdit())return;quickFileAt=contextAt;closeQuickMenu();if(island)workbench.openObjectProperties();quickFile.click();};
  quickFile.onchange=()=>{const f=quickFile.files?.[0],at=quickFileAt;quickFile.value='';quickFileAt=undefined;
   if(f&&/\.glb$/i.test(f.name)&&canQuickEdit())void insertProp(f,undefined,f.name.slice(0,80),at);
  };
@@ -706,7 +723,13 @@ export function mountMasterplanStudio(o:{
   status(message){note.textContent=message;}
  }):undefined;
  contourPanel.hidden=!contourBrush;
- const syncTool=()=>{workbench.setTool(terrainBrush?.active()?'Kuas tekstur':contourBrush?.active()?'Kuas kontur':'Mode edit');syncGizmo();};
+ const syncTool=()=>{workbench.setTool(terrainBrush?.active()?'Kuas tekstur':contourBrush?.active()?'Kuas kontur':'Mode edit');syncGizmo();refreshHistory();};
+ if(island){
+  panel.addEventListener('studio-close-edit',()=>{terrainBrush?.disable();contourBrush?.disable();syncTool();});
+  const observer=new MutationObserver(refreshHistory);
+  for(const b of panel.querySelectorAll('[data-paint-undo],[data-paint-redo],[data-contour-undo],[data-contour-redo]'))
+   observer.observe(b,{attributes:true,attributeFilter:['disabled']});
+ }
  panel.addEventListener('studio-property-tab',event=>{
   closeQuickMenu();finishField();propertyTab=(event as CustomEvent<string>).detail;
   if(propertyTab!=='terrain'){terrainBrush?.disable();contourBrush?.disable();}
@@ -725,10 +748,17 @@ export function mountMasterplanStudio(o:{
   if(shifted){commit(id);if(!cancel)record(id,before);}
   o.canvas.style.cursor='';
  }
+ let terrainTap:{pointer:number;x:number;y:number}|undefined;
  o.canvas.addEventListener('pointerdown',event=>{
+  terrainTap=undefined;
   if(contourBrush?.active()||terrainBrush?.active()||placing||busy||playing||liveView||event.button!==0||!event.isPrimary)return;
   if(gizmo.willHandle(event))return;
-  const s=pick(event);if(!s)return;
+  const s=pick(event);
+  if(!s){
+   if(island&&groundHit())terrainTap={pointer:event.pointerId,x:event.clientX,y:event.clientY};
+   return;
+  }
+  if(island)workbench.openObjectProperties();
   slot.value=s.id;show();if(locked(s)||!dragEnabled.checked)return;
   const axis=axisField.value as StudioAxis,origin=s.anchor.position.clone(),rect=o.canvas.getBoundingClientRect();
   dragPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0,1,0),origin);
@@ -767,8 +797,13 @@ export function mountMasterplanStudio(o:{
   drag.shifted=true;slot.value=id;change(patch,false);
   for(const key of ['x','y','z'] as const)controls.get(key)!.value=String(Math.round(draft[id][key]*100)/100);
  },true);
- o.canvas.addEventListener('pointerup',event=>{if(event.pointerId===drag?.pointer){event.stopImmediatePropagation();release();show();}},true);
- o.canvas.addEventListener('pointercancel',event=>{if(event.pointerId===drag?.pointer)release(true);},true);
+ o.canvas.addEventListener('pointerup',event=>{
+  if(event.pointerId===drag?.pointer){event.stopImmediatePropagation();release();show();return;}
+  if(event.pointerId!==terrainTap?.pointer)return;
+  const start=terrainTap;terrainTap=undefined;
+  if(!busy&&!playing&&!liveView&&quickMenu.hidden&&Math.hypot(event.clientX-start.x,event.clientY-start.y)<=5)workbench.openTerrainProperties();
+ },true);
+ o.canvas.addEventListener('pointercancel',event=>{if(event.pointerId===terrainTap?.pointer)terrainTap=undefined;if(event.pointerId===drag?.pointer)release(true);},true);
  o.canvas.addEventListener('lostpointercapture',event=>{if(event.pointerId===drag?.pointer)release(true);});
  o.canvas.addEventListener('click',event=>{
   if(contourBrush?.active()||terrainBrush?.active()||!placing||busy||playing||liveView)return;
@@ -860,7 +895,10 @@ export function mountMasterplanStudio(o:{
    }
   });
   cloud.onclick=()=>{if(!busy&&!playing&&!liveView)portal();};
-  q<HTMLButtonElement>('[data-island-publish]').onclick=cloud.onclick;
+  q<HTMLButtonElement>('[data-island-publish]').onclick=()=>{
+   if(busy||playing||liveView)return;
+   if(window.confirm('Buka halaman Publish Konsep Lama? Draf tidak akan terbit sampai kamu konfirmasi di halaman tersebut.'))portal();
+  };
  }
  discardDraft.onclick=async()=>{
   if(busy||playerBusy||playing)return;
