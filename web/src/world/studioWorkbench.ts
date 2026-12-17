@@ -124,13 +124,25 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
  const editor=q('[data-edit-inspector]'),releaseActions=q('[data-edit-actions]'),outliner=q('[data-dock=outliner]'),inspector=q('[data-dock=inspector]');
  const filter=q<HTMLInputElement>('input[type=search]'),slots=q<HTMLSelectElement>('[data-slot]');
  const compact=window.matchMedia('(max-width: 850px)');
+ const shortTouch=window.matchMedia('(pointer: coarse) and (max-height: 560px)');
+ type LayoutPreference='auto'|'mobile'|'desktop';
+ const layoutKey='lembah-asri-studio-layout';
+ const parseLayout=(value:string|null):LayoutPreference=>value==='mobile'||value==='desktop'?value:'auto';
+ let layout:LayoutPreference='auto';
+ if(simple){try{layout=parseLayout(localStorage.getItem(layoutKey));}catch{}}
+ const useMobile=()=>simple?(layout==='mobile'||layout==='auto'&&(compact.matches||shortTouch.matches)):compact.matches;
+ function applyLayout(){if(simple)panel.dataset.layout=useMobile()?'mobile':'desktop';}
+ applyLayout();
  const dockButtons=Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-dock-toggle]'));
  function setDock(key:string,visible:boolean){
   (key==='outliner'?outliner:inspector).hidden=!visible;
   dockButtons.find(b=>b.dataset.dockToggle===key)?.setAttribute('aria-expanded',String(visible));
  }
- function setDefaultDocks(){setDock('outliner',!simple&&!compact.matches);setDock('inspector',!compact.matches);}
- setDefaultDocks();compact.addEventListener('change',setDefaultDocks);
+ function setDefaultDocks(){setDock('outliner',!simple&&!compact.matches);setDock('inspector',!useMobile());}
+ setDefaultDocks();
+ const adapt=()=>{if(simple)applyLayout();else setDefaultDocks();};
+ compact.addEventListener('change',adapt);
+ if(simple)shortTouch.addEventListener('change',adapt);
  for(const button of dockButtons)button.onclick=()=>{
   const key=button.dataset.dockToggle!,visible=button.getAttribute('aria-expanded')!=='true';
   if((simple||compact.matches)&&visible)setDock(key==='outliner'?'inspector':'outliner',false);
@@ -161,6 +173,18 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
   const localNote=document.createElement('p');localNote.className='sw-map-caption';localNote.textContent='Draf lokal disimpan di browser ini. Buka Draf online untuk menyimpan privat di perangkat lain.';
   const view=q('[data-view-menu] summary span');
   view.textContent='Map';view.parentElement!.setAttribute('aria-label','Pilih Map');
+  const layoutLabel=document.createElement('label');
+  layoutLabel.className='sw-layout-picker';layoutLabel.textContent='Tampilan Studio';
+  const layoutSelect=document.createElement('select');layoutSelect.setAttribute('aria-label','Tampilan Studio');
+  for(const [value,label] of [['auto','Otomatis'],['mobile','HP'],['desktop','Desktop']]){
+   const option=document.createElement('option');option.value=value;option.textContent=label;layoutSelect.append(option);
+  }
+  layoutSelect.value=layout;layoutSelect.onchange=()=>{
+   layout=parseLayout(layoutSelect.value);
+   try{localStorage.setItem(layoutKey,layout);}catch{}
+   applyLayout();
+  };
+  layoutLabel.append(layoutSelect);maps.after(layoutLabel);
   const controls=q('.sw-view-controls'),actions=q('[data-edit-actions]'),save=q('[data-save]');
   const inspectorHeader=q('.sw-inspector .sw-dock-title');
   inspectorHeader.querySelector('strong')!.textContent='Edit';
@@ -182,7 +206,13 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
   const editTools=q('.sw-edittools');editTools.setAttribute('aria-label','Riwayat edit');
   const walk=q<HTMLButtonElement>('[data-compare-walk]');walk.textContent='Tes Main';
   controls.append(add,editTools,walk,inspectorToggle);
-  viewTools?.querySelector<HTMLElement>('[data-camera-preset=walk]')?.setAttribute('hidden','');
+  const originalWalk=viewTools?.querySelector<HTMLButtonElement>('[data-camera-preset=walk]');
+  if(originalWalk){
+   originalWalk.hidden=true;
+   const syncWalk=()=>{walk.disabled=originalWalk.disabled;};
+   new MutationObserver(syncWalk).observe(originalWalk,{attributes:true,attributeFilter:['disabled']});
+   syncWalk();
+  }
   save.textContent='Simpan';save.setAttribute('aria-label','Simpan draf lokal');
   const more=document.createElement('details');more.className='sw-save-menu';more.dataset.saveMenu='';
   more.innerHTML='<summary aria-label="Opsi simpan dan publish" title="Opsi simpan dan publish">▾</summary><div class="sw-save-menu-body"></div>';
