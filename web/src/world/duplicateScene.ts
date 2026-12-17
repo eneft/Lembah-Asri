@@ -1,4 +1,4 @@
-import {ISLAND_MAP_BARU_TURF} from './duplicateIslandSurfaceArt.ts';
+import {ISLAND_MAP_BARU_TURF,ISLAND_MEADOW_LOOK} from './duplicateIslandSurfaceArt.ts';
 import {ISLAND_WATERFALL_SPRAY} from './duplicateIslandWaterfallSpray.ts';
 import {STUDIO_SURFACE_ATLAS} from './studioSurfacePalette.ts';
 import {ISLAND_PLAZA_ART,mountPlazaGarden,mountPlazaValley,warmBanyanCanopy} from './duplicateIslandPlazaArt.ts';
@@ -220,7 +220,11 @@ export async function mountDuplicateScene(root:HTMLElement){
   }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
   const islandTiles=await islandTilesReady;
   if(islandTiles)islandTiles.plazaArt=plazaArt;
-  if(islandTiles?.mapBaruGrass)host.dataset.islandGrassTexture=ISLAND_MAP_BARU_TURF;
+  if(islandTiles?.mapBaruGrass){
+   host.dataset.islandGrassTexture=ISLAND_MAP_BARU_TURF;
+   islandTiles.matchGrassLook=query.get('rumput')!=='albedo';
+   if(islandTiles.matchGrassLook)host.dataset.islandGrassLook=ISLAND_MEADOW_LOOK;
+  }
   const materialArt=paintedLook?(islandTiles?.workshop?makePaintedIslandProps(islandTiles.workshop):makeIslandMaterialArt()):undefined;
   const islandRelease=await publishedIslandReady;
   const publishedIsland=studioMode?undefined:islandRelease;
@@ -249,7 +253,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    const refineRunoff=!!islandTiles?.referenceCliff&&query.get('runoff')!=='classic';
    const riverReach=refineRunoff&&naturalVillageBank&&query.get('riverReach')!=='classic';
    const tied=query.get('seam')!=='classic';
-   const bank=mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank,islandTiles?.spring,refineRunoff,islandTiles?.outcrop,riverReach,tied,!!islandTiles?.mapBaruGrass);
+   const bank=mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank,islandTiles?.spring,refineRunoff,islandTiles?.outcrop,riverReach,tied,!!islandTiles?.mapBaruGrass,!!islandTiles?.matchGrassLook);
    paintBanks=bank.userData.paintMeshes as T.Mesh[];
    if(tied)host.dataset.islandBankBlend=ISLAND_BANK_BLEND;
    if(riverReach)host.dataset.islandRiverReach=ISLAND_RIVER_REACH;

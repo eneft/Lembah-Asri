@@ -195,15 +195,15 @@ export function riverReachPlants(upper:T.BufferGeometry,lower:T.BufferGeometry,s
  decoration.name='Rumpun pendek yang berakar di tepian hulu';
  return decoration;
 }
-export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>,soil?:T.Texture,grass?:T.Texture,paint?:StudioTerrainLayer,surface?:(x:number,z:number)=>number,naturalVillageBank=true,spring=false,refinedRunoff=false,runoffRock?:T.Texture,riverReach=false,tied=false,mapBaruGrass=false){
+export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>,soil?:T.Texture,grass?:T.Texture,paint?:StudioTerrainLayer,surface?:(x:number,z:number)=>number,naturalVillageBank=true,spring=false,refinedRunoff=false,runoffRock?:T.Texture,riverReach=false,tied=false,mapBaruGrass=false,matchGrassLook=false){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide});
  if(soil&&grass){
-  m.customProgramCacheKey=()=>ISLAND_RIVER_BANKS+(paint?'|paint':'')+(spring?'|spring':'')+(riverReach?'|reach':'')+(tied?'|tied':'')+(mapBaruGrass?'|map-baru-turf':'')+(paint?.palette?'|palette':'');
+  m.customProgramCacheKey=()=>ISLAND_RIVER_BANKS+(paint?'|paint':'')+(spring?'|spring':'')+(riverReach?'|reach':'')+(tied?'|tied':'')+(mapBaruGrass?'|map-baru-turf':'')+(matchGrassLook?'|map-baru-pigment':'')+(paint?.palette?'|palette':'');
   m.onBeforeCompile=shader=>{
    shader.uniforms.bankSoil={value:soil};shader.uniforms.bankGrass={value:grass};if(paint)Object.assign(shader.uniforms,paint.uniforms);
    const vary='varying vec3 oldBankPoint;varying vec2 oldBankUv;varying float oldBankTurf; varying float villageBank;\n';
    shader.vertexShader='attribute float bankTurf; attribute float naturalBank;\n'+vary+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\noldBankPoint=position;oldBankUv=uv;oldBankTurf=bankTurf;villageBank=naturalBank;');
-   shader.fragmentShader=vary+'uniform sampler2D bankSoil,bankGrass;\n'+(spring?islandSpringPaintFor(mapBaruGrass):'')+(paint?terrainMaskGLSL+riverMaskGLSL+(paint.palette?studioSurfaceGLSL:'')+'\n':'')+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   shader.fragmentShader=vary+'uniform sampler2D bankSoil,bankGrass;\n'+(spring?islandSpringPaintFor(mapBaruGrass,matchGrassLook):'')+(paint?terrainMaskGLSL+riverMaskGLSL+(paint.palette?studioSurfaceGLSL:'')+'\n':'')+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec3 soil=texture2D(bankSoil,oldBankUv).rgb;
     vec3 turf=texture2D(bankGrass,oldBankPoint.xz*.25).rgb;
     float edge=oldBankTurf+.17*sin(oldBankPoint.x*6.5+oldBankPoint.z*8.3)*cos(oldBankPoint.x*3.2);
@@ -237,14 +237,14 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
  if(surface){
   const upperMat=refinedRunoff&&soil&&grass&&runoffRock?new T.MeshStandardMaterial({roughness:.94,side:T.DoubleSide}):m;
   if(upperMat!==m&&soil&&grass&&runoffRock){
-   upperMat.customProgramCacheKey=()=>ISLAND_REFINED_RUNOFF+'|'+(paint?'draft':'base')+(riverReach?'|reach':'')+(tied?'|tied':'')+(mapBaruGrass?'|map-baru-turf':'')+(paint?.palette?'|palette':'');
+   upperMat.customProgramCacheKey=()=>ISLAND_REFINED_RUNOFF+'|'+(paint?'draft':'base')+(riverReach?'|reach':'')+(tied?'|tied':'')+(mapBaruGrass?'|map-baru-turf':'')+(matchGrassLook?'|map-baru-pigment':'')+(paint?.palette?'|palette':'');
    upperMat.onBeforeCompile=shader=>{
     shader.uniforms.runoffSoil={value:soil};shader.uniforms.runoffGrass={value:grass};shader.uniforms.runoffRock={value:runoffRock};
     if(paint)Object.assign(shader.uniforms,paint.uniforms);
     const varying='varying vec3 streamPoint;varying vec2 streamMix;\n';
     shader.vertexShader='attribute float runoffWet;attribute float bankTurf;\n'+varying+
      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nstreamPoint=position;streamMix=vec2(bankTurf,runoffWet);');
-    shader.fragmentShader=varying+'uniform sampler2D runoffSoil,runoffGrass,runoffRock;\n'+islandSpringPaintFor(mapBaruGrass)+fallFootStoneGLSL+(paint?terrainMaskGLSL+riverMaskGLSL+(paint.palette?studioSurfaceGLSL:'')+'\n':'')+
+    shader.fragmentShader=varying+'uniform sampler2D runoffSoil,runoffGrass,runoffRock;\n'+islandSpringPaintFor(mapBaruGrass,matchGrassLook)+fallFootStoneGLSL+(paint?terrainMaskGLSL+riverMaskGLSL+(paint.palette?studioSurfaceGLSL:'')+'\n':'')+
      shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
        vec2 streamXZ=streamPoint.xz;
        float mottled=sin(streamXZ.x*4.1+streamXZ.y*3.8)*cos(streamXZ.y*6.8-streamXZ.x*2.1);

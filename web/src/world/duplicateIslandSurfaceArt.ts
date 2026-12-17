@@ -4,7 +4,7 @@ import {ISLAND_PLAZA_ART,plazaSurfacePaint} from './duplicateIslandPlazaArt.ts';
 import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {ISLAND_VILLAGE_ROAD} from './duplicateIslandRoadArt.ts';
 import * as T from 'three';
-import {masterplanGroundPaint} from './masterplanGroundPaint.ts';
+import {masterplanGroundPaint,masterplanMeadowPaint} from './masterplanGroundPaint.ts';
 import {MEADOW_STYLE} from './masterplanMeadowStyle.ts';
 
 export const ISLAND_SURFACE_REVISION='island-map-baru-surface-v1';
@@ -77,10 +77,17 @@ export const islandSpringPaint=`
  }
 `;
 export const ISLAND_MAP_BARU_TURF='konsep-lama-terrain-rumput-map-baru-v1';
-export function islandSpringPaintFor(mapBaruGrass=false){
- // Map Baru is already greener than the old yard tile. Keep its greens without
- // carrying over the corrective saturation meant for the old source.
- return mapBaruGrass?islandSpringPaint.replace('vec3(.93,1.53,.87)','vec3(.96,1.075,.98)'):islandSpringPaint;
+export const ISLAND_MEADOW_LOOK='konsep-lama-pigmen-padang-map-baru-v2';
+export function islandSpringPaintFor(mapBaruGrass=false,matchGrassLook=false,sharedDefined=false){
+ if(!mapBaruGrass)return islandSpringPaint;
+ if(!matchGrassLook)return islandSpringPaint.replace('vec3(.93,1.53,.87)','vec3(.96,1.075,.98)');
+ const exact=`
+ vec3 springGrass(sampler2D albedo,vec2 xz){
+  float meadowPatchFactor=clamp(.5+.34*sin(xz.x*.19+sin(xz.y*.14)*.9)*cos(xz.y*.17-xz.x*.11)+.23*sin(xz.x*.39-xz.y*.31),0.,1.);
+  return masterplanMeadowPigment(albedo,xz,vec2(meadowPatchFactor,0.));
+ }
+ `;
+ return (sharedDefined?'vec3 masterplanMeadowPigment(sampler2D grassMap,vec2 q,vec2 meadowStyle);\n':masterplanMeadowPaint)+exact+islandSpringPaint.slice(islandSpringPaint.indexOf(' vec3 springEarth'));
 }
 const springTrailPaint=`
    // Trail overlays reveal the underlying terrain through the soft shoulders.
@@ -155,7 +162,7 @@ const rockBump=`
    float det=dot(surfaceX,r1);
    normal=normalize(max(abs(det),1e-8)*normal-sign(det)*stoneFace*.075*(dFdx(rockHeight)*r1+dFdy(rockHeight)*r2));
 `;
-export type IslandGroundTiles={plazaArt?:boolean;grass:T.Texture;earth:T.Texture;mapBaruGrass?:boolean;outcrop?:T.Texture;edge?:T.Texture;workshop?:T.Texture;current?:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;spring?:boolean;studioPaint?:StudioTerrainLayer;loam?:boolean;referenceCliff?:boolean};
+export type IslandGroundTiles={plazaArt?:boolean;grass:T.Texture;earth:T.Texture;mapBaruGrass?:boolean;matchGrassLook?:boolean;outcrop?:T.Texture;edge?:T.Texture;workshop?:T.Texture;current?:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;spring?:boolean;studioPaint?:StudioTerrainLayer;loam?:boolean;referenceCliff?:boolean};
 export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false,withLoam=false,painted=false,referenceCliff=false,mapBaruGrass=false):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
  const tile=async(name:string,folder='terrain')=>{
@@ -203,6 +210,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
  const trail=mode==='trail', road=trail&&villageRoad, relief=referencePaint&&mode==='turf'&&!!tiles.cliff;
  const facets=!!tiles.spring&&!!tiles.outcrop&&referencePaint&&mode==='turf';
  const layer=tiles.studioPaint,spring=!!tiles.spring,plaza=mode==='turf'&&tiles.plazaArt;
+ const matchGrassLook=!!(tiles.mapBaruGrass&&tiles.matchGrassLook&&spring),matchTurf=matchGrassLook&&mode==='turf';
  const material=new T.MeshStandardMaterial({color:0xffffff,roughness:1,toneMapped:false,side:mode==='turf'?T.FrontSide:T.DoubleSide,transparent:trail,depthWrite:!trail,forceSinglePass:trail});
  material.name=ISLAND_SURFACE_REVISION+' '+mode;
  material.onBeforeCompile=shader=>{
@@ -225,7 +233,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    ${facets?'uniform sampler2D outcrop,turfEdge;':relief?'uniform sampler2D cliffRelief;':''}
    ${road?'uniform sampler2D roadEarth; varying float vTrailCross; varying float vTrailTip;':''}
    ${trail?'varying float vTrailWeight;':''}
-   ${spring?islandSpringPaintFor(tiles.mapBaruGrass):''}
+   ${spring?islandSpringPaintFor(tiles.mapBaruGrass,matchGrassLook,true):''}
    ${facets&&tiles.referenceCliff?fallFootStoneGLSL:''}
   `+masterplanGroundPaint+(layer?terrainMaskGLSL+(layer.palette?studioSurfaceGLSL:''):'')).replace('#include <map_fragment>',`#include <map_fragment>
    vec2 xz=islandWorld.xz;
@@ -255,16 +263,29 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    painted=mix(painted,mix(brushGrass,brushSoil,step(0.,brush)),clamp(abs(brush),0.,1.));
    ${trail?'diffuseColor.a*=1.-clamp(-brush,0.,1.);':''}
    `:''}
+   ${matchTurf?`
+   float meadowFace=1.-smoothstep(.12,.52,dirt);
+   ${facets?'meadowFace*=1.-soilBand;':''}
+   meadowFace*=1.-wear*.94;
+   ${layer?'meadowFace*=1.-clamp(max(-brush,0.),0.,1.);':''}
+   `:''}
    // Keep this scene's real shadow reception without multiplying the shared pigment by full sunlight.
    diffuseColor.rgb=painted*.78;
    ${layer?.palette?`diffuseColor.rgb=studioSurfaceColor(diffuseColor.rgb,islandWorld,step(abs(n.z),abs(n.x)));
     ${trail?'diffuseColor.a*=1.-smoothstep(.0,.9,mod(floor(texture2D(studioSurfaceMask,(xz-studioTerrainRect.xy)/studioTerrainRect.zw).r*255.+.5),16.)/15.);':''}`:''}
    ${trail&&!road?'diffuseColor.a*=smoothstep(.06,.42,vTrailWeight);':''}
   `);
+  if(matchTurf)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+   // Reuse the shadow already present in the direct light, rather than another shadow lookup.
+   float meadowLight=dot(outgoingLight/max(diffuseColor.rgb,vec3(.015)),vec3(.2126,.7152,.0722));
+   float meadowShade=mix(.80,1.015,smoothstep(.47,1.21,meadowLight));
+   outgoingLight=mix(outgoingLight,(diffuseColor.rgb/.78)*meadowShade,meadowFace*.91);
+   #include <opaque_fragment>
+  `);
   if(facets)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+rockBump);
   if(relief) shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',reliefNormals);
  };
- material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(facets?'|'+(tiles.referenceCliff?ISLAND_REFERENCE_CLIFF:'painted-outcrop-v1'):relief?'|'+ISLAND_CLIFF_RELIEF:'')+(road?'|'+ISLAND_VILLAGE_ROAD:'')+(layer?'|island-studio-paint-v1':'')+(layer?.palette?'|surface-palette-v1':'')+(spring?'|'+ISLAND_YARD_TERRAIN:'')+(plaza?'|'+ISLAND_PLAZA_ART:'');
+ material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(facets?'|'+(tiles.referenceCliff?ISLAND_REFERENCE_CLIFF:'painted-outcrop-v1'):relief?'|'+ISLAND_CLIFF_RELIEF:'')+(road?'|'+ISLAND_VILLAGE_ROAD:'')+(layer?'|island-studio-paint-v1':'')+(layer?.palette?'|surface-palette-v1':'')+(spring?'|'+ISLAND_YARD_TERRAIN:'')+(plaza?'|'+ISLAND_PLAZA_ART:'')+(tiles.mapBaruGrass?'|'+ISLAND_MAP_BARU_TURF:'')+(matchGrassLook?'|'+ISLAND_MEADOW_LOOK:'');
  return material;
 }
 

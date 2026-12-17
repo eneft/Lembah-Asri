@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {masterplanGroundPaint,masterplanMeadowPaint} from '../src/world/masterplanGroundPaint.ts';
+import {islandSpringPaintFor,makeIslandSurfaceMaterial,ISLAND_MEADOW_LOOK} from '../src/world/duplicateIslandSurfaceArt.ts';
+test('Konsep Lama and Map Baru use the same ground grass pigment code',()=>{
+ assert.ok(masterplanGroundPaint.includes(masterplanMeadowPaint));
+ assert.ok(islandSpringPaintFor(true,true).includes(masterplanMeadowPaint));
+ assert.doesNotMatch(islandSpringPaintFor(true,false),/masterplanMeadowPigment/);
+ const tex=new T.Texture();
+ const mat=makeIslandSurfaceMaterial({grass:tex,earth:tex,spring:true,mapBaruGrass:true,matchGrassLook:true,outcrop:tex,edge:tex},'turf',true);
+ const shader={vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>\n#include <opaque_fragment>',uniforms:{}};
+ mat.onBeforeCompile(shader);
+ assert.equal(shader.uniforms.grass.value,tex);
+ assert.equal(shader.fragmentShader.match(/vec3 masterplanMeadowPigment\([^)]*\)\s*\{/g).length,1);
+ assert.doesNotMatch(shader.fragmentShader,/float\s+patch\b/);
+ assert.match(shader.fragmentShader,/meadowFace\*=1.-soilBand/);
+ assert.match(shader.fragmentShader,/outgoingLight=mix\(outgoingLight/);
+ assert.match(mat.customProgramCacheKey(),new RegExp(ISLAND_MEADOW_LOOK));
+});
