@@ -1,3 +1,4 @@
+import {ISLAND_PLAZA_ART,mountPlazaGarden,mountPlazaValley,warmBanyanCanopy} from './duplicateIslandPlazaArt.ts';
 import {ISLAND_BANYAN_REVISION,ISLAND_BANYAN_TARGET,ISLAND_BANYAN_TRUNK,loadIslandBanyan,mountIslandBanyan} from './duplicateIslandBanyan.ts';
 import {createGrassBrushLayer,mountStudioGrass} from './studioGrassBrushLayer.ts';
 import {ISLAND_REFINED_RUNOFF,ISLAND_RIVER_BANKS,ISLAND_RIVER_REACH,mountIslandRiverBanks,mountVillageBankRocks} from './duplicateIslandRiverBanks.ts';
@@ -139,6 +140,7 @@ export async function mountDuplicateScene(root:HTMLElement){
  const placements=fullIsland?(naturalVillageBank?islandZonedPlacements.filter(p=>!(p.asset==='Tebing_Tepian'&&usesNaturalVillageBank(p.x,p.z))&&!(p.asset==='Batu_Sungai'&&usesNaturalVillageBank(p.x,2.5))):islandZonedPlacements):classic?classicPlacements:duplicatePlacements;
  const defaultSpawn=classic?CONCEPT_SPAWN:DUPLICATE_SPAWN,limits=fullIsland?ISLAND_WORLD:classic?CONCEPT_WORLD:DUPLICATE_WORLD,river=classic?CONCEPT_RIVER:DUPLICATE_RIVER;
  const focusClinic=fullIsland&&query.get('view')==='puskesmas',focusBanana=fullIsland&&query.get('view')==='pisang';
+ const plazaArt=fullIsland&&query.get('plazaArt')!=='classic';
  const focusBanyan=fullIsland&&query.get('view')==='beringin';
  const focusPlaza=fullIsland&&(query.get('view')==='alun-alun'||focusBanyan);
  const focusDownstream=fullIsland&&query.get('view')==='tepian-muara';
@@ -208,6 +210,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    applyHandPaintedMaterials(source,4);return source;
   }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
   const islandTiles=await islandTilesReady;
+  if(islandTiles)islandTiles.plazaArt=plazaArt;
   const materialArt=paintedLook?(islandTiles?.workshop?makePaintedIslandProps(islandTiles.workshop):makeIslandMaterialArt()):undefined;
   const islandRelease=await publishedIslandReady;
   const publishedIsland=studioMode?undefined:islandRelease;
@@ -302,7 +305,10 @@ export async function mountDuplicateScene(root:HTMLElement){
     :solids.Pohon_Pisang_Tanpa_Buah;
    return [{type:'cylinder',center:[0,.68,0],radius:ISLAND_SPECIES[t.species].r,height:1.36}];
   }
+  const tickPlazaValley=plazaArt&&query.get('background')!=='classic'?mountPlazaValley(scene):undefined;
+  if(plazaArt){mountPlazaGarden(scene);host.dataset.islandPlazaArt=ISLAND_PLAZA_ART;}
   const banyanSource=await banyanReady;
+  if(banyanSource&&plazaArt)warmBanyanCanopy(banyanSource);
   const banyan=banyanSource?mountIslandBanyan(scene,banyanSource,{small:matchMedia('(pointer: coarse)').matches,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches}):undefined;
   if(banyan){
    host.dataset.islandBanyan=ISLAND_BANYAN_REVISION;
@@ -462,7 +468,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   }
   if(materialArt){const count=materialArt(scene);if(count)host.dataset.islandMaterialArt=ISLAND_MATERIAL_ART;}
   grade?.(scene);
-  dbg.status='ready';notice.hidden=true;renderer.shadowMap.needsUpdate=true;tickBackdrop?.(camera,0);renderer.render(scene,camera);
+  dbg.status='ready';notice.hidden=true;renderer.shadowMap.needsUpdate=true;tickBackdrop?.(camera,0);tickPlazaValley?.(camera);renderer.render(scene,camera);
   let animating=true,frame=0;let update=(dt:number)=>{void dt;};let last=performance.now();let time=0;
   function render(now:number){if(!animating)return;const dt=Math.min(.045,(now-last)/1000);last=now;time+=dt;
    tickWatershed?.(time);
@@ -471,7 +477,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    studio?.update(dt);
    for(const m of waterMaps)m.offset.x=time*.011%1;
    for(const c of clouds)c.m.position.x=c.x+Math.sin(time*.075+c.x*.14)*1.8;
-   update(dt);orbit.update();banyan?.update(time,camera);tickBackdrop?.(camera,time);tickStudioGrass?.(time);islandMeadow?.update(camera,time);courtyard?.update(camera);if(randuBatch){const n=String(randuBatch.update(camera));if(host.dataset.islandRanduNear!==n)host.dataset.islandRanduNear=n;}renderer.render(scene,camera);frame=requestAnimationFrame(render);
+   update(dt);orbit.update();banyan?.update(time,camera);tickPlazaValley?.(camera);tickBackdrop?.(camera,time);tickStudioGrass?.(time);islandMeadow?.update(camera,time);courtyard?.update(camera);if(randuBatch){const n=String(randuBatch.update(camera));if(host.dataset.islandRanduNear!==n)host.dataset.islandRanduNear=n;}renderer.render(scene,camera);frame=requestAnimationFrame(render);
   }
   frame=requestAnimationFrame(render);
   addEventListener('pagehide',e=>{if(e.persisted)return;animating=false;cancelAnimationFrame(frame);ro.disconnect();orbit.dispose();renderer.dispose();},{once:true});

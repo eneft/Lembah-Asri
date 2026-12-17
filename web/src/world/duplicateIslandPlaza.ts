@@ -1,3 +1,4 @@
+import {curvedPlazaTile} from './duplicateIslandPlazaArt.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import * as T from 'three';
@@ -31,7 +32,7 @@ function woodenSign(parent:T.Group,text:string,x:number,y:number,z:number,w:numb
  const face=new T.Mesh(new T.PlaneGeometry(w,w*120/512),new T.MeshBasicMaterial({map,toneMapped:false}));
  face.name=text;face.position.set(x,y,z);parent.add(face);
 }
-export function mountVillagePlaza(scene:T.Scene,softStones=false,rockArt?:T.Texture){
+export function mountVillagePlaza(scene:T.Scene,softStones=false,rockArt?:T.Texture,plazaArt=false){
  const boulders=softStones?batch(scene):undefined;
  const site=new T.Group();site.name='Alun-alun desa';scene.add(site);
  const house=new T.Group();house.name='Rumah kepala desa';house.position.set(HOME.x,0,HOME.z);scene.add(house);
@@ -129,14 +130,19 @@ export function mountVillagePlaza(scene:T.Scene,softStones=false,rockArt?:T.Text
  const L:Vec=[-2.38,4.26,.08],R:Vec=[2.38,4.26,.08];
  for(const [f,[a,b,c,d,cols]] of ([[A,B,R,L,16],[C,D,L,R,16],[B,C,R,R,12],[D,A,L,L,12]] as const).entries()){
   const point=(u:number,t:number)=>vlerp(vlerp(a,b,u),vlerp(d,c,u),t);
+  if(plazaArt){const under=quad(a,b,c,d);wood.add(under,0,-.012,0,1,1,1,0,'#a36346');under.dispose();}
   for(let row=0;row<10;row++)for(let j=0;j<cols;j++){
    const t=row/10,t1=Math.min(.995,(row+1)/10+.008),u=j/cols,u1=(j+1)/cols,k=f*211+row*19+j;
    const pts=[point(u,t),point(u1,t),point(u1,t1),point(u,t1)] as [Vec,Vec,Vec,Vec];
    pts[0][1]-=.015;pts[1][1]-=.015;
-   const tile=quad(...pts);wood.add(tile,0,noise(k)*.014,0,1,1,1,0,pigment[Math.floor(noise(k+75.6)*pigment.length)]);tile.dispose();
+   const tile=plazaArt?curvedPlazaTile(point,u+.003,u1-.003,t,t1,.067):quad(...pts);wood.add(tile,0,noise(k)*.014,0,1,1,1,0,pigment[Math.floor(noise(k+75.6)*pigment.length)]);tile.dispose();
   }
  }
- place(0,4.27,.08,4.92,.13,.18,pigment[6]);
+ if(plazaArt){
+  const cap=new T.CylinderGeometry(.094,.103,1,7).rotateZ(Math.PI/2);
+  for(let i=0;i<19;i++)wood.add(cap,-2.36+i*.262,4.303,.08,.284,1,1,0,pigment[(i+1)%pigment.length]);
+  cap.dispose();
+ }else place(0,4.27,.08,4.92,.13,.18,pigment[6]);
  for(const z of [-3.24,3.38])place(0,2.697,z,8.12,.098,.14,'#8f503b');
  for(const x of [-4.02,4.02])place(x,2.697,.065,.14,.098,6.68,'#8f503b');
  wood.flush('Rumah limasan dengan teras, genteng, dan jendela kayu');

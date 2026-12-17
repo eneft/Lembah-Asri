@@ -1,3 +1,4 @@
+import {ISLAND_PLAZA_ART,plazaSurfacePaint} from './duplicateIslandPlazaArt.ts';
 import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {ISLAND_VILLAGE_ROAD} from './duplicateIslandRoadArt.ts';
 import * as T from 'three';
@@ -146,7 +147,7 @@ const rockBump=`
    float det=dot(surfaceX,r1);
    normal=normalize(max(abs(det),1e-8)*normal-sign(det)*stoneFace*.075*(dFdx(rockHeight)*r1+dFdy(rockHeight)*r2));
 `;
-export type IslandGroundTiles={grass:T.Texture;earth:T.Texture;outcrop?:T.Texture;edge?:T.Texture;workshop?:T.Texture;current?:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;spring?:boolean;studioPaint?:StudioTerrainLayer;loam?:boolean;referenceCliff?:boolean};
+export type IslandGroundTiles={plazaArt?:boolean;grass:T.Texture;earth:T.Texture;outcrop?:T.Texture;edge?:T.Texture;workshop?:T.Texture;current?:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;spring?:boolean;studioPaint?:StudioTerrainLayer;loam?:boolean;referenceCliff?:boolean};
 export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false,withLoam=false,painted=false,referenceCliff=false):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
  const tile=async(name:string,folder='terrain')=>{
@@ -187,7 +188,7 @@ export function islandMeadowPigment(x:number,z:number,out:T.Color){
 export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'earth'|'trail',referencePaint=false,villageRoad=false){
  const trail=mode==='trail', road=trail&&villageRoad, relief=referencePaint&&mode==='turf'&&!!tiles.cliff;
  const facets=!!tiles.spring&&!!tiles.outcrop&&referencePaint&&mode==='turf';
- const layer=tiles.studioPaint,spring=!!tiles.spring;
+ const layer=tiles.studioPaint,spring=!!tiles.spring,plaza=mode==='turf'&&tiles.plazaArt;
  const material=new T.MeshStandardMaterial({color:0xffffff,roughness:1,toneMapped:false,side:mode==='turf'?T.FrontSide:T.DoubleSide,transparent:trail,depthWrite:!trail,forceSinglePass:trail});
  material.name=ISLAND_SURFACE_REVISION+' '+mode;
  material.onBeforeCompile=shader=>{
@@ -231,6 +232,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    ${referencePaint?(mode==='turf'?(relief?reliefTurfPaint:referenceTurfPaint):referenceEarthPaint):''}
    ${road?villageRoadPaint:''}
    `}
+   ${plaza?plazaSurfacePaint:''}
    ${layer?`
    float brush=studioTerrainAt(xz);
    vec3 brushGrass=${spring?'grassColor':`terrainPaint(xz,0.,n,vec2(islandPatch,0.))
@@ -246,7 +248,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
   if(facets)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+rockBump);
   if(relief) shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',reliefNormals);
  };
- material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(facets?'|'+(tiles.referenceCliff?ISLAND_REFERENCE_CLIFF:'painted-outcrop-v1'):relief?'|'+ISLAND_CLIFF_RELIEF:'')+(road?'|'+ISLAND_VILLAGE_ROAD:'')+(layer?'|island-studio-paint-v1':'')+(spring?'|'+ISLAND_YARD_TERRAIN:'');
+ material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(facets?'|'+(tiles.referenceCliff?ISLAND_REFERENCE_CLIFF:'painted-outcrop-v1'):relief?'|'+ISLAND_CLIFF_RELIEF:'')+(road?'|'+ISLAND_VILLAGE_ROAD:'')+(layer?'|island-studio-paint-v1':'')+(spring?'|'+ISLAND_YARD_TERRAIN:'')+(plaza?'|'+ISLAND_PLAZA_ART:'');
  return material;
 }
 

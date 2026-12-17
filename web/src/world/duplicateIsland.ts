@@ -294,8 +294,8 @@ export function mountIsland(scene:T.Scene,texture?:T.Texture,tiles?:IslandGround
  }
  mountIslandWayfinding(scene);
  const fishing=mountFishingVillage(scene);
- const plaza=mountVillagePlaza(scene,softStones,rockArt);
- const clinic=mountVillageClinic(scene);
+ const plaza=mountVillagePlaza(scene,softStones,rockArt,tiles?.plazaArt);
+ const clinic=mountVillageClinic(scene,tiles?.plazaArt);
  hit.push(...fishing.hit,...plaza.hit,...plaza.houseHit,...clinic.hits);
  staticMesh.flush('Dermaga, teras sawah, dan saung bukit');
  details.flush('Batu pantai, padi, dan perabot pulau');

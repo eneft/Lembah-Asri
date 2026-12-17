@@ -1,3 +1,4 @@
+import {curvedPlazaTile} from './duplicateIslandPlazaArt.ts';
 import * as T from 'three';
 import {batch,type HitBox} from './duplicateConceptDressing.ts';
 import {ISLAND_CLINIC as CLINIC} from './duplicateIslandPlazaLayout.ts';
@@ -7,7 +8,7 @@ const pipe=new T.CylinderGeometry(.5,.5,1,6);
 const wall='#e2d3ae',jade='#4d786c',deep='#35574e',trim='#779783',plinth='#a49b85';
 const tiles=['#a55f49','#aa674d','#ad694f','#af6c53','#b57257'];
 
-export function mountVillageClinic(scene:T.Scene){
+export function mountVillageClinic(scene:T.Scene,plazaArt=false){
  const building=new T.Group();building.name='Puskesmas Desa';building.position.set(CLINIC.x,0,CLINIC.z);scene.add(building);
  const parts=batch(building,true);
  const hits:HitBox[]=[];
@@ -52,7 +53,11 @@ export function mountVillageClinic(scene:T.Scene){
   parts.add(g,0,0,0,1,1,1,0,wall);g.dispose();
   for(let r=0;r<8;r++)for(let c=0;c<14;c++){
    const t=(r+.5)*step;
-   parts.add(cube,(c-6.5)*.507,y0+rise*(1-t/span),center+s*t,.506,.052,step/Math.cos(rot)*1.053,0,tiles[(r*13+c*7+s+6)%5],0,s*rot);
+   const color=tiles[(r*13+c*7+s+6)%5];
+   if(plazaArt){
+    const tile=curvedPlazaTile((u,d)=>[(s===1?u:1-u)*.507*14-3.549,y0+rise*(1-d)+.027,center+s*d*span],c/14+.0008,(c+1)/14-.0008,r/8,Math.min(1,(r+1.07)/8),.065);
+    parts.add(tile,0,0,0,1,1,1,0,color);tile.dispose();
+   }else parts.add(cube,(c-6.5)*.507,y0+rise*(1-t/span),center+s*t,.506,.052,step/Math.cos(rot)*1.053,0,tiles[(r*13+c*7+s+6)%5],0,s*rot);
   }
   put(0,y0-.035,center+s*span,7.13,.096,.097,'#804d3d');
  }
