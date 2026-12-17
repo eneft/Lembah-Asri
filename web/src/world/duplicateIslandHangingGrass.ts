@@ -1,7 +1,10 @@
 import * as T from 'three';
 import {islandMeadowClear} from './duplicateIslandMeadow.ts';
 import {islandMeadowPatch} from './duplicateIslandSurfaceArt.ts';
+import {WORLD_ALBEDO_FILES} from './worldTerrainMaterial.ts';
 export const ISLAND_HANGING_GRASS='konsep-lama-cliff-grass-rim-v2';
+export const ISLAND_CLIFF_GRASS_TEXTURE='konsep-lama-rumput-bibir-albedo-map-baru-v1';
+export const MAP_BARU_CLIFF_GRASS_ALBEDO=WORLD_ALBEDO_FILES.grass;
 const rand=(n:number)=>{const r=Math.sin(n*42.197+13.81)*15439.83;return r-Math.floor(r);};
 type Surface=(x:number,z:number)=>number;
 interface Crest {x:number;y:number;z:number;dx:number;dz:number;seed:number;drop:number}
@@ -42,7 +45,7 @@ export function islandGrassCrests(h:Surface){
 }
 
 export function islandCliffRim(h:Surface,maxBlades=2800){
- const positions:number[]=[],colors:number[]=[],indices:number[]=[];
+ const positions:number[]=[],colors:number[]=[],indices:number[]=[],uv:number[]=[];
  const hue=new T.Color();
  const crests=islandGrassCrests(h);
  // Along the cliffs, not along the walkable road. Keep the density in contiguous runs.
@@ -71,7 +74,11 @@ export function islandCliffRim(h:Surface,maxBlades=2800){
    const at=positions.length/3;
    const append=(px:number,py:number,pz:number,across:number,shade:T.Color,grounded=false)=>{
     const ax=px-dz*across,az=pz+dx*across;
-    positions.push(ax,grounded?h(ax,az)-.015:py,az);
+    const y=grounded?h(ax,az)-.015:py;
+    positions.push(ax,y,az);
+    // Project in metres across the rim and unfold the downward curve into UV.
+    // Each shared turf pattern continues across blades instead of repeating per blade.
+    uv.push((ax+az*.21)*1.35,(az-ax*.18)*1.35+Math.max(0,crest-y)*.62);
     colors.push(shade.r,shade.g,shade.b);
    };
    const variegation=.91+.13*islandMeadowPatch(X,Z)+.10*rand(s+42);
@@ -91,13 +98,23 @@ export function islandCliffRim(h:Surface,maxBlades=2800){
  const geometry=new T.BufferGeometry();
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  geometry.setIndex(indices);geometry.computeVertexNormals();
  return {geometry,sites,blades};
 }
-export function mountIslandHangingGrass(parent:T.Scene,surface:Surface){
+export function mountIslandHangingGrass(parent:T.Scene,surface:Surface,albedo?:T.Texture){
  const {geometry,sites}=islandCliffRim(surface);
  if(!sites){geometry.dispose();return 0;}
- const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});
+ const mat=new T.MeshLambertMaterial({map:albedo??null,vertexColors:true,side:T.DoubleSide,toneMapped:false});
+ if(albedo){
+  // Keep the exact green of the source tile; use the blade's vertex values only
+  // as a neutral shadow gradient so they do not replace the new albedo.
+  mat.onBeforeCompile=shader=>{
+   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
+    'diffuseColor.rgb *= mix(.70,1.12,smoothstep(.12,.44,vColor.g));');
+  };
+  mat.customProgramCacheKey=()=>ISLAND_CLIFF_GRASS_TEXTURE;
+ }
  const object=new T.Mesh(geometry,mat);object.name='Renda rumput yang menyatu dengan bibir tebing';
  object.receiveShadow=true;
  parent.add(object);

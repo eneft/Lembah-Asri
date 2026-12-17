@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as T from 'three';
 import {islandHillGeometry,sampleIslandHill} from '../src/world/duplicateIsland.ts';
 import {islandMeadowClear} from '../src/world/duplicateIslandMeadow.ts';
-import {islandGrassCrests,islandCliffRim,mountIslandHangingGrass} from '../src/world/duplicateIslandHangingGrass.ts';
+import {MAP_BARU_CLIFF_GRASS_ALBEDO,islandGrassCrests,islandCliffRim,mountIslandHangingGrass} from '../src/world/duplicateIslandHangingGrass.ts';
 
 test('a green fringe follows real steep crests with close enough spacing to read as one edge',()=>{
  const h=sampleIslandHill(islandHillGeometry()),crests=islandGrassCrests(h);
@@ -36,4 +36,20 @@ test('roots are buried, tips curve over the cliff without dangling, and the rim 
  assert.equal(scene.children.length,1);
  assert.equal(scene.children[0].castShadow,false);
  assert.equal(scene.children[0].receiveShadow,true);
+});
+
+test('the 3D rim uses the exact Map Baru albedo without changing its geometry',()=>{
+ const h=sampleIslandHill(islandHillGeometry()),a=new T.Scene(),b=new T.Scene(), grass=new T.Texture();
+ assert.equal(MAP_BARU_CLIFF_GRASS_ALBEDO,'./textures/terrain/spring_meadow_ground.webp');
+ assert.equal(mountIslandHangingGrass(a,h),mountIslandHangingGrass(b,h,grass));
+ const [flat]=a.children,[textured]=b.children,uv=textured.geometry.getAttribute('uv');
+ assert.equal(textured.material.map,grass);
+ assert.deepEqual(textured.geometry.attributes.position.array,flat.geometry.attributes.position.array);
+ assert.deepEqual(textured.geometry.index.array,flat.geometry.index.array);
+ assert.ok([...uv.array].every(Number.isFinite));
+ assert.equal(uv.count,textured.geometry.attributes.position.count);
+ const shader={fragmentShader:'#include <map_fragment>\n#include <color_fragment>'};
+ textured.material.onBeforeCompile(shader);
+ assert.match(shader.fragmentShader,/#include <map_fragment>/);
+ assert.match(shader.fragmentShader,/vColor.g/);
 });

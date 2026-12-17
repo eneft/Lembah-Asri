@@ -1,3 +1,4 @@
+import {WORLD_ALBEDO_FILES} from './worldTerrainMaterial.ts';
 import {studioSurfaceGLSL} from './studioSurfacePalette.ts';
 import {ISLAND_PLAZA_ART,plazaSurfacePaint} from './duplicateIslandPlazaArt.ts';
 import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
@@ -75,6 +76,12 @@ export const islandSpringPaint=`
   return mix(clay,sand,.32)*vec3(1.04,1.39,1.48)+vec3(.176,.169,.102);
  }
 `;
+export const ISLAND_MAP_BARU_TURF='konsep-lama-terrain-rumput-map-baru-v1';
+export function islandSpringPaintFor(mapBaruGrass=false){
+ // Map Baru is already greener than the old yard tile. Keep its greens without
+ // carrying over the corrective saturation meant for the old source.
+ return mapBaruGrass?islandSpringPaint.replace('vec3(.93,1.53,.87)','vec3(.96,1.075,.98)'):islandSpringPaint;
+}
 const springTrailPaint=`
    // Trail overlays reveal the underlying terrain through the soft shoulders.
    float pigment=clamp((grassColor.g-.27)*.86,-.13,.16);
@@ -148,8 +155,8 @@ const rockBump=`
    float det=dot(surfaceX,r1);
    normal=normalize(max(abs(det),1e-8)*normal-sign(det)*stoneFace*.075*(dFdx(rockHeight)*r1+dFdy(rockHeight)*r2));
 `;
-export type IslandGroundTiles={plazaArt?:boolean;grass:T.Texture;earth:T.Texture;outcrop?:T.Texture;edge?:T.Texture;workshop?:T.Texture;current?:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;spring?:boolean;studioPaint?:StudioTerrainLayer;loam?:boolean;referenceCliff?:boolean};
-export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false,withLoam=false,painted=false,referenceCliff=false):Promise<IslandGroundTiles>{
+export type IslandGroundTiles={plazaArt?:boolean;grass:T.Texture;earth:T.Texture;mapBaruGrass?:boolean;outcrop?:T.Texture;edge?:T.Texture;workshop?:T.Texture;current?:T.Texture;cliff?:T.Texture;roadEarth?:T.Texture;spring?:boolean;studioPaint?:StudioTerrainLayer;loam?:boolean;referenceCliff?:boolean};
+export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=false,withLoam=false,painted=false,referenceCliff=false,mapBaruGrass=false):Promise<IslandGroundTiles>{
  const loader=new T.TextureLoader();
  const tile=async(name:string,folder='terrain')=>{
   const map=await loader.loadAsync('./textures/'+folder+'/'+name);
@@ -163,14 +170,20 @@ export async function loadIslandGroundTiles(anisotropy:number,withCliffRelief=fa
  };
  if(painted){
   const load=(name:string)=>tile(name+'.webp','konsep-lama');
-  const [grass,earth,outcrop,edge,workshop,current]=await Promise.all([
-   tile('home_unified_meadow.webp'),tile('home_dirt_path_painterly.webp'),
+  const oldGrass=()=>tile('home_unified_meadow.webp').then(grass=>({grass,mapBaruGrass:false}));
+  const newGrass=async()=>{
+   const grass=await loader.loadAsync(WORLD_ALBEDO_FILES.grass);
+   grass.colorSpace=T.SRGBColorSpace;grass.wrapS=grass.wrapT=T.RepeatWrapping;grass.anisotropy=anisotropy;
+   return {grass,mapBaruGrass:true};
+  };
+  const [turf,earth,outcrop,edge,workshop,current]=await Promise.all([
+   mapBaruGrass?newGrass().catch(oldGrass):oldGrass(),tile('home_dirt_path_painterly.webp'),
    withCliffRelief?(referenceCliff?load('outcrop-terracotta').catch(()=>load('outcrop')):load('outcrop')):undefined,withCliffRelief?load('turf-edge'):undefined,
    load('workshop'),load('current')
   ]);
   if(edge)edge.wrapT=T.ClampToEdgeWrapping;
   workshop.colorSpace=current.colorSpace=T.NoColorSpace;
-  return {grass,earth,outcrop,edge,workshop,current,roadEarth:earth,spring:true,loam:withLoam,referenceCliff:referenceCliff&&outcrop?.image?.src?.includes('outcrop-terracotta.webp')};
+  return {...turf,earth,outcrop,edge,workshop,current,roadEarth:earth,spring:true,loam:withLoam,referenceCliff:referenceCliff&&outcrop?.image?.src?.includes('outcrop-terracotta.webp')};
  }
  const [grass,earth,cliff,loam]=await Promise.all([
   tile('spring_meadow_ground.webp'),tile('spring_earth_ground.webp?v=33ae152'),
@@ -212,7 +225,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    ${facets?'uniform sampler2D outcrop,turfEdge;':relief?'uniform sampler2D cliffRelief;':''}
    ${road?'uniform sampler2D roadEarth; varying float vTrailCross; varying float vTrailTip;':''}
    ${trail?'varying float vTrailWeight;':''}
-   ${spring?islandSpringPaint:''}
+   ${spring?islandSpringPaintFor(tiles.mapBaruGrass):''}
    ${facets&&tiles.referenceCliff?fallFootStoneGLSL:''}
   `+masterplanGroundPaint+(layer?terrainMaskGLSL+(layer.palette?studioSurfaceGLSL:''):'')).replace('#include <map_fragment>',`#include <map_fragment>
    vec2 xz=islandWorld.xz;
@@ -231,7 +244,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    `:`
    vec3 painted=terrainPaint(xz,dirt,n,vec2(islandPatch,0.));
    ${referencePaint?(mode==='turf'?(relief?reliefTurfPaint:referenceTurfPaint):referenceEarthPaint):''}
-   ${road?villageRoadPaint:''}
+   ${road?(tiles.mapBaruGrass?villageRoadPaint.replace(/vec3 verge=[\s\S]*?;/,'vec3 verge=springGrass(grass,xz);'):villageRoadPaint):''}
    `}
    ${plaza?plazaSurfacePaint:''}
    ${layer?`

@@ -1,3 +1,4 @@
+import {ISLAND_MAP_BARU_TURF} from './duplicateIslandSurfaceArt.ts';
 import {ISLAND_WATERFALL_SPRAY} from './duplicateIslandWaterfallSpray.ts';
 import {STUDIO_SURFACE_ATLAS} from './studioSurfacePalette.ts';
 import {ISLAND_PLAZA_ART,mountPlazaGarden,mountPlazaValley,warmBanyanCanopy} from './duplicateIslandPlazaArt.ts';
@@ -10,7 +11,7 @@ import {ISLAND_ROUNDED_STONES,roundedIslandKitGeometry} from './duplicateIslandR
 import {ISLAND_PUBLIC_RELEASE,applyIslandPublicRelease,getIslandPublicRelease} from './duplicateIslandPublicRelease.ts';
 import {ISLAND_VILLAGE_ROAD,mountVillageRoadChips,villageRoadCrown,villageRoadSpan} from './duplicateIslandRoadArt.ts';
 import {ISLAND_FALL_STONES} from './duplicateIslandFallStones.ts';
-import {ISLAND_HANGING_GRASS,mountIslandHangingGrass} from './duplicateIslandHangingGrass.ts';
+import {ISLAND_CLIFF_GRASS_TEXTURE,ISLAND_HANGING_GRASS,mountIslandHangingGrass} from './duplicateIslandHangingGrass.ts';
 import {ISLAND_ROCK_ALBEDO,applyIslandRockArt,loadIslandRockArt} from './duplicateIslandRockArt.ts';
 import {ISLAND_RIVER_CONTINUITY,ISLAND_RIVER_PAINT,loadIslandRiverArt} from './duplicateIslandRiverPaint.ts';
 import {makePaintedIslandProps} from './duplicateIslandPropPaint.ts';
@@ -201,7 +202,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   const northEdge=river.z-river.half,southEdge=river.z+river.half,xlim=limits.halfX;
   let lawn:T.Texture|undefined;
   if(classic&&!fullIsland)try{lawn=await new T.TextureLoader().loadAsync('./textures/terrain/spring_meadow_ground.webp');lawn.colorSpace=T.SRGBColorSpace;lawn.wrapS=lawn.wrapT=T.RepeatWrapping;lawn.anisotropy=4;}catch{/* Material retains painted vertex color. */}
-  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy()),sunShade&&query.get('cliff')!=='flat',sunShade&&query.get('ground')!=='classic',paintedLook,query.get('cliffArt')!=='classic').catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
+  const islandTilesReady=fullIsland?loadIslandGroundTiles(Math.min(8,renderer.capabilities.getMaxAnisotropy()),sunShade&&query.get('cliff')!=='flat',sunShade&&query.get('ground')!=='classic',paintedLook,query.get('cliffArt')!=='classic',query.get('rumput')!=='sebelum').catch(e=>{console.warn('Pencat utama terrain tidak tersedia',e);return undefined;}):undefined;
   const rockArtReady=sunShade&&query.get('rocks')!=='classic'?loadIslandRockArt(Math.min(4,renderer.capabilities.getMaxAnisotropy())).catch(()=>undefined):undefined;
   const riverArtReady=sunShade&&query.get('water')!=='classic'?loadIslandRiverArt(Math.min(4,renderer.capabilities.getMaxAnisotropy())).catch(e=>{console.warn('Tekstur air Map Baru tidak tersedia',e);return undefined;}):undefined;
   const yardBananaReady=fullIsland?new GLTFLoader().loadAsync('./models/duplicate-scene/Pohon_Pisang_Pekarangan.glb').then(({scene:source})=>{
@@ -219,6 +220,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   }).catch(e=>{console.warn('Aset pohon depan rumah tidak tersedia; pertahankan pohon jembatan sebelumnya.',e);return undefined;}):undefined;
   const islandTiles=await islandTilesReady;
   if(islandTiles)islandTiles.plazaArt=plazaArt;
+  if(islandTiles?.mapBaruGrass)host.dataset.islandGrassTexture=ISLAND_MAP_BARU_TURF;
   const materialArt=paintedLook?(islandTiles?.workshop?makePaintedIslandProps(islandTiles.workshop):makeIslandMaterialArt()):undefined;
   const islandRelease=await publishedIslandReady;
   const publishedIsland=studioMode?undefined:islandRelease;
@@ -247,7 +249,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    const refineRunoff=!!islandTiles?.referenceCliff&&query.get('runoff')!=='classic';
    const riverReach=refineRunoff&&naturalVillageBank&&query.get('riverReach')!=='classic';
    const tied=query.get('seam')!=='classic';
-   const bank=mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank,islandTiles?.spring,refineRunoff,islandTiles?.outcrop,riverReach,tied);
+   const bank=mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank,islandTiles?.spring,refineRunoff,islandTiles?.outcrop,riverReach,tied,!!islandTiles?.mapBaruGrass);
    paintBanks=bank.userData.paintMeshes as T.Mesh[];
    if(tied)host.dataset.islandBankBlend=ISLAND_BANK_BLEND;
    if(riverReach)host.dataset.islandRiverReach=ISLAND_RIVER_REACH;
@@ -266,7 +268,9 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(continuousWater)host.dataset.islandRiverContinuity=ISLAND_RIVER_CONTINUITY;
   if(softFalls)host.dataset.islandFallStones=ISLAND_FALL_STONES;
   if(lakeHillSurface&&sunShade&&query.get('cliffgrass')!=='classic'){
-   const hang=mountIslandHangingGrass(scene,lakeHillSurface);
+   const grassAlbedo=islandTiles?.mapBaruGrass&&query.get('cliffgrass')!=='warna'?islandTiles.grass:undefined;
+   const hang=mountIslandHangingGrass(scene,lakeHillSurface,grassAlbedo);
+   if(hang&&grassAlbedo)host.dataset.islandCliffGrassTexture=ISLAND_CLIFF_GRASS_TEXTURE;
    if(hang){host.dataset.islandHangingGrass=ISLAND_HANGING_GRASS;host.dataset.islandHangingGrassCount=String(hang);}
   }
   if(riverArt)host.dataset.islandRiverPaint=ISLAND_RIVER_PAINT;
