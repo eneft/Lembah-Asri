@@ -1,83 +1,105 @@
 import * as T from 'three';
 import {islandMeadowClear} from './duplicateIslandMeadow.ts';
-export const ISLAND_HANGING_GRASS='konsep-lama-cliff-crest-short-grass-v1';
-
+import {islandMeadowPatch} from './duplicateIslandSurfaceArt.ts';
+export const ISLAND_HANGING_GRASS='konsep-lama-cliff-grass-rim-v2';
 const rand=(n:number)=>{const r=Math.sin(n*42.197+13.81)*15439.83;return r-Math.floor(r);};
-const rootCol=new T.Color('#657841'),tipCol=new T.Color('#9daf56');
+type Surface=(x:number,z:number)=>number;
 interface Crest {x:number;y:number;z:number;dx:number;dz:number;seed:number;drop:number}
-/** Find the turf/stone break. Place only where a gentler shoulder gives way
- * to a real downhill face; exclude paths, houses, waterfall and lake water. */
-export function islandGrassCrests(surface:(x:number,z:number)=>number){
- const points:Crest[]=[];
- const used=new Map<string,number>();
- for(let iz=0,z=-72;z<=-16;iz++,z+=.58)for(let ix=0,x=-64;x<=-13;ix++,x+=.58){
-  const seed=iz*311+ix,px=x+(rand(seed+90)-.5)*.44,pz=z+(rand(seed+35)-.5)*.44;
-  const y=surface(px,pz);if(y<2.0||rand(seed+67)>.66||!islandMeadowClear(px,pz))continue;
-  const ddx=surface(px-.30,pz)-surface(px+.30,pz),ddz=surface(px,pz-.30)-surface(px,pz+.30);
-  const length=Math.hypot(ddx,ddz);
-  if(length<.16||length>.56)continue;
-  const dx=ddx/length,dz=ddz/length;
-  const drop=y-surface(px+.83*dx,pz+.83*dz);
-  const back=surface(px-.41*dx,pz-.41*dz)-y;
-  if(drop<.70||back>.29||!islandMeadowClear(px+.20*dx,pz+.20*dz))continue;
-  const key=Math.floor(px/4)+':'+Math.floor(pz/4);
-  const local=used.get(key)??0;if(local>=5)continue;
-  used.set(key,local+1);
-  points.push({x:px,y,z:pz,dx,dz,seed,drop});
- }
- return points.sort((a,b)=>{
-  // Retain enough around the waterfall itself, then thin the wider cliffs.
-  const priority=(p:Crest)=>Math.hypot(p.x+22.4,p.z+21.4)<10?.7+rand(p.seed+19):rand(p.seed+19);
-  return priority(b)-priority(a);
- }).slice(0,132);
-}
-/** Move the tuft onto the upper shoulder so no blade trails down the face. */
-export function islandShortCrestTufts(surface:(x:number,z:number)=>number){
- return islandGrassCrests(surface).flatMap(({x,z,dx,dz,seed})=>{
-  if(rand(seed+329)>.78)return [];
-  const inset=.21+rand(seed+397)*.21,tx=x-dx*inset,tz=z-dz*inset;
-  const y=surface(tx,tz);
-  if(!Number.isFinite(y)||!islandMeadowClear(tx,tz))return [];
-  return [{x:tx,y,z:tz,dx,dz,seed}];
- });
-}
-export function mountIslandHangingGrass(parent:T.Scene,surface:(x:number,z:number)=>number){
- const tufts=islandShortCrestTufts(surface);
- if(!tufts.length)return 0;
- const pos:number[]=[],colors:number[]=[],indices:number[]=[];
- const hue=new T.Color();
- for(const {x,z,dx,dz,seed} of tufts)for(let blade=0;blade<(rand(seed+231)>.52?5:4);blade++){
-  const q=seed+blade*975,off=(blade-2)*.050+(rand(q+88)-.5)*.038;
-  const inset=rand(q+22)*.077;
-  const ox=x-dz*off-dx*inset,oz=z+dx*off-dz*inset;
-  if(!islandMeadowClear(ox,oz))continue;
-  const root=surface(ox,oz)-.013;
-  const reach=-.037+rand(q+23)*.14,splay=(rand(q+107)-.5)*.18;
-  const rise=.12+rand(q+71)*.15,w=.018+rand(q+96)*.016;
-  const at=pos.length/3;
-  for(let j=0;j<4;j++){
-   const f=j/3,drift=f*f*splay,travel=reach*f*f;
-   const X=ox+dx*travel-dz*drift,Z=oz+dz*travel+dx*drift;
-   const Y=root+rise*f;
-   const half=w*(j===3?.025:1-f*.80);
-   hue.copy(rootCol).lerp(tipCol,.12+f*.68).multiplyScalar(.91+rand(q+191)*.17);
-   for(const edge of [-1,0,1]){
-    const rib=edge===0?.008*(1-f):0;
-    pos.push(X-dz*half*edge,Y+rib,Z+dx*half*edge);
-    colors.push(hue.r,hue.g,hue.b);
-   }
-   if(j>0)for(let edge=0;edge<2;edge++){
-    const k=at+j*3+edge;
-    indices.push(k-3,k,k-2,k,k+1,k-2);
-   }
+const base=new T.Color('#7e943e'),leaf=new T.Color('#94aa43'),edge=new T.Color('#597338');
+const slope=(h:Surface,x:number,z:number,dx:number,dz:number)=>
+ (h(x-.18*dx,z-.18*dz)-h(x+.18*dx,z+.18*dz))/.36;
+
+/** Find the break on the uphill side of a steep face, not the foot of the slope. */
+export function islandGrassCrests(h:Surface){
+ const points:Crest[]=[],minSpacing=.18,stride=.28;
+ const cells=new Map<string,Crest[]>();
+ const key=(x:number,z:number)=>x+':'+z;
+ for(let iz=0,z=-72;z<=-16;iz++,z+=stride)for(let ix=0,x=-64;x<=-8;ix++,x+=stride){
+  const seed=iz*311+ix,px=x+(rand(seed+90)-.5)*.12,pz=z+(rand(seed+35)-.5)*.12,y=h(px,pz);
+  if(y<1.7)continue;
+  const sx=slope(h,px,pz,1,0),sz=slope(h,px,pz,0,1),g=Math.hypot(sx,sz);
+  if(g<.22||g>1.5)continue;
+  const dx=sx/g,dz=sz/g;
+  if(slope(h,px-.40*dx,pz-.40*dz,dx,dz)>.58||slope(h,px+.48*dx,pz+.48*dz,dx,dz)<1.03)continue;
+  let a=-.40,b=.48;
+  for(let step=0;step<6;step++){
+   const t=(a+b)*.5;
+   if(slope(h,px+t*dx,pz+t*dz,dx,dz)<.63)a=t;else b=t;
   }
+  const X=px+a*dx,Z=pz+a*dz,Y=h(X,Z),drop=Y-h(X+.68*dx,Z+.68*dz);
+  if(drop<.61||!islandMeadowClear(X-.11*dx,Z-.11*dz)||!islandMeadowClear(X+.31*dx,Z+.31*dz))continue;
+  const i=Math.floor(X/minSpacing),j=Math.floor(Z/minSpacing);
+  let overlap=false;
+  for(let v=j-1;v<=j+1;v++)for(let u=i-1;u<=i+1;u++)for(const p of cells.get(key(u,v))??[])
+   if((p.x-X)**2+(p.z-Z)**2<minSpacing**2)overlap=true;
+  if(overlap)continue;
+  const p={x:X,y:Y,z:Z,dx,dz,seed,drop},bucket=key(i,j);
+  points.push(p);
+  const local=cells.get(bucket);
+  if(local)local.push(p);else cells.set(bucket,[p]);
  }
- if(!indices.length)return 0;
- const geo=new T.BufferGeometry();
- geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
- geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
- geo.setIndex(indices);geo.computeVertexNormals();
- const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});
- const object=new T.Mesh(geo,mat);object.name='Rumpun pendek di atas bibir tebing';object.receiveShadow=false;parent.add(object);
- return tufts.length;
+ return points;
+}
+
+export function islandCliffRim(h:Surface,maxBlades=2800){
+ const positions:number[]=[],colors:number[]=[],indices:number[]=[];
+ const hue=new T.Color();
+ const crests=islandGrassCrests(h);
+ // Along the cliffs, not along the walkable road. Keep the density in contiguous runs.
+ const ranked=crests.sort((a,b)=>{
+  const distance=(p:Crest)=>Math.hypot((p.x+22.4)*.9,p.z+21.4);
+  return distance(a)-distance(b);
+ });
+ let blades=0,sites=0;
+ for(const {x,z,dx,dz,seed} of ranked){
+  if(blades+3>maxBlades)break;
+  let used=false;
+  for(let j=0;j<3;j++){
+   const s=seed+953*j,along=(j-1)*.076+(rand(s+10)-.5)*.06;
+   const X=x-dz*along,Z=z+dx*along,reach=.17+rand(s+74)*.14,drop=.16+rand(s+481)*.21;
+   const lean=(rand(s+51)-.5)*.16,width=.058+rand(s+31)*.037;
+   const rx=X-dx*.15,rz=Z-dz*.15,cx=X+dx*.018,cz=Z+dz*.018;
+   const mx=X+dx*reach*.54-dz*lean*.4,mz=Z+dz*reach*.54+dx*lean*.4;
+   const tx=X+dx*reach-dz*lean,tz=Z+dz*reach+dx*lean;
+   if(!islandMeadowClear(rx,rz)||!islandMeadowClear(tx,tz))continue;
+   const root=h(rx,rz)-.012,crest=h(cx,cz)+.046,face=h(tx,tz);
+   if(crest-face<.16)continue;
+   // Rest the whole root row on the actual terrain, then roll the blade over the lip.
+   const mid=Math.max(h(mx,mz)+.030,crest-drop*.38);
+   const tip=Math.max(face+.018,crest-drop);
+   if(crest-tip<.085||mid-tip<.022)continue;
+   const at=positions.length/3;
+   const append=(px:number,py:number,pz:number,across:number,shade:T.Color,grounded=false)=>{
+    const ax=px-dz*across,az=pz+dx*across;
+    positions.push(ax,grounded?h(ax,az)-.015:py,az);
+    colors.push(shade.r,shade.g,shade.b);
+   };
+   const variegation=.91+.13*islandMeadowPatch(X,Z)+.10*rand(s+42);
+   hue.copy(base).multiplyScalar(variegation);
+   append(rx,root,rz,-width,hue,true);append(rx,root,rz,width,hue,true);
+   hue.copy(leaf).multiplyScalar(variegation);
+   append(cx,crest,cz,-width,hue);append(cx,crest+.012,cz,width,hue);
+   hue.lerp(edge,.36);
+   append(mx,mid,mz,-width*.60,hue);append(mx,mid+.011,mz,width*.55,hue);
+   hue.copy(edge).multiplyScalar(variegation);
+   append(tx,tip,tz,0,hue);
+   indices.push(at,at+2,at+1,at+1,at+2,at+3,at+2,at+4,at+3,at+3,at+4,at+5,at+4,at+6,at+5);
+   blades++;used=true;
+  }
+  if(used)sites++;
+ }
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geometry.setIndex(indices);geometry.computeVertexNormals();
+ return {geometry,sites,blades};
+}
+export function mountIslandHangingGrass(parent:T.Scene,surface:Surface){
+ const {geometry,sites}=islandCliffRim(surface);
+ if(!sites){geometry.dispose();return 0;}
+ const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});
+ const object=new T.Mesh(geometry,mat);object.name='Renda rumput yang menyatu dengan bibir tebing';
+ object.receiveShadow=true;
+ parent.add(object);
+ return sites;
 }

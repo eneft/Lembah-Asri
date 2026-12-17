@@ -26,17 +26,19 @@ test('soft low-poly boulders sit on the sampled cliff and leave the cascade and 
  assert.deepEqual(live.attributes.position.array,old.attributes.position.array);
  assert.deepEqual(live.attributes.uv.array,old.attributes.uv.array);
 });
-test('cliff grass has anchored roots and true downward blades in a single bounded batch',()=>{
+test('cliff fringe follows the banks around the falls without entering the waterfall',()=>{
  const crests=islandGrassCrests(sample);
- assert.ok(crests.length>=25&&crests.length<=132);
- assert.ok(crests.filter(p=>Math.hypot(p.x+22.4,p.z+21.4)<10).length>=6);
- assert.ok(crests.every(p=>islandMeadowClear(p.x,p.z)&&p.drop>=.70));
+ assert.ok(crests.filter(p=>Math.hypot(p.x+22.4,p.z+21.4)<10).length>=65);
+ assert.ok(crests.every(p=>p.drop>=.61));
  const scene=new T.Scene();
- assert.equal(mountIslandHangingGrass(scene,sample),crests.length);
- assert.equal(scene.children.length,1);
- const geo=scene.children[0].geometry,p=geo.getAttribute('position');
- let hanging=0;
- for(let i=0;i<p.count;i+=12)if(p.getY(i+1)-p.getY(i+10)>.20)hanging++;
- assert.ok(hanging>30);
- assert.ok(geo.index.count/3<=7920);
+ assert.ok(mountIslandHangingGrass(scene,sample)>300);
+ const xyz=scene.children[0].geometry.attributes.position;
+ for(let k=0;k<xyz.count;k+=7){
+  const x=xyz.getX(k+6),z=xyz.getZ(k+6);
+  assert.ok(islandMeadowClear(x,z));
+  if(x< -16&&z> -35.2&&z<.1){
+   const flow=nearestHeadwater(x,z);
+   assert.ok(flow.distance>=flow.width+.7599);
+  }
+ }
 });

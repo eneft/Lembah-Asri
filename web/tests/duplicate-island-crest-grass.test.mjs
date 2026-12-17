@@ -3,21 +3,37 @@ import test from 'node:test';
 import * as T from 'three';
 import {islandHillGeometry,sampleIslandHill} from '../src/world/duplicateIsland.ts';
 import {islandMeadowClear} from '../src/world/duplicateIslandMeadow.ts';
-import {islandGrassCrests,islandShortCrestTufts,mountIslandHangingGrass} from '../src/world/duplicateIslandHangingGrass.ts';
+import {islandGrassCrests,islandCliffRim,mountIslandHangingGrass} from '../src/world/duplicateIslandHangingGrass.ts';
 
-test('cliff grass grows upward from the shoulder, leaving the waterfall clear',()=>{
- const surface=sampleIslandHill(islandHillGeometry());
- const crests=new Map(islandGrassCrests(surface).map(r=>[r.seed,r]));
- const tufts=islandShortCrestTufts(surface);
- assert.ok(tufts.length>0&&tufts.length<=132);
- assert.ok(tufts.every(r=>r.y===surface(r.x,r.z)&&islandMeadowClear(r.x,r.z)));
- assert.ok(tufts.every(r=>{const c=crests.get(r.seed);return (r.x-c.x)*c.dx+(r.z-c.z)*c.dz<-.20;}));
- const scene=new T.Scene();assert.equal(mountIslandHangingGrass(scene,surface),tufts.length);
- const pos=scene.children[0].geometry.getAttribute('position');
- assert.ok(pos.count>0&&pos.count%12===0);
- for(let k=0;k<pos.count;k+=12){
-  const h=pos.getY(k+10)-pos.getY(k+1);
-  assert.ok(h>.10&&h<.28);
-  assert.ok(Math.hypot(pos.getX(k+10)-pos.getX(k+1),pos.getZ(k+10)-pos.getZ(k+1))<.15);
+test('a green fringe follows real steep crests with close enough spacing to read as one edge',()=>{
+ const h=sampleIslandHill(islandHillGeometry()),crests=islandGrassCrests(h);
+ assert.ok(crests.length>300);
+ assert.ok(crests.every(p=>p.drop>=.61&&p.y===h(p.x,p.z)));
+ const cliff=crests.filter(p=>p.x>-27&&p.x<-26&&p.z>-26&&p.z<-24).sort((a,b)=>a.z-b.z);
+ assert.ok(cliff.length>=6);
+ for(let i=1;i<cliff.length;i++)assert.ok(cliff[i].z-cliff[i-1].z<.36);
+ assert.equal(islandGrassCrests(()=>7).length,0);
+});
+
+test('roots are buried, tips curve over the cliff without dangling, and the rim uses one mesh',()=>{
+ const h=sampleIslandHill(islandHillGeometry()), result=islandCliffRim(h);
+ const xyz=result.geometry.getAttribute('position');
+ assert.ok(result.sites>300&&result.blades>850);
+ assert.equal(xyz.count,result.blades*7);
+ assert.ok(result.geometry.index.count/3<=14000);
+ for(let k=0;k<xyz.count;k+=7){
+  for(let root=k;root<=k+1;root++){
+   const x=xyz.getX(root),z=xyz.getZ(root);
+   assert.ok(Math.abs(h(x,z)-xyz.getY(root)-.015)<.0001);
+  }
+  assert.ok(islandMeadowClear(xyz.getX(k+6),xyz.getZ(k+6)));
+  const tip=xyz.getY(k+6),crest=xyz.getY(k+2);
+  assert.ok(crest-tip>=.0849&&crest-tip<.371);
+  assert.ok(tip-h(xyz.getX(k+6),xyz.getZ(k+6))>.0179);
  }
+ const scene=new T.Scene();
+ assert.equal(mountIslandHangingGrass(scene,h),result.sites);
+ assert.equal(scene.children.length,1);
+ assert.equal(scene.children[0].castShadow,false);
+ assert.equal(scene.children[0].receiveShadow,true);
 });

@@ -102,14 +102,7 @@ test('long grass is tall enough to read in hill and back-yard pockets without co
  assert.ok(roots.every(p=>p.height>=.57&&p.height<=.98&&islandMeadowClear(p.x,p.z)));
  assert.ok(roots.some(p=>p.z>0&&p.height>.8));
  assert.ok(roots.filter(p=>p.z>-27&&p.z<-11&&p.x>-32&&p.x<-17&&p.height>.76).length>22);
- const {mountIslandHangingGrass}=await import('../src/world/duplicateIslandHangingGrass.ts');
- const scene=new T.Scene(),n=mountIslandHangingGrass(scene,h);
- assert.ok(n>40 && n<=132);
- const [rim]=scene.children,xyz=rim.geometry.attributes.position;
- let upright=0;
- for(let i=0;i<xyz.count;i+=12)if(xyz.getY(i+10)-xyz.getY(i+1)>.10)upright++;
- assert.ok(upright>=n*4,'crest blades grow up on the shoulder');
- assert.ok(rim.geometry.index.count/3<=7920);
+
 });
 
 
