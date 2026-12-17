@@ -94,3 +94,25 @@ test('woody trunk, buttress roots and hanging roots share one edge-connected mes
  while(todo.length)for(const n of neighbors[todo.pop()])if(!seen.has(n)){seen.add(n);todo.push(n);}
  assert.equal(seen.size,count);
 });
+
+
+test('soft local fill preserves painted textures, alpha and shadows without a new scene light',()=>{
+ const scene=new T.Scene(), group=new T.Group(), geo=new T.PlaneGeometry(), tex=new T.Texture();
+ const woodMat=new T.MeshStandardMaterial({map:tex,roughness:.9});
+ const leafMat=new T.MeshStandardMaterial({map:tex,alphaTest:.49,side:T.DoubleSide});
+ const wood=new T.Mesh(geo,woodMat), leaves=new T.Mesh(geo,leafMat);
+ group.add(wood,leaves);
+ mountIslandBanyan(scene,group,{reduced:true});
+ assert.equal(scene.children.length,1);
+ for(const [mesh,original] of [[wood,woodMat],[leaves,leafMat]]){
+  assert.notEqual(mesh.material,original);
+  assert.equal(mesh.material.map,tex);
+  assert.equal(mesh.material.emissiveMap,tex);
+  assert.ok(mesh.material.emissiveIntensity>0 && mesh.material.emissiveIntensity<.3);
+  assert.equal(mesh.material.alphaTest,original.alphaTest);
+  assert.equal(mesh.material.side,original.side);
+  assert.equal(mesh.castShadow,true);
+  assert.equal(mesh.receiveShadow,true);
+  assert.equal(original.emissiveMap,null);
+ }
+});

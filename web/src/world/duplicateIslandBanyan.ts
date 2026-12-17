@@ -2,7 +2,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {ISLAND_PLAZA} from './duplicateIslandPlazaLayout.ts';
 
-export const ISLAND_BANYAN_REVISION='konsep-lama-beringin-batang-tegas-v1';
+export const ISLAND_BANYAN_REVISION='konsep-lama-beringin-cahaya-lembut-v1';
 export const ISLAND_BANYAN_FILE='./models/duplicate-scene/Beringin_Alun_Alun_Batang_Tegas.glb';
 export const ISLAND_BANYAN_HEIGHT=5.8;
 export const ISLAND_BANYAN_TRUNK={type:'cylinder',center:[0,.76,0],radius:.95,height:1.56} as const;
@@ -52,9 +52,17 @@ export function mountIslandBanyan(scene:T.Scene,source:T.Group,{reduced=false,sm
  source.traverse(node=>{
   if(!(node instanceof T.Mesh))return;
   node.castShadow=true;node.receiveShadow=true;
-  const material=node.material as T.MeshStandardMaterial;
-  if(material.alphaTest<=0||!material.map)return;
-  if(node.userData.staticClimbingPlant||material.userData.staticClimbingPlant||material.name==='VinePlane_Static')return;
+  const material=node.material;
+  if(!(material instanceof T.MeshStandardMaterial)||!material.map)return;
+  const vine=node.userData.staticClimbingPlant||material.userData.staticClimbingPlant||material.name==='VinePlane_Static';
+  // Texture-coloured bounce lifts deep shade under the crown without an extra scene light.
+  // Reuse the sRGB base map and its alpha mask; the sunlight and shadow still shape the tree.
+  const lit=material.clone();
+  lit.emissiveMap=material.map;
+  lit.emissive.set(vine?'#ffefda':material.alphaTest>0?'#fff6dd':'#ffe8ce');
+  lit.emissiveIntensity=vine?.14:material.alphaTest>0?.26:.23;
+  node.material=lit;
+  if(material.alphaTest<=0||vine)return;
   // Detached cards share one wind offset per quad, so the two triangles never tear.
   node.geometry=node.geometry.clone();
   const position=node.geometry.getAttribute('position') as T.BufferAttribute;
