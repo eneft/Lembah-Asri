@@ -2,8 +2,8 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {ISLAND_PLAZA} from './duplicateIslandPlazaLayout.ts';
 
-export const ISLAND_BANYAN_REVISION='konsep-lama-beringin-angin-v1';
-export const ISLAND_BANYAN_FILE='./models/duplicate-scene/Beringin_Alun_Alun.glb';
+export const ISLAND_BANYAN_REVISION='konsep-lama-beringin-daun-lebar-v1';
+export const ISLAND_BANYAN_FILE='./models/duplicate-scene/Beringin_Alun_Alun_Daun_Lebar.glb';
 export const ISLAND_BANYAN_HEIGHT=5.8;
 export const ISLAND_BANYAN_TRUNK={type:'cylinder',center:[0,.76,0],radius:.95,height:1.56} as const;
 export const ISLAND_BANYAN_TARGET=[ISLAND_PLAZA.x,2.55,ISLAND_PLAZA.z] as const;
