@@ -124,7 +124,7 @@ export function createStudioWorkbench(host:HTMLElement,viewTools?:HTMLElement,ma
  const editor=q('[data-edit-inspector]'),releaseActions=q('[data-edit-actions]'),outliner=q('[data-dock=outliner]'),inspector=q('[data-dock=inspector]');
  const filter=q<HTMLInputElement>('input[type=search]'),slots=q<HTMLSelectElement>('[data-slot]');
  const compact=window.matchMedia('(max-width: 850px)');
- const shortTouch=window.matchMedia('(pointer: coarse) and (max-height: 560px)');
+ const shortTouch=window.matchMedia('(max-width: 1024px) and (max-height: 560px)');
  type LayoutPreference='auto'|'mobile'|'desktop';
  const layoutKey='lembah-asri-studio-layout';
  const parseLayout=(value:string|null):LayoutPreference=>value==='mobile'||value==='desktop'?value:'auto';
