@@ -36,6 +36,9 @@ function nearestOnPath(path:readonly WaterPoint[],x:number,z:number,tributary:bo
  }
  return best;
 }
+export function nearestIslandWater(x:number,z:number){
+ return nearestOnPath(ISLAND_WATER_PATH,x,z,false);
+}
 export function nearestHeadwater(x:number,z:number){
  return nearestOnPath(WATER_DRAW_PATH,x,z,false);
 }

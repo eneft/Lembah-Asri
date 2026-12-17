@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import {TERRAIN_PAINT_SIZE,type ReleaseTerrainPaint} from './studioReleaseData.ts';
 import {readTerrainMask,packTerrainMask,stampTerrain,type PaintBounds,type PaintBrush} from './studioTerrainMask.ts';
 
-export function createStudioTerrainLayer(bounds:PaintBounds,data?:ReleaseTerrainPaint|null,river?:ReleaseTerrainPaint|null){
+import {stampStudioSurface} from './studioSurfacePalette.ts';
+
+export function createStudioTerrainLayer(bounds:PaintBounds,data?:ReleaseTerrainPaint|null,river?:ReleaseTerrainPaint|null,palette?:{data?:ReleaseTerrainPaint|null;atlas:THREE.Texture}){
  const bytes=readTerrainMask(data);
  const riverBytes=readTerrainMask(river);
  const riverTexture=new THREE.DataTexture(riverBytes,TERRAIN_PAINT_SIZE,TERRAIN_PAINT_SIZE,THREE.RedFormat,THREE.UnsignedByteType);
@@ -11,13 +13,20 @@ export function createStudioTerrainLayer(bounds:PaintBounds,data?:ReleaseTerrain
  const texture=new THREE.DataTexture(bytes,TERRAIN_PAINT_SIZE,TERRAIN_PAINT_SIZE,THREE.RedFormat,THREE.UnsignedByteType);
  texture.minFilter=texture.magFilter=THREE.LinearFilter;
  texture.name='Studio terrain paint';texture.needsUpdate=true;
- const uniforms={studioRiverMask:{value:riverTexture},studioTerrainMask:{value:texture},studioTerrainRect:{value:new THREE.Vector4(bounds.minX,bounds.minZ,bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ)}};
- return {uniforms,snapshot:()=>bytes.slice(),replace(snapshot:Uint8Array){bytes.set(snapshot);texture.needsUpdate=true;},
+ const paletteBytes=readTerrainMask(palette?.data);
+ const paletteTexture=new THREE.DataTexture(paletteBytes,TERRAIN_PAINT_SIZE,TERRAIN_PAINT_SIZE,THREE.RedFormat,THREE.UnsignedByteType);
+ paletteTexture.name='Studio surface palette mask';paletteTexture.needsUpdate=true;
+ const uniforms={studioSurfaceMask:{value:paletteTexture},studioSurfaceAtlas:{value:palette?.atlas??null},studioRiverMask:{value:riverTexture},studioTerrainMask:{value:texture},studioTerrainRect:{value:new THREE.Vector4(bounds.minX,bounds.minZ,bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ)}};
+ return {uniforms,palette:!!palette,paletteSnapshot:()=>paletteBytes.slice(),
+  replacePalette(snapshot:Uint8Array){paletteBytes.set(snapshot);paletteTexture.needsUpdate=true;},
+  encodePalette:()=>packTerrainMask(paletteBytes),applyPalette(value:ReleaseTerrainPaint|null){paletteBytes.set(readTerrainMask(value));paletteTexture.needsUpdate=true;},
+  stampPalette(x:number,z:number,brush:{radius:number;strength:number;hardness:number;material:number},initial:Uint8Array){return stampStudioSurface(paletteBytes,bounds,x,z,brush,initial);},
+  snapshot:()=>bytes.slice(),replace(snapshot:Uint8Array){bytes.set(snapshot);texture.needsUpdate=true;},
   riverSnapshot:()=>riverBytes.slice(),replaceRiver(snapshot:Uint8Array){riverBytes.set(snapshot);riverTexture.needsUpdate=true;},
   encodeRiver:()=>packTerrainMask(riverBytes),applyRiver(value:ReleaseTerrainPaint|null){riverBytes.set(readTerrainMask(value));riverTexture.needsUpdate=true;},
   stampRiver(x:number,z:number,brush:PaintBrush,baseline:Uint8Array){return stampTerrain(riverBytes,bounds,x,z,brush,baseline);},
   encode:()=>packTerrainMask(bytes),apply(value:ReleaseTerrainPaint|null){bytes.set(readTerrainMask(value));texture.needsUpdate=true;},
-  stamp(x:number,z:number,brush:PaintBrush,baseline:Uint8Array){return stampTerrain(bytes,bounds,x,z,brush,baseline);},flush(){texture.needsUpdate=true;riverTexture.needsUpdate=true;}};
+  stamp(x:number,z:number,brush:PaintBrush,baseline:Uint8Array){return stampTerrain(bytes,bounds,x,z,brush,baseline);},flush(){texture.needsUpdate=true;riverTexture.needsUpdate=true;paletteTexture.needsUpdate=true;}};
 }
 export type StudioTerrainLayer=ReturnType<typeof createStudioTerrainLayer>;
 export const terrainMaskGLSL=`

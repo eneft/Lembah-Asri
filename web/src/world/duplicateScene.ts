@@ -1,7 +1,8 @@
+import {STUDIO_SURFACE_ATLAS} from './studioSurfacePalette.ts';
 import {ISLAND_PLAZA_ART,mountPlazaGarden,mountPlazaValley,warmBanyanCanopy} from './duplicateIslandPlazaArt.ts';
 import {ISLAND_BANYAN_REVISION,ISLAND_BANYAN_TARGET,ISLAND_BANYAN_TRUNK,loadIslandBanyan,mountIslandBanyan} from './duplicateIslandBanyan.ts';
 import {createGrassBrushLayer,mountStudioGrass} from './studioGrassBrushLayer.ts';
-import {ISLAND_REFINED_RUNOFF,ISLAND_RIVER_BANKS,ISLAND_RIVER_REACH,mountIslandRiverBanks,mountVillageBankRocks} from './duplicateIslandRiverBanks.ts';
+import {ISLAND_BANK_BLEND,ISLAND_REFINED_RUNOFF,ISLAND_RIVER_BANKS,ISLAND_RIVER_REACH,mountIslandRiverBanks,mountVillageBankRocks} from './duplicateIslandRiverBanks.ts';
 import {ISLAND_BACKDROP,mountIslandBackdrop} from './duplicateIslandBackdrop.ts';
 import {mountIslandMusic} from './duplicateIslandMusic.ts';
 import {ISLAND_ROUNDED_STONES,roundedIslandKitGeometry} from './duplicateIslandRoundedStones.ts';
@@ -215,8 +216,12 @@ export async function mountDuplicateScene(root:HTMLElement){
   const islandRelease=await publishedIslandReady;
   const publishedIsland=studioMode?undefined:islandRelease;
   const islandBounds={minX:-ISLAND_WORLD.halfX,maxX:ISLAND_WORLD.halfX,minZ:ISLAND_WORLD.minZ,maxZ:ISLAND_WORLD.maxZ};
-  const terrainPaint=fullIsland&&islandTiles&&(studioMode||islandRelease?.data.terrain)
-   ?(await import('./studioTerrainLayer.ts')).createStudioTerrainLayer(islandBounds,islandRelease?.data.terrain)
+  const paletteAtlas=fullIsland&&(studioMode||islandRelease?.data.palette)?await new T.TextureLoader().loadAsync(STUDIO_SURFACE_ATLAS).then(tex=>{
+   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+   return tex;
+  }).catch(()=>undefined):undefined;
+  const terrainPaint=fullIsland&&islandTiles&&(studioMode||islandRelease?.data.terrain||islandRelease?.data.palette||islandRelease?.data.riverPaint)
+   ?(await import('./studioTerrainLayer.ts')).createStudioTerrainLayer(islandBounds,islandRelease?.data.terrain,islandRelease?.data.riverPaint,paletteAtlas?{atlas:paletteAtlas,data:islandRelease?.data.palette}:undefined)
    :undefined;
   if(terrainPaint&&islandTiles){islandTiles.studioPaint=terrainPaint;host.dataset.islandTerrainPaint='konsep-lama-terrain-paint-v1';}
 
@@ -229,10 +234,15 @@ export async function mountDuplicateScene(root:HTMLElement){
   const riverArt=await riverArtReady;
   if(riverArt&&islandTiles?.current)riverArt.current=islandTiles.current;
   const lakeHillSurface=island?sampleIslandHill(island.colliders[1]):undefined;
+  if(paletteAtlas)host.dataset.islandTexturePalette='studio-palet-tekstur-v1';
+  let paintBanks:T.Mesh[]=[];
   if(island&&query.get('banks')!=='classic'){
    const refineRunoff=!!islandTiles?.referenceCliff&&query.get('runoff')!=='classic';
    const riverReach=refineRunoff&&naturalVillageBank&&query.get('riverReach')!=='classic';
-   mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank,islandTiles?.spring,refineRunoff,islandTiles?.outcrop,riverReach);
+   const tied=query.get('seam')!=='classic';
+   const bank=mountIslandRiverBanks(scene,island.sea,islandTiles?.roadEarth??islandTiles?.earth,islandTiles?.grass,terrainPaint,lakeHillSurface,naturalVillageBank,islandTiles?.spring,refineRunoff,islandTiles?.outcrop,riverReach,tied);
+   paintBanks=bank.userData.paintMeshes as T.Mesh[];
+   if(tied)host.dataset.islandBankBlend=ISLAND_BANK_BLEND;
    if(riverReach)host.dataset.islandRiverReach=ISLAND_RIVER_REACH;
    host.dataset.islandRiverBanks=ISLAND_RIVER_BANKS;
    if(refineRunoff)host.dataset.islandRunoff=ISLAND_REFINED_RUNOFF;
@@ -450,7 +460,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    studioWalk=document.createElement('button');studioWalk.type='button';studioWalk.dataset.cameraPreset='walk';studioWalk.textContent='Uji jalan';studioWalk.disabled=true;
    studioWalk.onclick=()=>viewButton.click();tools.append(studioWalk);
    studio=(await import('./masterplanStudio.ts')).mountMasterplanStudio({
-    map:'lama',host,viewTools:tools,canvas:renderer.domElement,camera,ground:island.groundMeshes[0],pickGround:island.groundMeshes,scene,slots:studioSlots,
+    map:'lama',host,viewTools:tools,canvas:renderer.domElement,camera,ground:island.groundMeshes[0],pickGround:island.groundMeshes,paintBanks,scene,slots:studioSlots,
     bounds:islandBounds,terrainPaint,grass3d,
     initialSelection:studioSlots.find(s=>s.label==='Rumah utama')?.id,
     surface:(x,z)=>lakeHillSurface?.(x,z)??0,lockCamera:locked=>{orbit.enabled=!locked;},

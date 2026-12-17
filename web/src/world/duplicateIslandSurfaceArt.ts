@@ -1,3 +1,4 @@
+import {studioSurfaceGLSL} from './studioSurfacePalette.ts';
 import {ISLAND_PLAZA_ART,plazaSurfacePaint} from './duplicateIslandPlazaArt.ts';
 import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 import {ISLAND_VILLAGE_ROAD} from './duplicateIslandRoadArt.ts';
@@ -213,7 +214,7 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    ${trail?'varying float vTrailWeight;':''}
    ${spring?islandSpringPaint:''}
    ${facets&&tiles.referenceCliff?fallFootStoneGLSL:''}
-  `+masterplanGroundPaint+(layer?terrainMaskGLSL:'')).replace('#include <map_fragment>',`#include <map_fragment>
+  `+masterplanGroundPaint+(layer?terrainMaskGLSL+(layer.palette?studioSurfaceGLSL:''):'')).replace('#include <map_fragment>',`#include <map_fragment>
    vec2 xz=islandWorld.xz;
    float islandPatch=clamp(.5+.34*sin(xz.x*.19+sin(xz.y*.14)*.9)*cos(xz.y*.17-xz.x*.11)+.23*sin(xz.x*.39-xz.y*.31),0.,1.);
    vec3 n=normalize(islandNorm);
@@ -243,12 +244,14 @@ export function makeIslandSurfaceMaterial(tiles:IslandGroundTiles,mode:'turf'|'e
    `:''}
    // Keep this scene's real shadow reception without multiplying the shared pigment by full sunlight.
    diffuseColor.rgb=painted*.78;
+   ${layer?.palette?`diffuseColor.rgb=studioSurfaceColor(diffuseColor.rgb,islandWorld,step(abs(n.z),abs(n.x)));
+    ${trail?'diffuseColor.a*=1.-smoothstep(.0,.9,mod(floor(texture2D(studioSurfaceMask,(xz-studioTerrainRect.xy)/studioTerrainRect.zw).r*255.+.5),16.)/15.);':''}`:''}
    ${trail&&!road?'diffuseColor.a*=smoothstep(.06,.42,vTrailWeight);':''}
   `);
   if(facets)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+rockBump);
   if(relief) shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',reliefNormals);
  };
- material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(facets?'|'+(tiles.referenceCliff?ISLAND_REFERENCE_CLIFF:'painted-outcrop-v1'):relief?'|'+ISLAND_CLIFF_RELIEF:'')+(road?'|'+ISLAND_VILLAGE_ROAD:'')+(layer?'|island-studio-paint-v1':'')+(spring?'|'+ISLAND_YARD_TERRAIN:'')+(plaza?'|'+ISLAND_PLAZA_ART:'');
+ material.customProgramCacheKey=()=>ISLAND_SURFACE_REVISION+'-'+mode+(referencePaint?'|'+ISLAND_REFERENCE_SURFACE:'')+(facets?'|'+(tiles.referenceCliff?ISLAND_REFERENCE_CLIFF:'painted-outcrop-v1'):relief?'|'+ISLAND_CLIFF_RELIEF:'')+(road?'|'+ISLAND_VILLAGE_ROAD:'')+(layer?'|island-studio-paint-v1':'')+(layer?.palette?'|surface-palette-v1':'')+(spring?'|'+ISLAND_YARD_TERRAIN:'')+(plaza?'|'+ISLAND_PLAZA_ART:'');
  return material;
 }
 

@@ -1,3 +1,4 @@
+import {studioSurfaceGLSL} from './studioSurfacePalette.ts';
 import {BRIDGE_SHORE_COBBLES,BRIDGE_SHORE_ROCKS,bridgeShorePlants} from './duplicateIslandBridgeShore.ts';
 import {fallFootStoneGLSL,islandSpringPaint} from './duplicateIslandSurfaceArt.ts';
 import * as T from 'three';
@@ -8,7 +9,7 @@ import {batch} from './duplicateConceptDressing.ts';
 import {findCuratedRockVariant,loadCuratedRockSource} from './homeRocks.ts';
 import {loadPlainRockPaint,ROCK_PAINT_GLSL,projectRockExportUV} from './masterplanRockPaint.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
-import {terrainMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
+import {terrainMaskGLSL,riverMaskGLSL,type StudioTerrainLayer} from './studioTerrainLayer.ts';
 
 export const ISLAND_RIVER_REACH='konsep-lama-tepian-hulu-jembatan-v1';
 export const ISLAND_REFINED_RUNOFF='konsep-lama-runoff-joined-v1';
@@ -21,9 +22,10 @@ const bendSection=[[1.76,-.81],[1.03,-.66],[.63,-.445],[.31,-.205],[.09,-.064],[
 export function riverReachWeight(x:number){
  return swell((x-lowerStart)/2.2)*swell((CONCEPT_BRIDGE_X-bridgeGap-x)/2.1);
 }
+export const ISLAND_BANK_BLEND='konsep-lama-tepian-menyatu-v1';
 const nearCrossing=(x:number)=>Math.abs(x-7)<2.1;
 
-export function islandRiverBanksGeometry(naturalVillageBank=true,riverReach=false){
+export function islandRiverBanksGeometry(naturalVillageBank=true,riverReach=false,tied=false){
  const pos:number[]=[],col:number[]=[],id:number[]=[],uv:number[]=[],ground:number[]=[],naturalMask:number[]=[];
  const tones=['#526b65','#897f6d','#85745a','#9c8869','#5f783a','#73964d','#7c9e55'].map(x=>new T.Color(x));
  const naturalTones=['#53695f','#6d7865','#81816b','#90815c','#6f8248','#819d53','#8caa58'].map(x=>new T.Color(x));
@@ -55,7 +57,10 @@ export function islandRiverBanksGeometry(naturalVillageBank=true,riverReach=fals
     const ripple=wave(x*.71+sign*23);
     const spread=[0,.03,.05,.06,-.11,-.16,-.22][i];
     const h=[0,-.015,-.036,-.042,-.01,-.004,-.007][i];
-    pos.push(x,y+h*flow,z-sign*(d+flow*(spread+ripple*[0,.16,.27,.31,.63,.76,.60][i])));
+    const yy=y+h*flow;
+    // Sink the outer edge into the flat land (-.019), and leave the inside
+    // shoulder just above it. This makes the surfaces actually intersect.
+    pos.push(x,tied&&i===6?Math.min(yy,-.057):tied&&i===5?Math.max(yy,-.009):yy,z-sign*(d+flow*(spread+ripple*[0,.16,.27,.31,.63,.76,.60][i])));
     const c=tones[i].clone().lerp(naturalTones[i],natural).multiplyScalar(.94+.08*Math.sin(s*.98+i*.6));
     col.push(c.r,c.g,c.b);uv.push(x*.64,y*1.65+d*.26);ground.push(T.MathUtils.lerp(i>=5?1:i===4?T.MathUtils.lerp(1,.64,natural):0,[0,0,.02,.13,.52,.88,1][i],flow));naturalMask.push(natural);
    });
@@ -74,7 +79,7 @@ export function islandRiverBanksGeometry(naturalVillageBank=true,riverReach=fals
  * original stream. Start at the splash pool (not across the vertical fall),
  * and join the existing floodplain at the bend before the main bridge.
  */
-export function islandFallRunoffBanksGeometry(surface:(x:number,z:number)=>number,refined=false,riverReach=false){
+export function islandFallRunoffBanksGeometry(surface:(x:number,z:number)=>number,refined=false,riverReach=false,tied=false){
  const pos:number[]=[],colors:number[]=[],uv:number[]=[],turf:number[]=[],indices:number[]=[],wet:number[]=[];
  const colorset=['#495c53','#817663','#9e8769','#a08865','#6f8b47','#789e52','#77994e'].map(c=>new T.Color(c));
  const path=ISLAND_WATER_PATH,start=16,end=32;
@@ -130,7 +135,10 @@ export function islandFallRunoffBanksGeometry(surface:(x:number,z:number)=>numbe
      Height=lerp(Height,shoulderY,dryBlend);
      const shoreZ=side===-1?2.50:8.50;
      const [seamD,seamY]=bendSection[k];
-     Height=lerp(Height,seamY,merge);
+     if(tied&&k===6)Height=Math.min(Height,terrain-.056);
+     if(tied&&k===5&&overlap<.4)Height=Math.max(Height,terrain+.012);
+     const joinedY=tied&&k===6?-.057:tied&&k===5?-.002:seamY;
+     Height=lerp(Height,joinedY,merge);
      pos.push(lerp(X,x,merge),Height,lerp(Z,shoreZ-side*seamD,merge));
      const c=colorset[k].clone().multiplyScalar(.91+.13*Math.sin(z*.84+x*.62+k*.28+side)+.04*Math.sin(z*4.1+k*1.8));
      colors.push(c.r,c.g,c.b);uv.push((z+x*.39)*.63,Height*1.6+offset*.45);turf.push(refined?[0,0,0,.13,.56,.88,1][k]:k>=4?1:k===3?.20:0);wet.push(refined?[1,1,.85,.44,.10,0,0][k]:0);
@@ -187,15 +195,15 @@ export function riverReachPlants(upper:T.BufferGeometry,lower:T.BufferGeometry,s
  decoration.name='Rumpun pendek yang berakar di tepian hulu';
  return decoration;
 }
-export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>,soil?:T.Texture,grass?:T.Texture,paint?:StudioTerrainLayer,surface?:(x:number,z:number)=>number,naturalVillageBank=true,spring=false,refinedRunoff=false,runoffRock?:T.Texture,riverReach=false){
+export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>,soil?:T.Texture,grass?:T.Texture,paint?:StudioTerrainLayer,surface?:(x:number,z:number)=>number,naturalVillageBank=true,spring=false,refinedRunoff=false,runoffRock?:T.Texture,riverReach=false,tied=false){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide});
  if(soil&&grass){
-  m.customProgramCacheKey=()=>ISLAND_RIVER_BANKS+(paint?'|paint':'')+(spring?'|spring':'')+(riverReach?'|reach':'');
+  m.customProgramCacheKey=()=>ISLAND_RIVER_BANKS+(paint?'|paint':'')+(spring?'|spring':'')+(riverReach?'|reach':'')+(tied?'|tied':'')+(paint?.palette?'|palette':'');
   m.onBeforeCompile=shader=>{
    shader.uniforms.bankSoil={value:soil};shader.uniforms.bankGrass={value:grass};if(paint)Object.assign(shader.uniforms,paint.uniforms);
    const vary='varying vec3 oldBankPoint;varying vec2 oldBankUv;varying float oldBankTurf; varying float villageBank;\n';
    shader.vertexShader='attribute float bankTurf; attribute float naturalBank;\n'+vary+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\noldBankPoint=position;oldBankUv=uv;oldBankTurf=bankTurf;villageBank=naturalBank;');
-   shader.fragmentShader=vary+'uniform sampler2D bankSoil,bankGrass;\n'+(spring?islandSpringPaint:'')+(paint?terrainMaskGLSL+'\n':'')+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   shader.fragmentShader=vary+'uniform sampler2D bankSoil,bankGrass;\n'+(spring?islandSpringPaint:'')+(paint?terrainMaskGLSL+riverMaskGLSL+(paint.palette?studioSurfaceGLSL:'')+'\n':'')+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec3 soil=texture2D(bankSoil,oldBankUv).rgb;
     vec3 turf=texture2D(bankGrass,oldBankPoint.xz*.25).rgb;
     float edge=oldBankTurf+.17*sin(oldBankPoint.x*6.5+oldBankPoint.z*8.3)*cos(oldBankPoint.x*3.2);
@@ -217,22 +225,26 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
     ${riverReach?`float reach=1.-smoothstep(3.6,5.67,xz.x);
     float clipped=smoothstep(.23,.94,edge+irregular*.32);
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(mud*1.13,villageTurf,clipped),reach);`:''}
+    ${tied&&spring?'diffuseColor.rgb=mix(diffuseColor.rgb,springGrass(bankGrass,xz)*.78,smoothstep(.66,.88,oldBankTurf));':''}
+    ${paint?'float wetEdit=studioRiverAt(xz);diffuseColor.rgb=mix(diffuseColor.rgb,mix(loam*.54,soil*vec3(1.09,1.06,1.00),step(0.,wetEdit)),abs(wetEdit));':''}
+    ${paint?.palette?'diffuseColor.rgb=studioSurfaceColor(diffuseColor.rgb,oldBankPoint,step(abs(dFdx(oldBankPoint.z)),abs(dFdy(oldBankPoint.x))));':''}
    `);
   };
  }
- const bank=new T.Mesh(islandRiverBanksGeometry(naturalVillageBank,riverReach),m);bank.name='Bibir rumput, dinding tanah, dan dasar tepian sungai';bank.receiveShadow=true;scene.add(bank);
+ const bank=new T.Mesh(islandRiverBanksGeometry(naturalVillageBank,riverReach,tied),m);bank.name='Bibir rumput, dinding tanah, dan dasar tepian sungai';bank.receiveShadow=true;scene.add(bank);
+ const paintMeshes:T.Mesh[]=[bank];
  if(naturalVillageBank)scene.add(bridgeShorePlants());
  if(surface){
   const upperMat=refinedRunoff&&soil&&grass&&runoffRock?new T.MeshStandardMaterial({roughness:.94,side:T.DoubleSide}):m;
   if(upperMat!==m&&soil&&grass&&runoffRock){
-   upperMat.customProgramCacheKey=()=>ISLAND_REFINED_RUNOFF+'|'+(paint?'draft':'base')+(riverReach?'|reach':'');
+   upperMat.customProgramCacheKey=()=>ISLAND_REFINED_RUNOFF+'|'+(paint?'draft':'base')+(riverReach?'|reach':'')+(tied?'|tied':'')+(paint?.palette?'|palette':'');
    upperMat.onBeforeCompile=shader=>{
     shader.uniforms.runoffSoil={value:soil};shader.uniforms.runoffGrass={value:grass};shader.uniforms.runoffRock={value:runoffRock};
     if(paint)Object.assign(shader.uniforms,paint.uniforms);
     const varying='varying vec3 streamPoint;varying vec2 streamMix;\n';
     shader.vertexShader='attribute float runoffWet;attribute float bankTurf;\n'+varying+
      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nstreamPoint=position;streamMix=vec2(bankTurf,runoffWet);');
-    shader.fragmentShader=varying+'uniform sampler2D runoffSoil,runoffGrass,runoffRock;\n'+islandSpringPaint+fallFootStoneGLSL+(paint?terrainMaskGLSL+'\n':'')+
+    shader.fragmentShader=varying+'uniform sampler2D runoffSoil,runoffGrass,runoffRock;\n'+islandSpringPaint+fallFootStoneGLSL+(paint?terrainMaskGLSL+riverMaskGLSL+(paint.palette?studioSurfaceGLSL:'')+'\n':'')+
      shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
        vec2 streamXZ=streamPoint.xz;
        float mottled=sin(streamXZ.x*4.1+streamXZ.y*3.8)*cos(streamXZ.y*6.8-streamXZ.x*2.1);
@@ -245,12 +257,17 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
                             grassColor,smoothstep(.40,.93,grassEdge));
        vec3 rock=texture2D(runoffRock,streamPoint.zy*vec2(.139,.112)+vec2(.39,.22)).rgb;
        diffuseColor.rgb=mix(shoulder,rock*vec3(.68,.61,.56),fallFootStoneBlend(streamPoint));
+       ${tied?`diffuseColor.rgb=mix(diffuseColor.rgb,grassColor,smoothstep(.72,.93,streamMix.x));
+        float elbow=smoothstep(-19.3,-16.6,streamPoint.x)*smoothstep(3.0,5.2,streamPoint.z);
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(mineral*.65,grassColor,smoothstep(.27,.88,grassEdge)),elbow*.70);`:''}
+       ${paint?'float wetEdit=studioRiverAt(streamXZ);diffuseColor.rgb=mix(diffuseColor.rgb,mix(damp,mineral*1.24,step(0.,wetEdit)),abs(wetEdit));':''}
+       ${paint?.palette?'diffuseColor.rgb=studioSurfaceColor(diffuseColor.rgb,streamPoint,step(abs(dFdx(streamPoint.z)),abs(dFdy(streamPoint.x))));':''}
      `);
    };
   }
-  const upper=new T.Mesh(islandFallRunoffBanksGeometry(surface,refinedRunoff,riverReach),upperMat);
+  const upper=new T.Mesh(islandFallRunoffBanksGeometry(surface,refinedRunoff,riverReach,tied),upperMat);
   upper.name=refinedRunoff?ISLAND_REFINED_RUNOFF:'Tepian menerus dari kaki air terjun hingga belokan sungai';
-  upper.receiveShadow=true;scene.add(upper);
+  upper.receiveShadow=true;scene.add(upper);paintMeshes.push(upper);
   if(riverReach)scene.add(riverReachPlants(upper.geometry,bank.geometry,surface));
  }
 
@@ -278,6 +295,7 @@ export function mountIslandRiverBanks(scene:T.Scene,sea:T.Mesh<T.PlaneGeometry,T
   stones.add(roundedIslandStone(j,true),x,-.48,z,w,w*.66,w*.81,j*.8,'#8d8574');
  }
  stones.flush('Kerikil setengah terendam di tepian sungai');
+ bank.userData.paintMeshes=paintMeshes;
  return bank;
 }
 
