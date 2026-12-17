@@ -2,8 +2,8 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {ISLAND_PLAZA} from './duplicateIslandPlazaLayout.ts';
 
-export const ISLAND_BANYAN_REVISION='konsep-lama-beringin-cabang-rapat-v1';
-export const ISLAND_BANYAN_FILE='./models/duplicate-scene/Beringin_Alun_Alun_Cabang_Rapat.glb';
+export const ISLAND_BANYAN_REVISION='konsep-lama-beringin-batang-tegas-v1';
+export const ISLAND_BANYAN_FILE='./models/duplicate-scene/Beringin_Alun_Alun_Batang_Tegas.glb';
 export const ISLAND_BANYAN_HEIGHT=5.8;
 export const ISLAND_BANYAN_TRUNK={type:'cylinder',center:[0,.76,0],radius:.95,height:1.56} as const;
 export const ISLAND_BANYAN_TARGET=[ISLAND_PLAZA.x,2.55,ISLAND_PLAZA.z] as const;
@@ -54,6 +54,7 @@ export function mountIslandBanyan(scene:T.Scene,source:T.Group,{reduced=false,sm
   node.castShadow=true;node.receiveShadow=true;
   const material=node.material as T.MeshStandardMaterial;
   if(material.alphaTest<=0||!material.map)return;
+  if(node.userData.staticClimbingPlant||material.userData.staticClimbingPlant||material.name==='VinePlane_Static')return;
   // Detached cards share one wind offset per quad, so the two triangles never tear.
   node.geometry=node.geometry.clone();
   const position=node.geometry.getAttribute('position') as T.BufferAttribute;
