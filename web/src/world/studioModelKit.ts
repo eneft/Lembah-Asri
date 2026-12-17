@@ -27,10 +27,24 @@ export async function readStudioModel(buffer:ArrayBuffer,name:string,publishable
  if(![size.x,size.y,size.z].every(Number.isFinite)||size.y<1e-4)throw Error('Model tidak memiliki ukuran yang valid.');
  return {root,clips,bounds,embeddedMaterialSlots};
 }
+/** Rendering flags live on Three.js meshes, not in an imported GLB.
+ * Leave glass and other alpha-blended surfaces out of the shadow map; MASK
+ * foliage casts through the material's original alphaTest, map and shadow side.
+ */
+function prepareStudioModelShadows(root:THREE.Object3D){
+ root.traverse(node=>{
+  if(!(node instanceof THREE.Mesh))return;
+  const materials=Array.isArray(node.material)?node.material:[node.material];
+  node.castShadow=materials.some(m=>m.visible&&(!m.transparent||m.alphaTest>0));
+  node.receiveShadow=materials.some(m=>m.visible&&(
+   m instanceof THREE.MeshStandardMaterial||m instanceof THREE.MeshLambertMaterial||
+   m instanceof THREE.MeshPhongMaterial||m instanceof THREE.MeshToonMaterial));
+ });
+}
 export function fitStudioModel(model:StudioModel,slot:StudioSlot,materialMode?:StudioMaterialMode,materialSlots?:StudioMaterialSlots):ModelKit{
  const root=clone(model.root),size=model.bounds.getSize(new THREE.Vector3()),center=model.bounds.getCenter(new THREE.Vector3()),h=slot.height/size.y;
  const x=slot.fixedSpan?slot.fixedSpan.x/Math.max(size.x,.01):h,z=slot.fixedSpan?slot.fixedSpan.z/Math.max(size.z,.01):h;
- const pivot=new THREE.Group();pivot.scale.set(x,h,z);pivot.position.set(-center.x*x,-model.bounds.min.y*h,-center.z*z);pivot.add(root);applyStudioMaterial(root,materialMode,materialSlots??model.embeddedMaterialSlots);
+ const pivot=new THREE.Group();pivot.scale.set(x,h,z);pivot.position.set(-center.x*x,-model.bounds.min.y*h,-center.z*z);pivot.add(root);applyStudioMaterial(root,materialMode,materialSlots??model.embeddedMaterialSlots);prepareStudioModelShadows(root);
  return {root,pivot,clips:model.clips,embeddedMaterialSlots:model.embeddedMaterialSlots,materials:listStudioGlbMaterials(root),footprint:{halfX:Math.max(.03,size.x*x/2),halfY:slot.height/2,halfZ:Math.max(.03,size.z*z/2)}};
 }
 export function studioPublishedModels(origin:string,modelPath='/api/model/'){
