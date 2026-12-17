@@ -4,12 +4,12 @@ import {readFileSync} from 'node:fs';
 import * as T from 'three';
 import {ISLAND_PLAZA} from '../src/world/duplicateIslandPlazaLayout.ts';
 import {banyanLeafPose,ISLAND_BANYAN_FILE,mountIslandBanyan} from '../src/world/duplicateIslandBanyan.ts';
-test('published asset is the authored leafy GLB with opaque wood and 6,352 tris',()=>{
+test('published asset is the authored leafy GLB with opaque wood and 6,328 tris',()=>{
  const glb=readFileSync(new URL('../public/'+ISLAND_BANYAN_FILE.slice(2),import.meta.url));
  assert.equal(glb.toString('ascii',0,4),'glTF');
  const doc=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
  const ps=doc.meshes[0].primitives;
- assert.equal(ps.reduce((n,p)=>n+doc.accessors[p.indices].count/3,0),6352);
+ assert.equal(ps.reduce((n,p)=>n+doc.accessors[p.indices].count/3,0),6328);
  assert.equal(doc.materials[ps[0].material].alphaMode,undefined);
  assert.equal(doc.materials[ps[1].material].alphaMode,'MASK');
 });
@@ -48,4 +48,28 @@ test('falling leaf positions are finite and terminate at the plaza ground',()=>{
   if(p.y===.043)floor++;if(p.y>1)air++;
  }
  assert.ok(floor>300&&air>300);
+});
+
+test('woody trunk, buttress roots and hanging roots share one edge-connected mesh',()=>{
+ const raw=readFileSync(new URL('../public/'+ISLAND_BANYAN_FILE.slice(2),import.meta.url));
+ const len=raw.readUInt32LE(12),start=28+len,d=JSON.parse(raw.toString('utf8',20,20+len));
+ const wood=d.meshes[0].primitives[0], p=d.accessors[wood.attributes.POSITION], ix=d.accessors[wood.indices];
+ assert.equal(ix.componentType,5123);
+ const po=start+d.bufferViews[p.bufferView].byteOffset+(p.byteOffset??0), io=start+d.bufferViews[ix.bufferView].byteOffset+(ix.byteOffset??0);
+ const key=i=>[0,4,8].map(v=>Math.round(raw.readFloatLE(po+i*12+v)*1e5)).join(',');
+ const pos=Array.from({length:p.count},(_,i)=>key(i));
+ const count=ix.count/3, neighbors=Array.from({length:count},()=>[]), edgeOwner=new Map();
+ for(let f=0;f<count;f++){
+  const corners=[0,2,4].map(v=>pos[raw.readUInt16LE(io+f*6+v)]);
+  assert.equal(new Set(corners).size,3);
+  for(let i=0;i<3;i++){
+   const edge=[corners[i],corners[(i+1)%3]].sort().join('|');
+   const other=edgeOwner.get(edge);
+   if(other!==undefined){neighbors[f].push(other);neighbors[other].push(f);}
+   else edgeOwner.set(edge,f);
+  }
+ }
+ const seen=new Set([0]), todo=[0];
+ while(todo.length)for(const n of neighbors[todo.pop()])if(!seen.has(n)){seen.add(n);todo.push(n);}
+ assert.equal(seen.size,count);
 });
