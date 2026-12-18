@@ -130,7 +130,7 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
   if(goods){
    addMarketVendor(m.add,goods,short);
    addMarketTradDetails(m.add,goods,short);
-   addMarketSign(g,goods,goods==='bumbu'?1.99:goods==='jajanan'?2.055:goods==='buah'?2.24:2.13,short?.745:1.15);
+   addMarketSign(g,goods,goods==='bumbu'?1.99:goods==='jajanan'?2.055:goods==='buah'?2.24:2.13,short?.765:1.15);
   }else for(let j=0;j<3;j++){
    const x=(j-1)*.83, color=['#d78f44','#9cae53','#bd5d46','#d0aa57'][(j+n)%4];
    m.add(box,x,.91,.24,.72,.14,.59,0,'#a67945');

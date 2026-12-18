@@ -41,7 +41,7 @@ test('all six zones form one walkable island with an open river mouth and coast'
  const scene=new THREE.Scene();
  const island=mountIsland(scene);
  const dressing=[...mountDuplicateConceptDressing(scene,true),...island.hit];
- assert.deepEqual(scene.children.filter(o=>o.name.startsWith('Los pasar')).map(o=>o.name),['Los pasar IKAN SEGAR','Los pasar SAYUR','Los pasar BUAH','Los pasar TELUR','Los pasar BUMBU','Los pasar JAJAN PASAR']);
+ assert.deepEqual(scene.children.filter(o=>o.name.startsWith('Los pasar')).map(o=>o.name),['Los pasar IKAN SEGAR','Los pasar SAYUR','Los pasar BUAH','Los pasar TELUR','Los pasar BUMBU','Los pasar JAJAN PASAR','Los pasar TAHU TEMPE','Los pasar BERAS','Los pasar KELAPA','Los pasar JAMU','Los pasar GERABAH','Los pasar KERUPUK']);
  assert.deepEqual(mountLegacyNames(),['Los pasar 1','Los pasar 2','Los pasar 3','Los pasar 4']);
  const gate=scene.getObjectByName('Gerbang bambu Pasar Desa');assert.ok(gate);
  assert.equal(gate.position.x,7);assert.ok(gate.position.z<2.2);
@@ -49,7 +49,11 @@ test('all six zones form one walkable island with an open river mouth and coast'
  const mosque=scene.getObjectByName('Masjid kampung');assert.ok(mosque);
  assert.equal(mosque.position.x,ISLAND_MOSQUE.x);
  assert.equal(mosque.position.z,ISLAND_MOSQUE.z);
- for(const market of ISLAND_VILLAGE_MARKET)assert.ok(Math.hypot(market.x-ISLAND_MOSQUE.x,market.z-ISLAND_MOSQUE.z)>14);
+ for(const [i,market] of ISLAND_VILLAGE_MARKET.entries()){
+  assert.ok(Math.hypot(market.x-ISLAND_MOSQUE.x,market.z-ISLAND_MOSQUE.z)>14);
+  for(const other of ISLAND_VILLAGE_MARKET.slice(i+1))assert.ok(Math.hypot(market.x-other.x,market.z-other.z)>2.16,'Separate shop roofs');
+  for(const u of [-1,1])for(const v of [-.76,.76])assert.ok(islandLandContains(market.x+u*Math.cos(market.yaw)+v*Math.sin(market.yaw),market.z-u*Math.sin(market.yaw)+v*Math.cos(market.yaw)),'Shop corners remain on land');
+ }
  for(const dx of [-3.08,4])for(const dz of [-2.48,4.8])assert.ok(islandLandContains(ISLAND_MOSQUE.x+dx,ISLAND_MOSQUE.z+dz));
 
  assert.ok(scene.getObjectByName('Alun-alun desa'));assert.ok(scene.getObjectByName('Rumah kepala desa'));
@@ -131,6 +135,9 @@ test('all six zones form one walkable island with an open river mouth and coast'
   walk(7,1.45,'Market junction');
   for(const [x,z] of [...path,...path.slice(0,-1).reverse()])walk(x,z,'Counter approach '+x+','+z);
  }
+ for(const [x,z] of [[7,1.45],[4.1,1.45],[1.77,1.44],[-.32,.79],[-1.39,.25],[-1.50,-.53],[-1.39,.25],[-2.65,.40],[-1.39,.25],[-.32,.79],[1.77,1.44],[4.1,1.45],[7,1.45],[10.29,1.46],[12.10,1.52],[13.24,.10],[14.05,-.25],[13.24,.10],[12.10,1.52],[10.29,1.46],[7,1.45]])walk(x,z,'New west stalls and kerupuk '+x+','+z);
+ walk(7,-5.35,'Market back branch');
+ for(const [x,z] of [[8.20,-6.50],[8.88,-6.83],[10.88,-6.89],[12.49,-6.91],[13.72,-6.89],[14.22,-5.10],[13.72,-6.89],[12.49,-6.91],[10.88,-6.89],[8.20,-6.50],[7,-5.35]])walk(x,z,'New east vendors '+x+','+z);
  walk(7,1.45,'Return to central aisle');
  assert.ok(walk(7,-11.42,'Open green between market and civic precinct').y<1.1);
  for(const [x,z] of ISLAND_PLAZA_TRAILS[0].points)walk(x,z,'Pasar–alun-alun, lewat sisi masjid '+x+','+z);

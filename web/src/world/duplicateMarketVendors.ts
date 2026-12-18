@@ -8,6 +8,12 @@ export const marketGoods={
  telur:{label:'TELUR',awning:'#ac8649',shirt:'#986d4f'},
  bumbu:{label:'BUMBU',awning:'#a55a48',shirt:'#a67250'},
  jajanan:{label:'JAJAN PASAR',awning:'#66867b',shirt:'#547a68'},
+ tempe:{label:'TAHU TEMPE',awning:'#ad8f59',shirt:'#9a714c'},
+ beras:{label:'BERAS',awning:'#a46f4c',shirt:'#729071'},
+ kelapa:{label:'KELAPA',awning:'#7b9271',shirt:'#977858'},
+ jamu:{label:'JAMU',awning:'#a47f59',shirt:'#8a6b80'},
+ gerabah:{label:'GERABAH',awning:'#9f674b',shirt:'#6d8292'},
+ kerupuk:{label:'KERUPUK',awning:'#a28151',shirt:'#986b52'},
 } as const;
 type Goods=keyof typeof marketGoods;
 const box=new T.BoxGeometry(1,1,1),oval=new T.IcosahedronGeometry(.51,0);
@@ -19,21 +25,22 @@ const tone=(i:number)=>((Math.sin(i*91.399+1.5)*42313.83)%1+1)%1;
 
 // A single reusable sign atlas. Tests and headless loaders can omit the DOM decoration.
 let signs:T.CanvasTexture|undefined;
+const goodsKeys=Object.keys(marketGoods),signRows=goodsKeys.length+1;
 export function addMarketSign(group:T.Group,goods:Goods|'pasar',y:number,z:number){
  if(typeof document==='undefined')return;
  if(!signs){
-  const c=document.createElement('canvas');c.width=256;c.height=448;
+  const c=document.createElement('canvas');c.width=256;c.height=64*signRows;
   const ctx=c.getContext('2d');if(!ctx)return;
   [...Object.values(marketGoods),{label:"PASAR DESA"}].forEach(({label},i)=>{
    const top=i*64;
    ctx.fillStyle='#633f2b';ctx.fillRect(0,top,256,64);
-   ctx.fillStyle=i===6?'#784f34':'#e1c195';ctx.fillRect(6,top+6,244,52);
-   ctx.fillStyle=i===6?'#f5dfac':'#523620';ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,128,top+33,226);
+   ctx.fillStyle=i===signRows-1?'#784f34':'#e1c195';ctx.fillRect(6,top+6,244,52);
+   ctx.fillStyle=i===signRows-1?'#f5dfac':'#523620';ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,128,top+33,226);
   });
   signs=new T.CanvasTexture(c);signs.colorSpace=T.SRGBColorSpace;signs.anisotropy=4;
  }
- const i=goods==='pasar'?6:Object.keys(marketGoods).indexOf(goods),g=new T.PlaneGeometry(goods==='pasar'?2.08:1.20,goods==='pasar'?.52:.30);
- const uv=g.getAttribute('uv');for(let j=0;j<uv.count;j++)uv.setY(j,1-(i+1)/7+uv.getY(j)/7);
+ const i=goods==='pasar'?signRows-1:goodsKeys.indexOf(goods),g=new T.PlaneGeometry(goods==='pasar'?2.08:1.20,goods==='pasar'?.52:.30);
+ const uv=g.getAttribute('uv');for(let j=0;j<uv.count;j++)uv.setY(j,1-(i+1)/signRows+uv.getY(j)/signRows);
  const mesh=new T.Mesh(g,new T.MeshBasicMaterial({map:signs,toneMapped:false}));
  mesh.name=goods==='pasar'?'Papan Pasar Desa':'Papan '+marketGoods[goods].label;mesh.position.set(0,y,z);group.add(mesh);
 }
@@ -76,6 +83,31 @@ export function addMarketVendor(add:Add,goods:Goods,short:boolean){
    }
    continue;
   }
+  if(goods==='beras'){
+   for(let k=0;k<3;k++){
+    const X=u+(k-1)*.19,Z=.28+(k%2-.5)*.11;
+    add(smooth,X,.996,Z,.205,.179,.212,k*.19,['#bda47b','#d2bc95','#baa17a'][k],(k-1)*.22);
+    add(round,X,1.082,Z,.13,.035,.143,0,'#ece2be');
+   }
+   continue;
+  }
+  if(goods==='jamu'||goods==='gerabah'){
+   for(let k=0;k<5;k++){
+    const X=u+(k%3-1)*.197,Z=.23+Math.floor(k/3)*.21;
+    if(goods==='jamu'){
+     const colors=['#9d6938','#90904a','#bf7c44'];
+     add(round,X,1.043,Z,.105,.204,.105,0,colors[(k+j)%3]);
+     add(round,X,1.171,Z,.062,.065,.062,0,'#ab8a59');
+     add(round,X,1.213,Z,.068,.025,.069,0,'#734934');
+    }else{
+     const dim=.16+.044*tone(k+j*7), clay=['#aa6748','#bc7c56','#946849'][(k+j)%3];
+     add(smooth,X,1.018,Z,dim,.19,dim,0,clay);
+     add(round,X,1.114,Z,dim*.56,.055,dim*.56,0,clay);
+     add(basketRim,X,1.143,Z,dim*.59,.16,dim*.59,0,'#c28965');
+    }
+   }
+   continue;
+  }
   for(let i=0;i<8;i++){
    const X=u+(i%4-1.5)*.150+(tone(i+j*11)-.5)*.045,Z=.28+(Math.floor(i/4)-.5)*.215;
    if(goods==='sayur'){
@@ -85,6 +117,15 @@ export function addMarketVendor(add:Add,goods:Goods,short:boolean){
    }else if(goods==='buah'){
     add(smooth,X,.995,Z,.153,.135,.15,i*.83,['#dfa045','#bd554b','#a8a245'][j]);
     add(oval,X,1.06,Z,.058,.026,.052,i*.83,'#587e40');
+   }else if(goods==='kelapa'){
+    add(oval,X,.995,Z,.20,.16,.204,i*.81,['#768d55','#92a15d','#a0a15f'][i%3],.35);
+    add(oval,X,.998,Z+.086,.064,.053,.041,0,'#71654a');
+   }else if(goods==='tempe'){
+    add(box,X,.988,Z,.144,.081,.166,i%2?.11:-.10,j?'#dfc796':'#e8dab7');
+    add(box,X,1.029,Z,.13,.018,.14,i%2?.11:-.10,j?'#a3a16a':'#d3b97f');
+   }else if(goods==='kerupuk'){
+    add(oval,X,.994,Z,.137,.144,.135,i*.64,['#e8d5a8','#e6ba85','#ecd4a3'][i%3],.27);
+    add(oval,X,1.055,Z,.115,.046,.104,i*.6,'#e9d2a0');
    }else if(goods==='bumbu'){
     add(oval,X,.975,Z,.123,.074,.17,(i%3-1)*.55,j?'#b95843':'#d1ab6d',.14);
    }else{
@@ -103,12 +144,18 @@ const roofData={
  telur:{back:2.48,front:2.17,sag:.11,skew:-.06,colors:['#c39d66','#c8a475','#b79463','#cbb385']},
  bumbu:{back:2.30,front:2.05,sag:.11,skew:.12,colors:['#9c6851','#a77157','#b07a58','#a57054']},
  jajanan:{back:2.25,front:2.12,sag:.075,skew:-.15,colors:['#6c8e81','#749489','#779385','#879a87']},
+ tempe:{back:2.25,front:2.03,sag:.09,skew:.04,colors:['#b39162','#b59d6a','#c0a775','#aa8d5e']},
+ beras:{back:2.31,front:2.06,sag:.10,skew:-.13,colors:['#a97855','#b88762','#b78662','#ba8964']},
+ kelapa:{back:2.27,front:2.14,sag:.08,skew:.07,colors:['#779168','#8e9d79','#829973','#8f9d76']},
+ jamu:{back:2.34,front:2.08,sag:.14,skew:-.10,colors:['#978a72','#a5926c','#a79873','#ae9d7b']},
+ gerabah:{back:2.26,front:2.11,sag:.06,skew:.10,colors:['#a57b57','#ad805b','#b18b63','#a77955']},
+ kerupuk:{back:2.24,front:2.07,sag:.11,skew:-.12,colors:['#a8905e','#b69d6a','#c7af77','#bda974']},
 } as const;
 
 export function addTraditionalStall(add:Add,goods:Goods,short:boolean){
  const cfg=roofData[goods],w=short?2.03:3.26,d=short?1.57:1.98,back=-.88,front=back+d,px=short?.86:1.41;
  const woody=goods==='buah'?'#90704d':'#ad8851',tie='#6b5037';
- const weaved=goods==='sayur'||goods==='bumbu'||goods==='buah';
+ const weaved=goods==='sayur'||goods==='bumbu'||goods==='buah'||goods==='beras'||goods==='tempe'||goods==='kerupuk';
  const yAt=(u:number,v:number)=>cfg.back+(cfg.front-cfg.back)*v-Math.sin(v*Math.PI)*cfg.sag+cfg.skew*u;
  const xAt=(u:number,v:number)=>w*u+cfg.skew*.8*v;
  const plate=new T.PlaneGeometry(1,1,2,5);

@@ -15,7 +15,7 @@ export const CONCEPT_MARKET=[
  {x:3.65,z:-4.3,yaw:Math.PI/2},{x:10.35,z:-4.3,yaw:-Math.PI/2},
 ];
 // Open the market around a shared dirt court. Classic layouts keep their original stalls.
-export const ISLAND_MARKET_REVISION='konsep-lama-pasar-tradisional-v2';
+export const ISLAND_MARKET_REVISION='konsep-lama-pasar-dua-belas-lapak-v3';
 export const ISLAND_VILLAGE_MARKET=[
  {x:2.9,z:-.9,yaw:Math.PI*.53,goods:'ikan',short:false},
  {x:11.1,z:-1.03,yaw:-Math.PI*.53,goods:'sayur',short:false},
@@ -23,6 +23,13 @@ export const ISLAND_VILLAGE_MARKET=[
  {x:11.45,z:-4.53,yaw:-Math.PI*.45,goods:'telur',short:false},
  {x:-1.42,z:-3.86,yaw:Math.PI*.13,goods:'bumbu',short:true},
  {x:13.86,z:-3.33,yaw:-Math.PI*.13,goods:'jajanan',short:true},
+ // Smaller family vendors sit in the two wings rather than across the thoroughfare.
+ {x:-2.65,z:-1.18,yaw:Math.PI*.35,goods:'tempe',short:true},
+ {x:-3.61,z:1.15,yaw:Math.PI*.75,goods:'beras',short:true},
+ {x:9.56,z:-8.04,yaw:-Math.PI*.22,goods:'kelapa',short:true},
+ {x:12.33,z:-8.06,yaw:Math.PI*.04,goods:'jamu',short:true},
+ {x:15.65,z:-5.58,yaw:-Math.PI*.30,goods:'gerabah',short:true},
+ {x:15.24,z:-.80,yaw:-Math.PI*.37,goods:'kerupuk',short:true},
 ] as const;
 export const ISLAND_MARKET_COURT={points:[[7,1.25],[6.91,.24],[6.95,-2.16],[7.02,-4.63],[7,-5.8]] as [number,number][],width:4.17,level:.012};
 export const CONCEPT_MOSQUE={x:7,z:-14.6};
@@ -56,6 +63,9 @@ export const ISLAND_VILLAGE_LANES=[
  ISLAND_MARKET_COURT,
  {points:[[4.1,1.44],[1.77,1.44],[-.32,.79],[-1.06,-2.70]] as [number,number][],width:.94,level:.012},
  {points:[[10.29,1.46],[12.10,1.52],[13.24,.10],[13.49,-2.25]] as [number,number][],width:.94,level:.012},
+ {points:[[-.32,.79],[-1.49,.24],[-2.45,.51],[-2.83,.18]] as [number,number][],width:.77,level:.012},
+ {points:[[7,-5.54],[8.64,-6.87],[11.62,-6.86],[13.78,-6.89],[14.58,-5.18]] as [number,number][],width:.89,level:.012},
+ {points:[[13.24,.10],[14.08,-.29]] as [number,number][],width:.70,level:.012},
 ];
 export const ISLAND_KAMPUNG_REVISION='konsep-lama-pasar-permukiman-terpisah-v1';
 export const ISLAND_KAMPUNG_LANES:{points:[number,number][];width:number;hill?:boolean}[]=[
