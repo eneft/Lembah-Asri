@@ -26,9 +26,59 @@ export function riverX(z:number){
 }
 export const riverWidth=(z:number)=>2.28+.34*Math.cos(z*.23)+s(28,46,z)*1.74;
 export const waterY=(z:number)=>z<FALLS_TOP?LAKE_Y:z<FALLS_BOTTOM?LAKE_Y-13.70*s(FALLS_TOP,FALLS_BOTTOM,z):.95-.95*s(FALLS_BOTTOM,45,z);
-export function lakeRadius(x:number,z:number){
+// The rim path follows a broader curve than the water. Keep the two
+// banks separate at the outlet. Angles run from east around the north.
+export const rimStart=.97,rimEnd=1.72-2*Math.PI;
+function rimScale(a:number){
+ return 1+.046*Math.cos(3*a+.5)+.024*Math.sin(5*a-.6);
+}
+export function rimPoint(a:number,offset=0):Point{
+ const k=rimScale(a),v=Math.sin(a)*(10.95*k+offset);
+ return [14+Math.cos(a)*(14.2*k+offset)-.18*v,-28+v];
+}
+export function rimDistance(x:number,z:number){
+ const u=(x-14+.18*(z+28))/14.2,v=(z+28)/10.95,a=Math.atan2(v,u);
+ return (Math.hypot(u,v)-rimScale(a))*12.4;
+}
+// Preserve the original grove selection and random sequence outside Area 4.
+export function groveRadius(x:number,z:number){
  const u=(x-LAKE[0]+.32*(z-LAKE[1]))/11.8,v=(z-LAKE[1])/8.6,a=Math.atan2(v,u);
  return Math.hypot(u,v)/(1+.05*Math.sin(a*3+.35)+.047*Math.cos(a*5-.2)+.025*Math.sin(a*8));
+}
+export function lakeRadius(x:number,z:number){
+ const u=(x-14+.18*(z+28))/14.2,v=(z+28)/10.95,a=Math.atan2(v,u);
+ const coves=.043*Math.sin(4*a+.8)+.029*Math.cos(7*a)+.018*Math.sin(11*a-.5)+.009*Math.cos(17*a);
+ return Math.hypot(u,v)/(rimScale(a)-.215+coves);
+}
+
+// A single continuous escarpment. Faults lean independently and dissipate
+// into the apron. The rounded shoulders between them vary in span and relief.
+const faults=[
+ [-5,.18,.78],[-1.3,-.36,1.13],[1.1,-.12,.78],[5.4,.58,1.28],
+ [8.3,-.31,.93],[10.15,.26,1.21],[13.8,-.23,.88],
+ [16.4,.32,1.06],[19.9,-.49,1.27],[22.4,.14,.84],
+ [26.6,.56,1.39],[29.8,-.29,.86],[34,.12,.98]
+];
+export function faultDepth(x:number,z:number){
+ if(x< -6||x>33||z< -19||z> -11.8)return 0;
+ const rise=1-s(-15.9,-11.8,z);
+ let seam=0;
+ for(const [at,lean,depth] of faults){
+  const d=(x-at-lean*(rise-.5)-.06*Math.sin(z*1.7+at))/(.12+.44*rise);
+  seam+=depth/(1+d*d);
+ }
+ return seam*rise;
+}
+function cliffHeight(x:number,z:number,base:number){
+ const influence=s(-6,-1,x)*(1-s(27,33,x))*s(-20,-17.5,z)*(1-s(-12.4,-9.5,z));
+ if(!influence)return base;
+ const seam=faultDepth(x,z);
+ const ridge=-14.75+.52*Math.cos(.48*x)+.29*Math.sin(.93*x+.6)+.12*Math.sin(x*2.21);
+ const plane=z-ridge+seam;
+ const crown=15.6+.36*Math.cos(x*1.31)+.21*Math.sin(2.2*x)-.62*seam;
+ const toe=5.96+.14*Math.sin(x*.78)-2.9*(1-s(2,6,Math.abs(x-riverX(z))));
+ const wall=crown-(crown-toe)*(.82*s(-.81,1.18,plane)+.18*s(-.6,3.63,z+14.6));
+ return base+(wall-base)*influence;
 }
 // Regional headlands and coves, then small alternating exposed rock faces.
 export function coast(x:number,z:number){
@@ -65,7 +115,7 @@ export function pathDistance(x:number,z:number,points:readonly Point[]){
  }
  return d;
 }
-const ascentY=[1.42,1.68,2.42,3.93,5.46,6.91,8.43,10.09,11.68,13.23,14.23,15.34];
+const ascentY=[1.42,1.68,2.42,3.93,5.46,6.91,8.43,10.09,11.68,13.23,15.23,15.34];
 function ascentProfile(x:number,z:number){
  const points=ROUTES[6].points;let d=Infinity,y=0;
  for(let i=1;i<points.length;i++){
@@ -98,11 +148,17 @@ export function terrainHeight(x:number,z:number){
  const roughness=s(3.0,8.2,y);
  y+=roughness*(.22*Math.sin(.82*x+.37*z)+.13*Math.sin(1.63*x-.74*z)+.23*Math.cos(x*.43-z*.69));
  if(x>24){const {d,y:h}=ascentProfile(x,z);y+=(h-y)*(1-s(1.27,4.5,d));}
- // Irregular shallows and a true basin cut into the high shelf.
- if(pond<1.055)y+=(LAKE_Y-2.25+3.12*s(.60,1.02,pond)-y)*(1-s(1.00,1.055,pond));
- if(pond>.986&&pond<1.29){
-  const lip=LAKE_Y+.36+1.27*s(1.0,1.10,pond)+.65*Math.sin(.26*x+.58*z)**2;
-  y+=(Math.max(y,lip)-y)*(1-s(1.13,1.29,pond))*s(.986,1.018,pond);
+ if(x> -7.5&&x<34&&z< -9.4){
+  const d=rimDistance(x,z);
+  const trail=15.43+.17*Math.sin(.52*x+.28*z)+.15*Math.cos(.75*z);
+  const shelf=trail+.13*Math.sin(1.42*x+.68*z)*s(.82,1.7,Math.abs(d));
+  y+=(shelf-y)*(1-s(d>0?1.96:1.18,3.95,Math.abs(d)));
+  if(d>1.18)y+=(cliffHeight(x,z,y)-y)*s(1.18,2.42,d);
+
+  if(pond<1.15){
+   const bank=LAKE_Y-2.18+2.53*s(.58,1.035,pond);
+   y+=(bank-y)*(1-s(.94,1.15,pond));
+  }
  }
  // Level the house and garden pad before the route descends to the village.
  const yard=Math.hypot((x+34)/7.7,(z+21)/8.0);
@@ -114,7 +170,10 @@ export function terrainHeight(x:number,z:number){
  }
  if(z>=-26&&r<w+2.6){
   const bed=waterY(z)-(z< -13?1.12:.91);
-  y=bed+(y-bed)*s(w*.76,w+2.6,r);
+  const lip=s(-23,-20,z)*(1-s(FALLS_BOTTOM,-12.8,z));
+  const bank=y+lip*Math.max(0,waterY(z)+.49-y);
+  const pool=s(FALLS_BOTTOM-.15,-13.35,z)*(1-s(-13.35,-9.8,z));
+  y=bed+(bank-bed)*s(w*(.76-.16*lip)+1.08*pool,w+2.6-2.32*lip,r);
  }
  if(Math.abs(z-10)<2.2&&Math.abs(x-16)>3){
   const foot=(1-s(1.1,2.2,Math.abs(z-10)))*(1-s(4.4,7,Math.abs(x-16)));
@@ -130,6 +189,10 @@ export function terrainHeight(x:number,z:number){
  if(x>38&&z>29&&z<DOCK.min)y+=(DOCK.y-y)*dockRamp*s(29,DOCK.min,z);
  if(z>33.5&&r<w+1.5)y=Math.min(y,-.56+2.25*s(w*.89,w+1.50,r));
  if(x>24&&n<1&&pond>1.01){const {d,y:h}=ascentProfile(x,z);y+=(h-y)*(1-s(1.05,2.13,d));}
+ if(x>23&&x<32&&z< -26&&z> -34){
+  const join=1-s(1.1,2.45,Math.hypot(x-27,z+30));
+  y+=(15.34-y)*join;
+ }
  return y;
 }
 export function walkSurface(x:number,z:number):number|null{

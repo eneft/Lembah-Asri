@@ -2,7 +2,7 @@ import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
-import {FALLS_TOP,FALLS_BOTTOM,LAKE,LAKE_Y,ROUTES,coast,lakeRadius,pathDistance,riverWidth,riverX,terrainHeight,waterY} from './konsepLimaAreaLayout.ts';
+import {FALLS_TOP,FALLS_BOTTOM,LAKE,LAKE_Y,ROUTES,areaAt,rimDistance,rimPoint,coast,lakeRadius,pathDistance,riverWidth,riverX,terrainHeight,waterY} from './konsepLimaAreaLayout.ts';
 
 const noise=(seed:number)=>T.MathUtils.euclideanModulo(Math.sin(seed*63.51+9.265)*41772.2,1);
 const path=ROUTES[6];
@@ -22,30 +22,44 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture){
  const plantColors=['#648637','#819842','#99ac50','#749440'];
  for(let i=0;i<1450;i++){
   const x=-10+noise(i+810)*58,z=-41+noise(i+3051)*42,y=terrainHeight(x,z);
-  if(y<2.5||lakeRadius(x,z)<.995||coast(x,z)>.952||pathDistance(x,z,path.points)<path.half+.42||
+  if(Math.abs(rimDistance(x,z))<1.18||y<2.5||lakeRadius(x,z)<.995||coast(x,z)>.952||pathDistance(x,z,path.points)<path.half+.42||
      (z>=-23&&Math.abs(x-riverX(z))<riverWidth(z)+.68))continue;
   const slope=Math.hypot(terrainHeight(x+.5,z)-terrainHeight(x-.5,z),terrainHeight(x,z+.5)-terrainHeight(x,z-.5));
   if(slope>1.05||noise(i+912)>.66+.21*Math.sin(x*.47+z*.22))continue;
   const count=slope>.38?9:6,size=(.65+.65*noise(i+46))*(slope>.38?1.18:1);
   for(let j=0;j<count;j++){
    const turn=j*2.4+i*.9,r=.3*size*noise(i*17+j+4),px=x+r*Math.cos(turn),pz=z+r*Math.sin(turn);
-   grass.add(blade,px,terrainHeight(px,pz)-.05,pz,size,size*(.62+.55*noise(i*13+j)),size,turn,plantColors[(i+j)%4]);
+   const high=areaAt(px,pz)===4;
+   if(high&&Math.abs(terrainHeight(px,pz+.22)-terrainHeight(px,pz-.22))>.32)continue;
+   grass.add(blade,px,terrainHeight(px,pz)-.05,pz,high?size*.52:size,size*(.62+.55*noise(i*13+j)),size,turn,plantColors[(i+j)%4]);
+  }
+ }
+ // One blade geometry, rooted individually along both edges of the trail.
+ for(let i=0;i<1500;i++){
+  const [cx,cz]=rimPoint(2*Math.PI*i/1500,(i%2?1:-1)*(1.27+.61*noise(i+712)));
+  if((cz> -25&&Math.abs(cx-riverX(cz))<3.55)||pathDistance(cx,cz,path.points)<1.3)continue;
+  for(let j=0;j<6;j++){
+   const id=i*6+j,x=cx+.26*(noise(id)-.5),z=cz+.25*(noise(id+834)-.5),y=terrainHeight(x,z);
+   if(y<LAKE_Y+.05||Math.abs(rimDistance(x,z))<1.13)continue;
+   if(Math.abs(terrainHeight(x,z+.28)-terrainHeight(x,z-.28))>.36||
+      Math.abs(terrainHeight(x+.28,z)-terrainHeight(x-.28,z))>.36)continue;
+   grass.add(blade,x,y-.085,z,.52,.62+.52*noise(id+525),1,6.28*noise(id+372),plantColors[i%4]);
   }
  }
  grass.flush('Rumpun pendek di undakan');
  // Irregular groups follow the submerged basin contour; leave open stretches
  // of shore between groups and keep the outlet and uphill path clear.
- for(let i=0;i<78;i++){
-  const a=i*2*Math.PI/78+(noise(i+41)-.5)*.045,dx=Math.cos(a)*11.8,dz=Math.sin(a)*8.6;
+ for(let i=0;i<107;i++){
+  const a=i*2*Math.PI/107+(noise(i+41)-.5)*.045,dx=Math.cos(a)*11.8,dz=Math.sin(a)*8.6;
   if(Math.sin(3*a+.5)+.65*Math.cos(7*a)<-.55)continue;
   let low=.45,high=1.6;
   for(let k=0;k<12;k++){const m=(low+high)/2;
    if(terrainHeight(LAKE[0]+dx*m,LAKE[1]+dz*m)<LAKE_Y)low=m;else high=m;
   }
   const t=low+(noise(i+736)-.34)*.055,x=LAKE[0]+dx*t,z=LAKE[1]+dz*t;
-  if((z>-24&&Math.abs(x-riverX(z))<riverWidth(z)+.65)||pathDistance(x,z,path.points)<path.half+.8)continue;
-  const w=.45+noise(i+674)*1.17;
-  stone.add(roundedIslandStone(i,true),x,terrainHeight(x,z)+w*.03,z,w,w*.62,w*.78,a+.46,'#998971');
+  if(rimDistance(x,z)> -1.65||(z>-24&&Math.abs(x-riverX(z))<riverWidth(z)+.65)||pathDistance(x,z,path.points)<path.half+.8)continue;
+  const w=.42+noise(i+674)*1.41;
+  stone.add(roundedIslandStone(i,true),x,terrainHeight(x,z)-w*.055,z,w,w*.62,w*.78,a+.46,'#998971');
  }
  for(const [i,[x,z,w]] of plungeStones.entries()){
   stone.add(roundedIslandStone(i),x,waterY(z)-.06,z,w*1.42,w,w*1.27,i*2.44,'#817e6e');
@@ -54,37 +68,60 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture){
  if(rock)applyIslandRockArt(rock.material as T.MeshStandardMaterial,stoneTile,true,true);
 }
 
-// Two eroded lips tie the spillway to the shelf where the old terrain is
-// below the headwater level. The outside vertices terminate inside the slope.
-export function addSpillwayBanks(scene:T.Scene,ground:T.Material){
- const positions:number[]=[],indices:number[]=[];
- for(const side of [-1,1]){
-  const base=positions.length/3,steps=42;
-  for(let i=0;i<=steps;i++){
-   const z=-23+10*i/steps,cx=riverX(z),w=riverWidth(z);
-   const capture=T.MathUtils.smoothstep(z,-23,-20.2)*(1.-T.MathUtils.smoothstep(z,FALLS_BOTTOM,-13));
-   const stream=waterY(z),jag=.14*Math.sin(z*1.73+side)+.08*Math.sin(z*3.8-side);
-   const shoulder=.48+.30*Math.sin(z*.74+side);
-   const sections=[[w-.32+jag,-.52],[w+.10+jag,.40],[w+shoulder+.28,.62],[w+1.46,.30],[w+2.46,-.4]];
-   for(const [j,[d,rise]] of sections.entries()){
-    const x=cx+side*d,land=terrainHeight(x,z);
-    const y=j===4?land-.28:T.MathUtils.lerp(land-.32,Math.max(land-.12,stream+rise),capture);
-    positions.push(x,y,z);
-   }
-   if(!i)continue;
-   for(let j=0;j<4;j++){
-    const a=base+(i-1)*5+j,b=a+1,c=a+5,d=c+1;
-    if(side===1)indices.push(a,c,b,b,c,d);else indices.push(a,b,c,b,d,c);
+// Subdivide only the highland cells. Neighbours share all edge samples,
+// including where the dense patch meets the original 60 cm grid.
+export function highlandGrid(){
+ const ground=new T.PlaneGeometry(126,103,208,172).rotateX(-Math.PI/2);
+ const positions=Array.from(ground.getAttribute('position').array);
+ const indices:number[]=[],samples=new Map<number,number>();
+ const stride=209;
+ function vertex(i:number,j:number){
+  if(i%4===0&&j%4===0)return (j*stride+i)/4;
+  const key=j*stride*4+i;
+  const existing=samples.get(key);
+  if(existing!==undefined)return existing;
+  const id=positions.length/3;
+  samples.set(key,id);
+  positions.push(126*(i/832-.5),0,103*(j/688-.5));
+  return id;
+ }
+ // The fall uses 15 cm spacing. Keep the standard grid beyond the walls.
+ const dense=(i:number,j:number)=>i>=96&&i<157&&j>=53&&j<69;
+ for(let j=0;j<172;j++)for(let i=0;i<208;i++){
+  const u=i*4,v=j*4;
+  const edges=[dense(i-1,j),dense(i,j+1),dense(i+1,j),dense(i,j-1)];
+  if(!dense(i,j)&&edges.some(Boolean)){
+   const corners=[[u,v],[u,v+4],[u+4,v+4],[u+4,v],[u,v]];
+   const center=vertex(u+2,v+2);
+   edges.forEach((split,k)=>{
+    const [x,z]=corners[k],[endX,endZ]=corners[k+1],step=split?1:4;
+    const point=(t:number)=>vertex(x+(endX-x)*t/4,z+(endZ-z)*t/4);
+    for(let t=0;t<4;t+=step)indices.push(center,point(t),point(t+step));
+   });
+  }else{
+   const step=dense(i,j)?1:4;
+   for(let a=u;a<u+4;a+=step)for(let b=v;b<v+4;b+=step){
+    const tl=vertex(a,b),bl=vertex(a,b+step),br=vertex(a+step,b+step),tr=vertex(a+step,b);
+    indices.push(tl,bl,tr,bl,br,tr);
    }
   }
  }
+ ground.setIndex(indices);
+ ground.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ ground.deleteAttribute('uv');
+ ground.deleteAttribute('normal');
+ return ground;
+}
+
+export function addOuterLedges(scene:T.Scene,ground:T.Material){
+ const positions:number[]=[],indices:number[]=[];
  // Broken bedrock ledges follow the local contour. Each wedge starts and
  // ends below grade, with a weathered top and a short, steeper exposed face.
  for(let i=0;i<150;i++){
   const x=-8+noise(41+i)*51,z=-35+noise(306+i)*26;
   const gx=terrainHeight(x+.5,z)-terrainHeight(x-.5,z),gz=terrainHeight(x,z+.5)-terrainHeight(x,z-.5);
   const slope=Math.hypot(gx,gz),length=1.35+noise(i+468)*1.45;
-  if(slope<1.05||terrainHeight(x,z)<3.7||coast(x,z)>.91||lakeRadius(x,z)<1.08||
+  if(areaAt(x,z)===4||slope<1.05||terrainHeight(x,z)<3.7||coast(x,z)>.91||lakeRadius(x,z)<1.08||
      (z>-25&&Math.abs(x-riverX(z))<riverWidth(z)+length+1.5)||pathDistance(x,z,path.points)<path.half+length+1)continue;
   const dx=-gx/slope,dz=-gz/slope,base=positions.length/3;
   for(let j=0;j<5;j++){
@@ -103,16 +140,17 @@ export function addSpillwayBanks(scene:T.Scene,ground:T.Material){
  }
  const geo=new T.BufferGeometry(),count=positions.length/3;
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geo.setAttribute('layoutJoint',new T.BufferAttribute(new Float32Array(count),1));
  geo.setAttribute('layoutTrail',new T.BufferAttribute(new Float32Array(count).fill(2.4),1));
  geo.setAttribute('layoutBeach',new T.BufferAttribute(new Float32Array(count),1));
  geo.setIndex(indices);geo.computeVertexNormals();
- const mesh=new T.Mesh(geo,ground);mesh.name='Bahu batu ambang telaga';mesh.receiveShadow=true;scene.add(mesh);
+ const mesh=new T.Mesh(geo,ground);mesh.name='Batu di luar perbukitan';mesh.receiveShadow=true;scene.add(mesh);
 }
 
 // Use the existing ground triangles as the rock mass, making short, eroded
 // bedding planes on steep faces. The small offsets taper to zero on the path.
 export function terraceFaceOffset(x:number,y:number,z:number,slope:number){
- if(y<2.5||z>2||x< -12||lakeRadius(x,z)<1.045||coast(x,z)>.95||slope<.52)return 0;
+ if(areaAt(x,z)===4||y<2.5||z>2||x< -12||lakeRadius(x,z)<1.045||coast(x,z)>.95||slope<.52)return 0;
  if(z>FALLS_TOP-6&&Math.abs(x-riverX(z))<riverWidth(z)+2.6)return 0;
  const clear=T.MathUtils.smoothstep(pathDistance(x,z,path.points),path.half+.5,path.half+1.8);
  const bedding=y*.54+x*.052+.14*Math.sin(z*.52)+.18*Math.sin(x*.39+z*.23);
