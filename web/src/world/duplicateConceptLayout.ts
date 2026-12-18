@@ -21,6 +21,11 @@ export const ISLAND_VILLAGE_MARKET=[
 ];
 export const ISLAND_MARKET_COURT={points:[[7,1.25],[6.91,.24],[6.95,-2.16],[7.02,-4.63],[7,-5.8]] as [number,number][],width:4.17,level:.012};
 export const CONCEPT_MOSQUE={x:7,z:-14.6};
+// The hill-side civic precinct is separate from the river market, with its own yard.
+export const ISLAND_MOSQUE_REVISION='konsep-lama-masjid-terpisah-v1';
+export const ISLAND_MOSQUE={x:-2.0,z:-18.35};
+export const ISLAND_MOSQUE_ACCESS:[number,number][]=[[3.45,-14.28],[1.94,-13.75],[.18,-13.94],[-1.35,-14.39],[-2,-15.16]];
+export const ISLAND_MOSQUE_COURT:[number,number][]=[[-2,-13.25],[-2,-14.19],[-2,-15.31]];
 export const CONCEPT_PEN={x:11.15,z:14.05};
 export const CONCEPT_VILLAGE_HOMES=[
  {x:1.75,z:-7.65,yaw:.80,scale:1.07},{x:12.5,z:-7.6,yaw:-.79,scale:.98},
@@ -40,7 +45,11 @@ export const CONCEPT_LANES:{points:[number,number][];width:number;level?:number}
  {points:[[4.9,-6.2],[2,-8],[-2.6,-12.26],[-5.9,-14],[-11.68,-14.8]],width:1.06},
 ];
 // Preserve the old scene; replace its short house spurs only on the expanded island.
-export const ISLAND_VILLAGE_LANES=[...CONCEPT_LANES.slice(0,4),ISLAND_MARKET_COURT];
+export const ISLAND_VILLAGE_LANES=[
+ ...CONCEPT_LANES.slice(0,3),
+ {points:[[7,2.55],[7,1.22],[7,-.6],[7,-3],[7,-5.45],[6.99,-7.98],[6.18,-9.20],[5.35,-10.43]] as [number,number][],width:1.32},
+ ISLAND_MARKET_COURT,
+];
 export const ISLAND_KAMPUNG_REVISION='konsep-lama-pasar-permukiman-terpisah-v1';
 export const ISLAND_KAMPUNG_LANES:{points:[number,number][];width:number;hill?:boolean}[]=[
  {points:[[-5.7,-6.3],[-8.1,-6.8],[-11.2,-6.4],[-14.55,-6.05],[-17.35,-6.4],[-20.55,-5.6],[-23.75,-4.65]],width:.94,hill:true},

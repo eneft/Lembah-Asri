@@ -37,7 +37,7 @@ import shapes from './duplicateSceneColliders.json';
 import hill from './duplicateSceneHill.json';
 import {duplicateAssetNames,duplicatePlacements,DUPLICATE_RIVER,DUPLICATE_SPAWN,DUPLICATE_WORLD} from './duplicateSceneLayout.ts';
 import {classicPlacements, CONCEPT_SPAWN,CONCEPT_WORLD,CONCEPT_RIVER,CONCEPT_LANES} from './duplicateConceptLayout.ts';
-import {ISLAND_KAMPUNG_REVISION,ISLAND_VILLAGE_LANES,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
+import {ISLAND_KAMPUNG_REVISION,ISLAND_MOSQUE_REVISION,ISLAND_VILLAGE_LANES,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
 import {mountDuplicateConceptDressing} from './duplicateConceptDressing.ts';
 import {inLakeDeepWater} from './duplicateIslandLake.ts';
 import {FISHING_VILLAGE_START,ISLAND_LAKE_TRAIL,ISLAND_LAKE_TRAIL_WIDTH,ISLAND_NORTH_PATH,ISLAND_NORTH_PATH_WIDTH,ISLAND_TRAILS,ISLAND_WORLD,hillHeight} from './duplicateIslandLayout.ts';
@@ -351,6 +351,7 @@ export async function mountDuplicateScene(root:HTMLElement){
    host.dataset.islandClinic=ISLAND_CLINIC_REVISION;
    host.dataset.islandPlaza=ISLAND_PLAZA_REVISION;
    host.dataset.islandVillageLayout=ISLAND_KAMPUNG_REVISION;
+   host.dataset.islandMosqueLayout=ISLAND_MOSQUE_REVISION;
    if(islandTools){
     for(const [i,h] of island.fishingHouses.entries())studioSlots.push(islandTools.createFishingHouseSlot(h.visual,h.hit,i));
     studioSlots.push(islandTools.createVillageClinicSlot(island.clinic.building,island.clinic.hits));

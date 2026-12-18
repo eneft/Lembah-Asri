@@ -2,7 +2,7 @@ import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {CONCEPT_BRIDGE_X,CONCEPT_MARKET,ISLAND_VILLAGE_MARKET,CONCEPT_MOSQUE,CONCEPT_PEN,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
+import {CONCEPT_BRIDGE_X,CONCEPT_MARKET,ISLAND_VILLAGE_MARKET,ISLAND_MOSQUE,CONCEPT_MOSQUE,CONCEPT_PEN,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
 
 export type HitBox={x:number;y:number;z:number;hx:number;hy:number;hz:number;yaw:number};
 function hash(i:number){const v=Math.sin(31.879*i+.89)*28119.813;return v-Math.floor(v);}
@@ -55,7 +55,7 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
   }
   if(i%2===0)stones.add(shape(i),x,-.018,z+(z<5?-.205:.204),.69,.17,.49,hash(i)*6,palette.stone[(i+2)%6]);
  }
- for(const [X,Z,W,L] of [[6.95,.68,1.09,.58],[3.75,-2.39,1.15,.48],[10.3,-2.39,1.15,.48],[-7.5,14.20,1.36,.55],[.6,14.95,2.0,.56],[5.45,13.52,.77,1.02],[7,9.90,1.09,.55],[7,-5.8,1.22,.62],[7,-10.55,1.86,.89]]){
+ for(const [X,Z,W,L] of [[6.95,.68,1.09,.58],[3.75,-2.39,1.15,.48],[10.3,-2.39,1.15,.48],[-7.5,14.20,1.36,.55],[.6,14.95,2.0,.56],[5.45,13.52,.77,1.02],[7,9.90,1.09,.55],[7,-5.8,1.22,.62],[fullIsland?ISLAND_MOSQUE.x:7,fullIsland?ISLAND_MOSQUE.z+4.1:-10.55,1.86,.89]]){
   for(let a=-W;a<=W;a+=.43)for(let b=-L;b<=L;b+=.36){
    const k=Math.round((a+W)*100+(b+L)*33+X*13);
    const feathered=fullIsland&&Z>8.5;
@@ -139,7 +139,7 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
   }
  }
  // Kampung focal point: a Javanese tiered prayer hall around a shared forecourt.
- const {x:mx,z:mz}=CONCEPT_MOSQUE;
+ const {x:mx,z:mz}=fullIsland?ISLAND_MOSQUE:CONCEPT_MOSQUE;
  const mosque=new T.Group();mosque.name='Masjid kampung';mosque.position.set(mx,0,mz);scene.add(mosque);
  const b=batch(mosque);
  b.add(box,0,.105,0,5.84,.21,4.94,0,'#9e9584');
@@ -170,12 +170,12 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
  hit.push({x:mx+3.46,y:2.22,z:mz-1.06,hx:.37,hy:2.22,hz:.37,yaw:0});
  // Stony forecourt edges, potted flowers, and two shade posts by the plaza.
  for(const side of [-1,1]){
-  const x=7+side*2.65;
+  const x=mx+side*2.65;
   for(let k=0;k<10;k++){
-   const z=-8.55-k*.24;
+   const z=mz+(fullIsland?4.95:6.05)-k*.24;
    stones.add(shape(k),x+(hash(k+17)-.5)*.16,.052,z,.27,.14,.34,hash(k)*6,palette.stone[k%6]);
   }
-  const X=7+side*2.09,Z=-6.04;
+  const X=mx+side*2.09,Z=mz+(fullIsland?4.75:8.56);
   stat.add(reed,X,.99,Z,.11,1.98,.11,0,'#805632');
   stat.add(box,X,1.85,Z,.28,.29,.28,0,'#dec67f');
   stat.add(box,X,2.02,Z,.37,.09,.37,Math.PI/4,'#734a31');

@@ -1,6 +1,6 @@
 import {ISLAND_PLAZA_COAST,ISLAND_PLAZA_TRAILS} from './duplicateIslandPlazaLayout.ts';
 import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
-import {classicPlacements,ISLAND_KAMPUNG_HOMES,ISLAND_KAMPUNG_LANES} from './duplicateConceptLayout.ts';
+import {classicPlacements,ISLAND_KAMPUNG_HOMES,ISLAND_KAMPUNG_LANES,ISLAND_MOSQUE,ISLAND_MOSQUE_ACCESS,ISLAND_MOSQUE_COURT} from './duplicateConceptLayout.ts';
 import {lakeRadius} from './duplicateIslandLake.ts';
 import {nearestHeadwater,watershedHeight} from './duplicateIslandWatershed.ts';
 
@@ -108,6 +108,8 @@ export function riceLaneSection(z:number){
 }
 export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
  ...FISHING_TRAILS,...ISLAND_PLAZA_TRAILS,...ISLAND_KAMPUNG_LANES,
+ {points:ISLAND_MOSQUE_ACCESS,width:.86,hill:true},
+ {points:ISLAND_MOSQUE_COURT,width:2.0,hill:true},
  {points:[[7,21.8],[7.35,25],[7.0,28.1],[7,30.96]],width:1.55},
  {points:[[7,24],[12.1,23.25],[17,22.45],[21.6,21.6],[25.3,21.03]],width:1.05},
  {points:[[7,.95],[10.4,1.61],[15.4,.66],[16.8,-3.1],[18.65,-5.9],[19.85,-8.08],[18.70,-10.5]],width:1.05},
@@ -125,7 +127,13 @@ export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
  if(p.asset==='Batu_Sungai')return p.x>=-17;
  if(p.z<-16&&p.x>=14&&p.x<=27&&p.z>=-26&&['Pohon_Besar','Kelompok_Pohon_Jauh'].includes(p.asset))return false;
  return islandLandContains(p.x,p.z)&&clearHeadwater(p.x,p.z);
-}).map(p=>({...p,y:p.y+hillHeight(p.x,p.z)}));
+}).map(p=>{
+ // Keep the grove beside the mosque, not intersecting the roof.
+ if(p.asset==='Kelompok_Pohon_Jauh'&&p.x===-3&&p.z===-19){
+  const x=ISLAND_MOSQUE.x-4.9,z=ISLAND_MOSQUE.z+.28;return {...p,x,z,y:p.y+hillHeight(x,z)};
+ }
+ return {...p,y:p.y+hillHeight(p.x,p.z)};
+});
 function clearHeadwater(x:number,z:number){
  if(lakeRadius(x,z)<1.025)return false;
  if(x>-16.6||z< -35.2||z>-.4)return true;

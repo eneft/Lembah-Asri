@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import R from "../node_modules/@dimforge/rapier3d-compat/rapier.es.js";
-import {CONCEPT_SPAWN,CONCEPT_MOSQUE,ISLAND_KAMPUNG_HOMES,ISLAND_KAMPUNG_LANES,ISLAND_VILLAGE_MARKET} from '../src/world/duplicateConceptLayout.ts';
+import {CONCEPT_SPAWN,ISLAND_MOSQUE,ISLAND_MOSQUE_ACCESS,ISLAND_KAMPUNG_HOMES,ISLAND_KAMPUNG_LANES,ISLAND_VILLAGE_MARKET} from '../src/world/duplicateConceptLayout.ts';
 import {FISHING_TRAILS,FISHING_VILLAGE,ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,ISLAND_LAKE_TRAIL,islandLandContains,islandPlacements} from '../src/world/duplicateIslandLayout.ts';
 import {ISLAND_CLINIC,ISLAND_CLINIC_TRAIL,ISLAND_HEAD_HOUSE,ISLAND_PLAZA,ISLAND_PLAZA_RING,ISLAND_PLAZA_TRAILS,VILLAGE_EAST_LINK} from '../src/world/duplicateIslandPlazaLayout.ts';
 import {createVillageClinicSlot,createVillageHeadHouseSlot} from '../src/world/duplicateIslandStudio.ts';
@@ -16,7 +16,7 @@ test('the market and mosque have an open foreground, and all nine homes sit on s
  assert.equal(homes.length,9);
  for(const [index,h] of ISLAND_KAMPUNG_HOMES.entries()){
   assert.ok(homes.some(p=>p.x===h.x&&p.z===h.z));
-  for(const m of [...ISLAND_VILLAGE_MARKET,CONCEPT_MOSQUE])assert.ok(Math.hypot(h.x-m.x,h.z-m.z)>6.5);
+  for(const m of [...ISLAND_VILLAGE_MARKET,ISLAND_MOSQUE])assert.ok(Math.hypot(h.x-m.x,h.z-m.z)>6.5);
   for(const p of ISLAND_KAMPUNG_HOMES.slice(index+1))assert.ok(Math.hypot(h.x-p.x,h.z-p.z)>4.35);
   const c=Math.cos(h.yaw),s=Math.sin(h.yaw);
   for(const u of [-2.15,2.15])for(const v of [-1.9,1.9]){
@@ -35,7 +35,12 @@ test('all six zones form one walkable island with an open river mouth and coast'
  const dressing=[...mountDuplicateConceptDressing(scene,true),...island.hit];
  assert.equal(scene.children.filter(o=>o.name.startsWith('Los pasar')).length,4);
  assert.equal(scene.children.filter(o=>o.name==='Perahu nelayan').length,2);
- assert.ok(scene.getObjectByName('Masjid kampung'));
+ const mosque=scene.getObjectByName('Masjid kampung');assert.ok(mosque);
+ assert.equal(mosque.position.x,ISLAND_MOSQUE.x);
+ assert.equal(mosque.position.z,ISLAND_MOSQUE.z);
+ for(const market of ISLAND_VILLAGE_MARKET)assert.ok(Math.hypot(market.x-ISLAND_MOSQUE.x,market.z-ISLAND_MOSQUE.z)>14);
+ for(const dx of [-3.08,4])for(const dz of [-2.48,4.8])assert.ok(islandLandContains(ISLAND_MOSQUE.x+dx,ISLAND_MOSQUE.z+dz));
+
  assert.ok(scene.getObjectByName('Alun-alun desa'));assert.ok(scene.getObjectByName('Rumah kepala desa'));
  for(const [x,z] of [...ISLAND_PLAZA_RING,[ISLAND_HEAD_HOUSE.x-4.1,ISLAND_HEAD_HOUSE.z-3.4],[ISLAND_HEAD_HOUSE.x+4.1,ISLAND_HEAD_HOUSE.z-3.4],[ISLAND_HEAD_HOUSE.x-4.1,ISLAND_HEAD_HOUSE.z+3.4],[ISLAND_HEAD_HOUSE.x+4.1,ISLAND_HEAD_HOUSE.z+3.4]])
   assert.ok(islandLandContains(x,z),x+','+z+' plaza and house full footprint stays on land');
@@ -111,8 +116,12 @@ test('all six zones form one walkable island with an open river mouth and coast'
  walk(7,15.35,'Bridge approach');
  assert.ok(walk(7,5.5,'Bamboo bridge').y>1.12,JSON.stringify(body.translation()));
  assert.ok(walk(7,-2.38,'Market aisle').y<1.01);
- assert.ok(walk(7,CONCEPT_MOSQUE.z+3.18,'Village forecourt').y<1.1);
+ assert.ok(walk(7,-11.42,'Open green between market and civic precinct').y<1.1);
  for(const [x,z] of ISLAND_PLAZA_TRAILS[0].points)walk(x,z,'Pasar–alun-alun, lewat sisi masjid '+x+','+z);
+ for(const [x,z] of [...ISLAND_PLAZA_TRAILS[0].points].reverse().slice(1,5))walk(x,z,'Ke simpang masjid');
+ for(const [x,z] of ISLAND_MOSQUE_ACCESS)walk(x,z,'Jalan ke halaman masjid yang terpisah dari pasar');
+ for(const [x,z] of [...ISLAND_MOSQUE_ACCESS].reverse())walk(x,z,'Keluar dari halaman masjid');
+ for(const [x,z] of ISLAND_PLAZA_TRAILS[0].points.slice(3))walk(x,z,'Masjid ke alun-alun');
  assert.ok(walk(ISLAND_PLAZA.x,ISLAND_PLAZA.z,'Lapangan alun-alun').y<1);
  walk(13.10,-29.90,'Tepi lapangan');
  for(const [x,z] of ISLAND_PLAZA_TRAILS[2].points.slice(1))walk(x,z,'Pekarangan rumah kepala desa');
