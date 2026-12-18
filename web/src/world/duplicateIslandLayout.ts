@@ -1,6 +1,6 @@
 import {ISLAND_PLAZA_COAST,ISLAND_PLAZA_TRAILS} from './duplicateIslandPlazaLayout.ts';
 import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
-import {classicPlacements} from './duplicateConceptLayout.ts';
+import {classicPlacements,ISLAND_KAMPUNG_HOMES,ISLAND_KAMPUNG_LANES} from './duplicateConceptLayout.ts';
 import {lakeRadius} from './duplicateIslandLake.ts';
 import {nearestHeadwater,watershedHeight} from './duplicateIslandWatershed.ts';
 
@@ -107,7 +107,7 @@ export function riceLaneSection(z:number){
  return {x:x(i)+(x(j)-x(i))*t,y:y(i)+(y(j)-y(i))*t};
 }
 export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
- ...FISHING_TRAILS,...ISLAND_PLAZA_TRAILS,
+ ...FISHING_TRAILS,...ISLAND_PLAZA_TRAILS,...ISLAND_KAMPUNG_LANES,
  {points:[[7,21.8],[7.35,25],[7.0,28.1],[7,30.96]],width:1.55},
  {points:[[7,24],[12.1,23.25],[17,22.45],[21.6,21.6],[25.3,21.03]],width:1.05},
  {points:[[7,.95],[10.4,1.61],[15.4,.66],[16.8,-3.1],[18.65,-5.9],[19.85,-8.08],[18.70,-10.5]],width:1.05},
@@ -116,14 +116,16 @@ export const ISLAND_TRAILS:{points:Point[];width:number;hill?:boolean}[]=[
 export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
  if(['Bukit_Latar','Jalur_Bukit','Awan'].includes(p.asset))return false;
  if(p.asset==='Jembatan_Bambu')return true;
+ if(p.asset==='Rumah_Desa_Latar')return false; // Move all nine authored houses to the two residential lanes.
+ if(p.asset==='Pot_Tanaman'&&p.z<0)return false; // Former front doors around the market.
  // The two start-area tiles had rectangular edges over the continuous painted trail.
  if(p.asset==='Jalan_Tanah')return false; // Painted lanes cover all three old rectangular ground tiles.
  if(p.asset==='Permukaan_Air')return false;
  if(p.asset==='Tebing_Tepian')return p.x>=-17&&p.x<=23;
  if(p.asset==='Batu_Sungai')return p.x>=-17;
- if(p.z<-16&&p.x>=14&&p.x<=27&&p.z>=-26&&['Pohon_Besar','Kelompok_Pohon_Jauh','Rumah_Desa_Latar'].includes(p.asset))return false;
+ if(p.z<-16&&p.x>=14&&p.x<=27&&p.z>=-26&&['Pohon_Besar','Kelompok_Pohon_Jauh'].includes(p.asset))return false;
  return islandLandContains(p.x,p.z)&&clearHeadwater(p.x,p.z);
-}).map(p=>p.asset==='Rumah_Desa_Latar'&&p.x===17.5&&p.z===-11.55?{...p,x:15.65,z:-15.55}:{...p,y:p.y+hillHeight(p.x,p.z)});
+}).map(p=>({...p,y:p.y+hillHeight(p.x,p.z)}));
 function clearHeadwater(x:number,z:number){
  if(lakeRadius(x,z)<1.025)return false;
  if(x>-16.6||z< -35.2||z>-.4)return true;
@@ -131,6 +133,12 @@ function clearHeadwater(x:number,z:number){
  return r.distance>r.width+(r.tributary?.24:z>-21.1&&z<-17?.87:.47);
 }
 const add=(asset:string,x:number,z:number,scale=1,yaw=0)=>{if(islandLandContains(x,z)&&clearHeadwater(x,z))islandPlacements.push({asset,x,z,y:hillHeight(x,z),yaw,scale,sx:1,sz:1});};
+for(const h of ISLAND_KAMPUNG_HOMES){
+ add('Rumah_Desa_Latar',h.x,h.z,h.scale,h.yaw);
+ // A small pot on the outside of the doorway, not in the walking lane.
+ const dx=1.42*h.scale,dz=1.66*h.scale,c=Math.cos(h.yaw),s=Math.sin(h.yaw);
+ add('Pot_Tanaman',h.x+dx*c+dz*s,h.z-dx*s+dz*c,.73,h.yaw+.21);
+}
 add('Gudang_Kebun',3.25,27.9,1.22,.28);
 add('Keranjang_Bambu',4.55,29.09,.99,.7);
 add('Keranjang_Bambu',2.42,29.0,.83,1);

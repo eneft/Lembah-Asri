@@ -39,7 +39,27 @@ export const CONCEPT_LANES:{points:[number,number][];width:number;level?:number}
  {points:[[7,-10.5],[9.52,-11.02],[11.28,-11.75]],width:.72},
  {points:[[4.9,-6.2],[2,-8],[-2.6,-12.26],[-5.9,-14],[-11.68,-14.8]],width:1.06},
 ];
-export const ISLAND_VILLAGE_LANES=CONCEPT_LANES.slice(0,-1).map((lane,i)=>i===4?ISLAND_MARKET_COURT:lane);
+// Preserve the old scene; replace its short house spurs only on the expanded island.
+export const ISLAND_VILLAGE_LANES=[...CONCEPT_LANES.slice(0,4),ISLAND_MARKET_COURT];
+export const ISLAND_KAMPUNG_REVISION='konsep-lama-pasar-permukiman-terpisah-v1';
+export const ISLAND_KAMPUNG_LANES:{points:[number,number][];width:number;hill?:boolean}[]=[
+ {points:[[-5.7,-6.3],[-8.1,-6.8],[-11.2,-6.4],[-14.55,-6.05],[-17.35,-6.4],[-20.55,-5.6],[-23.75,-4.65]],width:.94,hill:true},
+ {points:[[-14.55,-6.05],[-14.9,-8.40],[-16.08,-10.03],[-17.8,-10.65]],width:.73,hill:true},
+ {points:[[17.97,-4.89],[20.3,-4.7],[23.1,-4.53],[25.42,-4.95],[28.02,-5.35],[29.4,-6.52],[29.81,-9.7],[29.75,-11.35]],width:.94,hill:true},
+];
+export const ISLAND_KAMPUNG_HOMES=[
+ // Four west-side yards beside the hill road; no roofs overlook the market court.
+ {x:-9.65,z:-3.55,yaw:Math.PI-.21,scale:1.05,zone:'barat'},
+ {x:-15.65,z:-2.56,yaw:Math.PI+.16,scale:.94,zone:'barat'},
+ {x:-11.14,z:-9.84,yaw:.19,scale:.99,zone:'barat'},
+ {x:-17.95,z:-8.82,yaw:Math.PI-.26,scale:.93,zone:'barat'},
+ {x:-23.60,z:-7.45,yaw:-.23,scale:.91,zone:'barat'},
+ {x:-18.15,z:-13.56,yaw:.11,scale:.83,zone:'barat'},
+ // Three homes flank a lane on the seaward side of the rice route.
+ {x:22.75,z:-7.78,yaw:.14,scale:1.03,zone:'timur'},
+ {x:25.85,z:-1.53,yaw:Math.PI+.12,scale:.97,zone:'timur'},
+ {x:27.55,z:-8.75,yaw:.19,scale:.93,zone:'timur'},
+] as const;
 export const CONCEPT_WORLD={halfX:26,minZ:-25,maxZ:24};
 export const CONCEPT_RIVER={z:5.5,half:3};
 export const CONCEPT_STONE_ZONE={x:12.8,z:0};

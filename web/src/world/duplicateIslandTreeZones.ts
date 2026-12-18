@@ -19,7 +19,7 @@ const palette={
  // Pair and cluster useful trees by farm and homestead, not in the crop beds.
  pekarangan:[['randu',-12.4,9.1],['mangga',-16.8,14],['mangga',-14.9,18.9,.86],['nangka',-16,23],['nangka',-13.5,24.0,.88],['mangga',-8,27],['mangga',-20.5,27.9],['nangka',-12.5,31.4],['mangga',-9.3,35.2],['pisang',-10.9,12.1],['pisang',-15.1,16.6],['pisang',-9,22],['pisang',-6,28],['pisang',13.55,12.5]],
  // Upstream bank/dry side of the levee; don't plant across either bridge ramp.
- bantaran:[['elo',22,-2],['bambu',-14,1.1,.91],['bambu',-16,1.35,.82],['elo',-19,-2],['bambu',-19,-4,.9],['bambu',-18,-5.7,.8],['elo',-25,-11],['elo',-17,-16]],
+ bantaran:[['elo',22,-2],['bambu',-14,1.1,.91],['bambu',-16,1.35,.82],['elo',-19,-2],['bambu',-19,-4,.9],['bambu',-18.6,-2.7,.8],['elo',-25,-11],['elo',-17,-16]],
  pasar:[['beringin',.65,-3.95,1.02],['mangga',-1.55,-7.25,.86],['nangka',-3,-19,.83],['pisang',17.5,-7],['mangga',-1.15,-39.3,.88],['mangga',10.75,-41,.94],['nangka',22.5,-40.5,.85]],
  sawah:[['randu',30,-13,.79]],
  // Randu only at the open foot of the ridge. Jati gather on the dry outer rim.
