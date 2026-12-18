@@ -7,57 +7,83 @@ import {ISLAND_BANYAN_HEIGHT,mountIslandBanyan} from './duplicateIslandBanyan.ts
 import {batch} from './duplicateConceptDressing.ts';
 import {loadCharacterModel,characterClipURL} from './newCharacterAssets.ts';
 import {removeBakedHipTravel} from './characterAnimation.ts';
-import {BRIDGE,DOCK,FIVE_AREAS,HOME,LAKE,MOSQUE,PLAZA,ROUTES,STALLS,coast,lakeRadius,pathDistance,riverWidth,riverX,terrainHeight,walkSurface,waterY,type Point} from './konsepLimaAreaLayout.ts';
+import {BRIDGE,DOCK,FALLS_BOTTOM,FALLS_TOP,FIVE_AREAS,HOME,LAKE,LAKE_Y,MOSQUE,PLAZA,ROUTES,STALLS,AREA_GATES,areaAt,nearbyGate,requestAreaEntry,coast,lakeRadius,sandyCoast,pathDistance,riverWidth,riverX,terrainHeight,walkSurface,waterY,type Point,type AreaId} from './konsepLimaAreaLayout.ts';
 
 const noise=(i:number)=>{const n=Math.sin(i*63.51+9.265)*41772.2;return n-Math.floor(n);};
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const box=new T.BoxGeometry(1,1,1),ico=new T.IcosahedronGeometry(.5,1),cone=new T.CylinderGeometry(.27,.46,1,7);
 const disk=(r:number,segments=36)=>new T.CircleGeometry(r,segments).rotateX(-Math.PI/2);
 export async function mountKonsepLimaArea(root:HTMLElement){
- root.innerHTML=`<main class="lima-area" data-layout="konsep-lama-lima-area-v1"><header><strong>Lembah Asri · 5 Area</strong><nav aria-label="Area peta"></nav><button class="lima-mode">Tes jalan</button><a href="?scene=duplicate&map=konsep-lama">Map sebelumnya</a></header><div class="lima-tip">Memuat pulau…</div><div class="lima-pad" hidden><button data-m="up" aria-label="Maju">▲</button><span><button data-m="left" aria-label="Kiri">◀</button><button data-m="down" aria-label="Mundur">▼</button><button data-m="right" aria-label="Kanan">▶</button></span></div></main>`;
- const host=root.firstElementChild as HTMLElement,nav=host.querySelector('nav')!,tip=host.querySelector('.lima-tip')!,pad=host.querySelector('.lima-pad') as HTMLElement,mode=host.querySelector('.lima-mode') as HTMLButtonElement;
+ root.innerHTML=`<main class="lima-area" data-layout="konsep-lama-lima-area-kontur-gerbang-v2"><header><strong>Lembah Asri · 5 Area</strong><nav aria-label="Area peta"></nav><button class="lima-mode">Tes jalan</button><a href="?scene=duplicate&map=konsep-lama">Map sebelumnya</a></header><div class="lima-tip">Memuat pulau…</div><button class="lima-enter" hidden></button><div class="lima-pad" hidden><button data-m="up" aria-label="Maju">▲</button><span><button data-m="left" aria-label="Kiri">◀</button><button data-m="down" aria-label="Mundur">▼</button><button data-m="right" aria-label="Kanan">▶</button></span></div></main>`;
+ const host=root.firstElementChild as HTMLElement,nav=host.querySelector('nav')!,tip=host.querySelector('.lima-tip')!,pad=host.querySelector('.lima-pad') as HTMLElement,mode=host.querySelector('.lima-mode') as HTMLButtonElement,enter=host.querySelector('.lima-enter') as HTMLButtonElement;
  const style=document.createElement('style');style.textContent=`
- .lima-area{position:fixed;inset:0;background:#77adbb;color:#2d3829;font:600 13px system-ui;overflow:hidden}.lima-area canvas{display:block;touch-action:none}.lima-area header,.lima-tip{position:absolute;z-index:1;background:#fff5dfed;border:1px solid #9d865d;border-radius:12px;box-shadow:0 2px 7px #342c2940}.lima-area header{inset:12px 12px auto;display:flex;align-items:center;gap:9px;padding:8px 10px;flex-wrap:wrap}.lima-area nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.lima-area button,.lima-area a{font:inherit;color:inherit;background:#fff8e7;text-decoration:none;border:1px solid #b3a585;border-radius:7px;padding:7px;cursor:pointer}.lima-area button[aria-pressed=true]{background:#567644;color:white}.lima-tip{bottom:12px;right:12px;padding:8px 10px}.lima-pad{position:absolute;bottom:15px;left:15px;z-index:1;text-align:center;touch-action:none}.lima-pad button{width:45px;height:42px;background:#fff5dfdb}.lima-pad span{display:block}@media(max-width:630px){.lima-area header{gap:5px;inset:6px 6px auto;font-size:11px}.lima-area nav{order:2;flex-basis:100%}.lima-area header strong{flex:1}.lima-tip{font-size:10px;right:6px;bottom:6px}}`;
+ .lima-area{position:fixed;inset:0;background:#77adbb;color:#2d3829;font:600 13px system-ui;overflow:hidden}.lima-area canvas{display:block;touch-action:none}.lima-area header,.lima-tip{position:absolute;z-index:1;background:#fff5dfed;border:1px solid #9d865d;border-radius:12px;box-shadow:0 2px 7px #342c2940}.lima-area header{inset:12px 12px auto;display:flex;align-items:center;gap:9px;padding:8px 10px;flex-wrap:wrap}.lima-area nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.lima-area button,.lima-area a{font:inherit;color:inherit;background:#fff8e7;text-decoration:none;border:1px solid #b3a585;border-radius:7px;padding:7px;cursor:pointer}.lima-area button[aria-pressed=true]{background:#567644;color:white}.lima-tip{bottom:12px;right:12px;padding:8px 10px}.lima-area .lima-enter{position:absolute;z-index:2;left:50%;bottom:60px;transform:translateX(-50%);padding:11px 17px;border-color:#746543;background:#ffefd0;white-space:nowrap}.lima-pad{position:absolute;bottom:15px;left:15px;z-index:1;text-align:center;touch-action:none}.lima-pad button{width:45px;height:42px;background:#fff5dfdb}.lima-pad span{display:block}@media(max-width:630px){.lima-area header{gap:5px;inset:6px 6px auto;font-size:11px}.lima-area nav{order:2;flex-basis:100%}.lima-area header strong{flex:1}.lima-tip{font-size:10px;right:6px;bottom:6px}}`;
  host.append(style);
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.45));renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
  host.append(renderer.domElement);
- const scene=new T.Scene();scene.background=new T.Color('#8ec3ce');scene.fog=new T.Fog('#9fcccc',126,280);
+ const scene=new T.Scene();scene.background=new T.Color('#8ec3ce');scene.fog=new T.Fog('#9fcccc',252,470);
  scene.add(new T.HemisphereLight('#fff1cb','#596a45',2.12),new T.AmbientLight('#ffe4b4',.25));
  const sun=new T.DirectionalLight('#fff3d2',2.10);sun.position.set(-44,79,38);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-62,right:62,top:58,bottom:-58,near:1,far:180});sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;sun.shadow.normalBias=.09;scene.add(sun);
  const camera=new T.PerspectiveCamera(42,1,.12,380),orbit=new OrbitControls(camera,renderer.domElement);
  orbit.maxPolarAngle=Math.PI*.48;orbit.minDistance=8;orbit.maxDistance=263;orbit.enableDamping=true;
  let focus:Point=[0,0],overview=true,playing=false;
- const fit=()=>{const a=overview?Math.min(1.68,Math.max(1,1.42/camera.aspect)):1;const y=overview?0:terrainHeight(...focus);orbit.target.set(focus[0],y+.4,focus[1]);camera.position.set(focus[0]+(overview?0:4.5),y+(overview?120*a:20),focus[1]+(overview?90*a:25));orbit.update();};
+ const fit=()=>{const a=overview?Math.min(1.68,Math.max(1,1.42/camera.aspect)):1;const y=overview?2:terrainHeight(...focus);orbit.target.set(focus[0],y+.4,focus[1]);camera.position.set(focus[0]+(overview?0:4.5),y+(overview?114*a:20),focus[1]+(overview?108*a:25));orbit.update();};
  const resize=()=>{const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/Math.max(1,h);camera.fov=camera.aspect<.8?58:42;camera.updateProjectionMatrix();renderer.setSize(w,h);if(!playing)fit();};
  const ro=new ResizeObserver(resize);ro.observe(host);resize();
  const ground=new T.PlaneGeometry(126,103,208,172).rotateX(-Math.PI/2);
- const p=ground.getAttribute('position'),uv=ground.getAttribute('uv'),colors=[];
+ const p=ground.getAttribute('position'),uv=ground.getAttribute('uv'),colors=[],cliffs=[];
  const lush=new T.Color('#8caa40'),shade=new T.Color('#597736'),sand=new T.Color('#d4b67c'),dirt=new T.Color('#c6a16d'),stone=new T.Color('#878578'),scratch=new T.Color();
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),z=p.getZ(i),y=terrainHeight(x,z),n=coast(x,z);p.setY(i,y);uv.setXY(i,x*.296,z*.296);
   const path=ROUTES.reduce((max,r)=>Math.max(max,clamp(1-(pathDistance(x,z,r.points)-r.half*.64)/(.49+r.half*.33))),0);
   const slope=Math.max(Math.abs(terrainHeight(x+.33,z)-terrainHeight(x-.33,z)),Math.abs(terrainHeight(x,z+.33)-terrainHeight(x,z-.33)))/.66;
   scratch.copy(lush).lerp(shade,clamp(.42+.29*Math.sin(x*.22+z*.24)+.15*Math.sin(z*.79-x*.47)));
-  scratch.lerp(stone,clamp((slope-.27)*1.43)).lerp(sand,clamp((n-.91)*10)).lerp(dirt,path);
+  const dryRock=clamp((slope-.36)*.91)*(1-path*.87),beach=clamp((n-.88)*12)*clamp(sandyCoast(x,z)*1.38);
+  scratch.lerp(stone,dryRock*.91).lerp(sand,beach).lerp(dirt,path);
+  cliffs.push(dryRock);
   colors.push(scratch.r,scratch.g,scratch.b);
  }
- ground.setAttribute('color',new T.Float32BufferAttribute(colors,3));ground.computeVertexNormals();
+ ground.setAttribute('cliffMask',new T.Float32BufferAttribute(cliffs,1));ground.setAttribute('color',new T.Float32BufferAttribute(colors,3));ground.computeVertexNormals();
  const tx=new T.TextureLoader(),grass=tx.load('./textures/terrain/spring_meadow_ground.webp',()=>renderer.shadowMap.needsUpdate=true);grass.wrapS=grass.wrapT=T.RepeatWrapping;grass.colorSpace=T.SRGBColorSpace;grass.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
+ const rockMap=tx.load('./textures/terrain/island_rock_map_baru_02.webp',()=>renderer.shadowMap.needsUpdate=true);rockMap.wrapS=rockMap.wrapT=T.RepeatWrapping;rockMap.colorSpace=T.SRGBColorSpace;rockMap.anisotropy=grass.anisotropy;
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.99});mat.onBeforeCompile=shader=>{
-   shader.uniforms.detailMap={value:grass};shader.vertexShader='varying vec2 vPaint;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvPaint=uv;');
-   shader.fragmentShader='uniform sampler2D detailMap; varying vec2 vPaint;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat d=dot(texture2D(detailMap,vPaint).rgb,vec3(.32,.49,.19));diffuseColor.rgb*=.86+d*.29;');
+   shader.uniforms.detailMap={value:grass};shader.uniforms.rockMap={value:rockMap};
+   shader.vertexShader='attribute float cliffMask; varying float vCliff; varying vec2 vPaint; varying vec3 vHere; varying vec3 vUp;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvPaint=uv; vHere=position; vUp=normal; vCliff=cliffMask;');
+   shader.fragmentShader='uniform sampler2D detailMap; uniform sampler2D rockMap; varying float vCliff; varying vec2 vPaint; varying vec3 vHere; varying vec3 vUp;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    vec3 weights=pow(abs(normalize(vUp)),vec3(4.0));weights/=max(.001,weights.x+weights.y+weights.z);
+    vec3 alt=vHere+vec3(.22*sin(vHere.y*.7),.29*sin(vHere.x*.48+vHere.z*.44),.28*sin(vHere.y*.57));
+    vec3 cr=texture2D(rockMap,alt.zy*.119).rgb*weights.x+texture2D(rockMap,alt.xz*.119).rgb*weights.y+texture2D(rockMap,alt.xy*.119).rgb*weights.z;
+    float d=dot(texture2D(detailMap,vPaint*.92).rgb,vec3(.32,.49,.19));
+    diffuseColor.rgb=mix(diffuseColor.rgb*(.72+d*.55),diffuseColor.rgb*(.70+cr*.95),vCliff);`);
  };
  const surface=new T.Mesh(ground,mat);surface.receiveShadow=true;scene.add(surface);
  const water=tx.load('./textures/terrain/creek_water_painterly_illustrated.webp');water.wrapS=water.wrapT=T.RepeatWrapping;water.colorSpace=T.SRGBColorSpace;
  const tex=(rx:number,ry:number)=>{const t=water.clone();t.repeat.set(rx,ry);t.needsUpdate=true;return t;};
  const seaTex=tex(17,17),sea=new T.Mesh(new T.PlaneGeometry(300,300).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:'#398c97',map:seaTex,roughness:.50}));sea.position.y=.012;scene.add(sea);
- const lakeTex=tex(2,2),lake=new T.Mesh(disk(1,56),new T.MeshStandardMaterial({color:'#67bab5',map:lakeTex,roughness:.40}));lake.scale.set(11.68,1,8.98);lake.position.set(LAKE[0],9.4,LAKE[1]);scene.add(lake);
- const nSeg=200,rGeom=new T.PlaneGeometry(1,1,4,nSeg).rotateX(-Math.PI/2),rp=rGeom.getAttribute('position'),ru=rGeom.getAttribute('uv');
- for(let i=0;i<rp.count;i++){const z=-25+ru.getY(i)*72,x=riverX(z)+rp.getX(i)*riverWidth(z)*2.05;rp.setXYZ(i,x,waterY(z)+.018,z);}
- rGeom.computeVertexNormals();const flowTex=tex(1.2,9),river=new T.Mesh(rGeom,new T.MeshStandardMaterial({color:'#91e1db',map:flowTex,roughness:.36,side:T.DoubleSide}));scene.add(river);
+ const lakeTex=tex(2,2),lakeGeo=disk(1,72),lp=lakeGeo.getAttribute('position');
+ for(let i=1;i<lp.count;i++){
+  const u=lp.getX(i),v=lp.getZ(i);let a=0,b=1.5;
+  for(let k=0;k<14;k++){const t=(a+b)*.5;if(lakeRadius(LAKE[0]+u*11.8*t,LAKE[1]+v*8.6*t)<.995)a=t;else b=t;}
+  lp.setXYZ(i,u*11.8*a,0,v*8.6*a);
+ }
+ const lake=new T.Mesh(lakeGeo,new T.MeshStandardMaterial({color:'#82c9b7',map:lakeTex,roughness:.42}));lake.position.set(LAKE[0],LAKE_Y,LAKE[1]);scene.add(lake);
+ const wash=new T.BufferGeometry(),washP=[],washC=[],washI=[],segs=320;
+ for(let i=0;i<=segs;i++){
+  const a=i*Math.PI*2/segs,u=Math.cos(a)*57,v=Math.sin(a)*45;let lo=.76,hi=1.34;
+  for(let j=0;j<15;j++){const q=(lo+hi)*.5;if(coast(u*q,v*q)<.982)lo=q;else hi=q;}
+  const variation=.72+.19*Math.sin(a*33)+.08*Math.sin(a*51),nearOutlet=v>0&&Math.abs(u*lo-riverX(v*lo))<riverWidth(v*lo)+1.3;
+  for(let j=0;j<4;j++){const r=lo+[.002,.013,.025,.043][j]*variation;washP.push(u*r,.039,v*r);washC.push(.88,.97,.96,(nearOutlet?.18:1)*[0,.53,.30,0][j]*variation);}
+  if(i)for(let j=0;j<3;j++){const k=i*4+j;washI.push(k-4,k,k-3,k,k+1,k-3);}
+ }
+ wash.setIndex(washI);wash.setAttribute('position',new T.Float32BufferAttribute(washP,3));wash.setAttribute('color',new T.Float32BufferAttribute(washC,4));
+ const breakers=new T.Mesh(wash,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false}));scene.add(breakers);
+ const nSeg=200,rGeom=new T.PlaneGeometry(1,1,6,nSeg).rotateX(-Math.PI/2),rp=rGeom.getAttribute('position'),ru=rGeom.getAttribute('uv'),rCols:number[]=[];
+ for(let i=0;i<rp.count;i++){const z=-25+ru.getY(i)*72,x=riverX(z)+rp.getX(i)*riverWidth(z)*2.05;rp.setXYZ(i,x,waterY(z)+.018,z);const blend=clamp((z-39.3)/6.9);rCols.push(1,1,1,1-blend*blend);}
+ rGeom.setAttribute('color',new T.Float32BufferAttribute(rCols,4));
+ rGeom.computeVertexNormals();const flowTex=tex(1.2,9),river=new T.Mesh(rGeom,new T.MeshStandardMaterial({color:'#91e1db',map:flowTex,vertexColors:true,transparent:true,roughness:.36,side:T.DoubleSide}));scene.add(river);
  const curtainGeom=new T.PlaneGeometry(1,1,9,32).rotateX(-Math.PI/2),cp=curtainGeom.getAttribute('position'),cu=curtainGeom.getAttribute('uv');
- for(let i=0;i<cp.count;i++){const z=-17.3+cu.getY(i)*3.62;const u=cp.getX(i);cp.setXYZ(i,riverX(z)+u*riverWidth(z)*1.94,waterY(z)+.057,z+.018);}
+ for(let i=0;i<cp.count;i++){const z=FALLS_TOP-.35+cu.getY(i)*(FALLS_BOTTOM-FALLS_TOP+.75);const u=cp.getX(i);cp.setXYZ(i,riverX(z)+u*riverWidth(z)*1.94,waterY(z)+.057,z+.018);}
  curtainGeom.computeVertexNormals();
  const fallsTex=tex(1.5,.78),curtain=new T.Mesh(curtainGeom,new T.MeshStandardMaterial({map:fallsTex,color:'#d2ffec',emissive:'#97c8c0',emissiveIntensity:.43,side:T.DoubleSide,roughness:.67}));scene.add(curtain);
  const foamCanvas=document.createElement('canvas');foamCanvas.width=128;foamCanvas.height=128;const ctx=foamCanvas.getContext('2d')!,fog=ctx.createRadialGradient(64,64,0,64,64,63);fog.addColorStop(0,'#efffffe0');fog.addColorStop(.64,'#efffff64');fog.addColorStop(1,'#efffff00');ctx.fillStyle=fog;ctx.fillRect(0,0,128,128);
@@ -81,6 +107,14 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   addTraditionalStall(q.add,goods,short);addMarketTradDetails(q.add,goods,short);addMarketVendor(q.add,goods,short);q.flush('Lapak '+goods);addMarketSign(g,goods,1.94,.84);wall(shop.x,shop.z,short?1.07:1.67,1.07);
  }
  const gate=new T.Group(),entrance=batch(gate);gate.position.set(-7.35,terrainHeight(-7.35,10),10);gate.rotation.y=-Math.PI/2;addMarketGateway(entrance.add);entrance.flush('Gerbang pasar');addMarketSign(gate,'pasar',2.49,.13);market.add(gate);
+ for(const g of AREA_GATES){
+  const angle=Math.atan2(g.insideTo[1]-g.insideFrom[1],g.insideTo[0]-g.insideFrom[0]);
+  for(const side of [-1,1]){
+   const x=g.at[0]+Math.sin(angle)*1.29*side,z=g.at[1]-Math.cos(angle)*1.29*side,y=terrainHeight(x,z);
+   fore.add(cone,x,y+.47,z,.19,.98,.19,0,'#88683f');
+   fore.add(box,x,y+.86,z,.31,.27,.11,-angle,'#f1d69b');
+  }
+ }
  const modelLoader=new GLTFLoader();
  const modelNames=['Rumah_Limasan','Rumah_Desa_Latar','Beringin_Alun_Alun_Batang_Tegas','Bedengan_Sayur','Pohon_Besar','Pohon_Pisang_Tanpa_Buah','Batu_Darat'] as const;
  type Model=typeof modelNames[number];
@@ -126,8 +160,8 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  place('Pohon_Besar',-39,-16,.71);
  place('Pohon_Besar',29,-31,.65);
  for(let i=0;i<36;i++){
-  const z=-18+noise(i+556)*5,x=riverX(z)+Math.sign(i%2-.5)*(riverWidth(z)+.9+noise(i+470)*2.8),s=.85+noise(i+46)*1.9;
-  fore.add(ico,x,terrainHeight(x,z)-.20,z,s,1.6+s*.6,s*.78,i*.62,['#8f8d82','#a4a298','#7a7e70'][i%3]);
+  const z=FALLS_TOP-.8+noise(i+556)*5.7,x=riverX(z)+Math.sign(i%2-.5)*(riverWidth(z)+1.0+noise(i+470)*3.0),s=1.32+noise(i+46)*2.68;
+  fore.add(ico,x,terrainHeight(x,z)-.34,z,s,2.6+s*.8,s*.78,i*.62,['#8f8d82','#a4a298','#7a7e70'][i%3]);
  }
  const palmLeaf=mergeGeometries([new T.ConeGeometry(.5,2,5).rotateZ(Math.PI/2).translate(.75,-.03,0),new T.ConeGeometry(.29,1,4).rotateZ(1.95).translate(1.91,-.23,0)],false);
  for(let i=0;i<44;i++){
@@ -139,15 +173,15 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  }
  for(let i=0;i<125;i++){
   const x=-57+noise(i+805)*115,z=-45+noise(i+643)*89,bank=Math.abs(x-riverX(z)),c=coast(x,z);
-  if((c>.89&&c<1.025)||(z>-18&&bank>riverWidth(z)*.88&&bank<riverWidth(z)+.9)){
+  if((c>.91&&c<1.01)||(z>-18&&bank>riverWidth(z)*.88&&bank<riverWidth(z)+.9)){
    if(pathDistance(x,z,ROUTES[1].points)<2.6||Math.abs(x-DOCK.x)<2)continue;
-   const s=.68+noise(i+5)*1.75;fore.add(ico,x,terrainHeight(x,z)-s*.10,z,s,s*.63,s*.78,i*.64,['#909081','#838474','#ab9c85'][i%3]);
+   const s=.76+noise(i+5)*2.22;fore.add(ico,x,terrainHeight(x,z)-s*.15,z,s,s*(c>.91?1.05:.62),s*.85,i*.64,['#909081','#838474','#ab9c85'][i%3]);
   }
  }
  fore.flush('Bambu, batu, kelapa dan bangunan');
  const actor=new T.Group();scene.add(actor);actor.visible=false;
  let mixer:T.AnimationMixer|undefined,idle:T.AnimationAction|undefined,walk:T.AnimationAction|undefined,walking=false;
- const height=1.52;const keys=new Set<string>();
+ const height=1.52;const keys=new Set<string>();let activeArea:AreaId=1;
  try{
    const [{model},file]=await Promise.all([loadCharacterModel(),new T.FileLoader().loadAsync(characterClipURL('Walking.json'))]);
    const b=new T.Box3().setFromObject(model),s=height/Math.max(.01,b.max.y-b.min.y);model.scale.setScalar(s);model.position.y=-b.min.y*s;actor.add(model);
@@ -160,19 +194,38 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  for(const [i,a] of areas.entries()){
   const b=document.createElement('button');b.textContent=i?`${i}. ${a.name.split(' & ')[0]}`:'Semua';b.onclick=()=>{
    nav.querySelectorAll('button').forEach(t=>t.setAttribute('aria-pressed',String(t===b)));
-   if(i===0){if(playing)mode.click();overview=true;focus=[0,0];fit();}else destination(a.at);
+   if(playing)return;if(i===0){overview=true;focus=[0,0];fit();}else destination(a.at);
   };nav.append(b);
  }
- mode.onclick=()=>{playing=!playing;orbit.enabled=!playing;mode.textContent=playing?'Lihat peta':'Tes jalan';pad.hidden=!playing;actor.visible=playing;
- if(playing){const p=overview?FIVE_AREAS[0].at:focus;actor.position.set(p[0],walkSurface(...p)??terrainHeight(...p),p[1]);}else fit();
- tip.textContent=playing?'WASD / panah untuk jalan':'Pilih area atau putar kamera';keys.clear();};
+ mode.onclick=()=>{
+  playing=!playing;orbit.enabled=!playing;mode.textContent=playing?'Lihat peta':'Tes jalan';pad.hidden=!playing;actor.visible=playing;
+  nav.querySelectorAll('button').forEach(b=>b.disabled=playing);
+  if(playing){const p=FIVE_AREAS[0].at;activeArea=1;actor.position.set(p[0],walkSurface(...p)??terrainHeight(...p),p[1]);host.dataset.area=String(activeArea);}
+  else{enter.hidden=true;fit();}
+  tip.textContent=playing?'WASD / panah · E di pintu area':'Pilih area atau putar kamera';keys.clear();
+ };
+ function pressEntry(){
+  if(!playing)return;
+  const result=requestAreaEntry(activeArea,actor.position.x,actor.position.z,true);
+  if(!result)return;
+  const [x,z]=result.point,y=walkSurface(x,z);
+  if(y===null||areaAt(x,z)!==result.area)return;
+  activeArea=result.area;actor.position.set(x,y,z);host.dataset.area=String(activeArea);
+  enter.hidden=true;
+ }
+ enter.onclick=pressEntry;
  const aliases:Record<string,string>={w:'up',s:'down',a:'left',d:'right',arrowup:'up',arrowdown:'down',arrowleft:'left',arrowright:'right'};
- const key=(e:KeyboardEvent)=>{const k=aliases[e.key.toLowerCase()];if(!playing||!k)return;e.preventDefault();if(e.type==='keydown')keys.add(k);else keys.delete(k);};
+ const key=(e:KeyboardEvent)=>{
+  if(!playing)return;
+  if(e.key.toLowerCase()==='e'&&e.type==='keydown'&&!e.repeat){e.preventDefault();pressEntry();return;}
+  const k=aliases[e.key.toLowerCase()];if(!k)return;e.preventDefault();
+  if(e.type==='keydown')keys.add(k);else keys.delete(k);
+ };
  window.addEventListener('keydown',key);window.addEventListener('keyup',key);window.addEventListener('blur',()=>keys.clear());
  for(const b of pad.querySelectorAll<HTMLButtonElement>('button')){const k=b.dataset.m!;b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(k);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{keys.delete(k);};}
  function move(dx:number,dz:number){
   const x=actor.position.x+dx,z=actor.position.z+dz,y=walkSurface(x,z);
-  if(y===null||Math.abs(y-actor.position.y)>.53||solids.some(b=>Math.abs(x-b.x)<b.w+.23&&Math.abs(z-b.z)<b.d+.23))return;
+  if(areaAt(x,z)!==activeArea||y===null||Math.abs(y-actor.position.y)>.53||solids.some(b=>Math.abs(x-b.x)<b.w+.23&&Math.abs(z-b.z)<b.d+.23))return;
   actor.position.set(x,y,z);
  }
  host.dataset.ready='1';host.dataset.stalls=String(STALLS.length);
@@ -180,17 +233,21 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  let frame=0,last=performance.now(),zoneAt=-1;
  const target=new T.Vector3(),eye=new T.Vector3();
  const animate=(now:number)=>{
-  const dt=Math.min(.044,(now-last)*.001),t=now*.001;last=now;
+  const dt=Math.min(.18,(now-last)*.001),t=now*.001;last=now;
   if(playing){const x=Number(keys.has('right'))-Number(keys.has('left')),z=Number(keys.has('down'))-Number(keys.has('up')),v=Math.hypot(x,z),beforeX=actor.position.x,beforeZ=actor.position.z;
-   if(v){const d=3.75*dt/v;move(x*d,0);move(0,z*d);actor.rotation.y=Math.atan2(x,z);}
+   if(v){const n=Math.max(1,Math.ceil(dt/.035)),d=3.75*dt/(v*n);for(let i=0;i<n;i++){move(x*d,0);move(0,z*d);}actor.rotation.y=Math.atan2(x,z);}
    const m=Math.hypot(actor.position.x-beforeX,actor.position.z-beforeZ)>.001;
    if(m!==walking){if(m){idle?.fadeOut(.13);walk?.reset().fadeIn(.13).play();}else{walk?.fadeOut(.13);idle?.reset().fadeIn(.13).play();}walking=m;}
-   mixer?.update(dt);target.copy(actor.position);target.y+=1.05;eye.copy(target).add(new T.Vector3(0,10.4,13));camera.position.lerp(eye,Math.min(1,dt*8));camera.lookAt(target);
+   mixer?.update(dt);
+   const gate=nearbyGate(activeArea,actor.position.x,actor.position.z);
+   enter.hidden=!gate;
+   if(gate){const id=gate.from===activeArea?gate.to:gate.from;const label='Masuk: '+FIVE_AREAS[id-1].name+' (E)';if(enter.textContent!==label)enter.textContent=label;}
+   target.copy(actor.position);target.y+=1.05;eye.copy(target).add(new T.Vector3(0,10.4,13));camera.position.lerp(eye,Math.min(1,dt*8));camera.lookAt(target);
   }else orbit.update();
   if(t-zoneAt>.18){zoneAt=t;for(const g of zones.values()){const [x,z]=g.userData.center as Point;const next=!playing||Math.hypot(x-actor.position.x,z-actor.position.z)<42;if(g.visible!==next){g.visible=next;renderer.shadowMap.needsUpdate=true;}}market.visible=!playing||Math.hypot(2-actor.position.x,10-actor.position.z)<40;}
   banyan.update(t,camera);
   fallsTex.offset.y=t*.53;lakeTex.offset.x=t*.008;seaTex.offset.set(-t*.009,t*.014);flowTex.offset.y=-t*.31;
-  spray.forEach((o,i)=>{const q=(t*.67+i/15)%1,s=.68+q*1.25;o.position.set(riverX(-13)+(noise(i+54)-.5)*3.2,.41+q*.95,-13+q*1.9+noise(i+29)*.84);o.scale.set(s,s*.60,1);o.material.opacity=(1-q)*.7;});
+  spray.forEach((o,i)=>{const q=(t*.67+i/15)%1,s=.68+q*1.25;o.position.set(riverX(FALLS_BOTTOM+.8)+(noise(i+54)-.5)*3.2,.88+q*1.45,FALLS_BOTTOM+.58+q*1.9+noise(i+29)*.84);o.scale.set(s,s*.60,1);o.material.opacity=(1-q)*.7;});
   renderer.render(scene,camera);frame=requestAnimationFrame(animate);
  };
  frame=requestAnimationFrame(animate);window.addEventListener('pagehide',()=>{cancelAnimationFrame(frame);orbit.dispose();renderer.dispose();ro.disconnect();window.removeEventListener('keydown',key);window.removeEventListener('keyup',key);},{once:true});

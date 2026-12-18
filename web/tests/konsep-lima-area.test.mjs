@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {BRIDGE,FIVE_AREAS,LAKE,MOUTH_Z,ROUTES,STALLS,riverX,walkSurface,waterY,pathDistance,lakeRadius} from '../src/world/konsepLimaAreaLayout.ts';
+import {AREA_GATES,areaAt,requestAreaEntry,BRIDGE,FIVE_AREAS,LAKE,MOUTH_Z,ROUTES,STALLS,riverX,walkSurface,waterY,pathDistance,lakeRadius} from '../src/world/konsepLimaAreaLayout.ts';
 test('all five field starts and every walking lane have a continuous dry route',()=>{
  assert.equal(FIVE_AREAS.length,5);
  for(const {at} of FIVE_AREAS)assert.notEqual(walkSurface(...at),null);
@@ -18,7 +18,7 @@ test('all five field starts and every walking lane have a continuous dry route',
  }
 });
 test('river has one source and a downhill profile to the sea; bridge crosses its middle',()=>{
- assert.equal(waterY(-25),9.4);
+ assert.ok(waterY(-25)>14);
  assert.ok(lakeRadius(riverX(-25),-25)<1);
  for(let z=-25;z<MOUTH_Z;z+=.1)assert.ok(waterY(z+.1)<=waterY(z)+1e-8);
  assert.equal(waterY(MOUTH_Z),0);
@@ -34,4 +34,23 @@ test('all twelve fronts face a walking aisle without overlapping stall footprint
   assert.notEqual(walkSurface(...counter),null,goods);
   assert.ok(STALLS.every(s=>Math.abs(counter[0]-s.x)>1.90||Math.abs(counter[1]-s.z)>1.30),goods);
  }
+});
+test('reference contour preserves the platform, a tall fall, and visible river bends',()=>{
+ assert.ok(waterY(-18)-waterY(-14)>12);
+ assert.ok((walkSurface(27,-30)??0)-(walkSurface(26,10)??0)>12);
+ assert.ok(riverX(-6)-riverX(15)>8,'S bend around the bridge');
+ assert.ok(riverX(35)-riverX(21)>7,'lower bend approaching the mouth');
+ assert.equal(riverX(10),BRIDGE.x);
+});
+test('all four region gates require explicit input, work both ways, and land on walkable ground',()=>{
+ for(const g of AREA_GATES){
+  assert.equal(areaAt(...g.insideFrom),g.from);
+  assert.equal(areaAt(...g.insideTo),g.to);
+  assert.notEqual(walkSurface(...g.insideFrom),null);
+  assert.notEqual(walkSurface(...g.insideTo),null);
+  assert.equal(requestAreaEntry(g.from,...g.insideFrom,false),undefined);
+  assert.deepEqual(requestAreaEntry(g.from,...g.insideFrom,true),{area:g.to,point:g.insideTo});
+  assert.deepEqual(requestAreaEntry(g.to,...g.insideTo,true),{area:g.from,point:g.insideFrom});
+ }
+ assert.equal(requestAreaEntry(1,-35,-22,true),undefined);
 });
