@@ -162,21 +162,25 @@ function addCliffGrass(scene:T.Scene,surface:T.Mesh<T.PlaneGeometry>,tiles:Islan
 export function addSpillwayBanks(scene:T.Scene,ground:T.Material){
  const positions:number[]=[],indices:number[]=[];
  for(const side of [-1,1]){
-  const base=positions.length/3,steps=42;
+  const base=positions.length/3,steps=50,cols=8;
   for(let i=0;i<=steps;i++){
-   const z=-23+10*i/steps,cx=riverX(z),w=riverWidth(z);
-   const capture=T.MathUtils.smoothstep(z,-23,-20.2)*(1.-T.MathUtils.smoothstep(z,FALLS_BOTTOM,-13));
-   const stream=waterY(z),jag=.14*Math.sin(z*1.73+side)+.08*Math.sin(z*3.8-side);
-   const shoulder=.48+.30*Math.sin(z*.74+side);
-   const sections=[[w-.32+jag,-.52],[w+.10+jag,.40],[w+shoulder+.28,.62],[w+1.46,.30],[w+2.46,-.4]];
+   const z=-24+11*i/steps,cx=riverX(z),w=riverWidth(z);
+   const capture=T.MathUtils.smoothstep(z,-24,-21.2)*(1.-T.MathUtils.smoothstep(z,FALLS_TOP+.18,-13));
+   const stream=waterY(z);
+   const shift=.09*Math.sin(z*.75+side)+.045*Math.cos(z*1.38-side);
+   const spread=1+.065*Math.sin(z*.62+side);
+   // Submerged toe, rounded roll-over, broad shoulder, and two points tying
+   // the outer shelf into the hillside. The channel itself is not resized.
+   const sections=[[-.34,-.65],[-.13,-.31],[.18,.13],[.50,.44],[1.05,.58],[1.82,.49],[2.65,.29],[3.67,-.35]];
    for(const [j,[d,rise]] of sections.entries()){
-    const x=cx+side*d,land=terrainHeight(x,z);
-    const y=j===4?land-.28:T.MathUtils.lerp(land-.32,Math.max(land-.12,stream+rise),capture);
+    const x=cx+side*(w+(d<0?d:d*spread)+shift),land=terrainHeight(x,z);
+    const shoulder=j>=3&&j<=5?.17:j===6?.08:-.10;
+    const y=j===cols-1?land-.35:T.MathUtils.lerp(land-.26,Math.max(land+shoulder,stream+rise),capture);
     positions.push(x,y,z);
    }
    if(!i)continue;
-   for(let j=0;j<4;j++){
-    const a=base+(i-1)*5+j,b=a+1,c=a+5,d=c+1;
+   for(let j=0;j<cols-1;j++){
+    const a=base+(i-1)*cols+j,b=a+1,c=a+cols,d=c+1;
     if(side===1)indices.push(a,c,b,b,c,d);else indices.push(a,b,c,b,d,c);
    }
   }
@@ -187,12 +191,13 @@ export function addSpillwayBanks(scene:T.Scene,ground:T.Material){
   const x=-8+noise(41+i)*51,z=-35+noise(306+i)*26;
   const gx=terrainHeight(x+.5,z)-terrainHeight(x-.5,z),gz=terrainHeight(x,z+.5)-terrainHeight(x,z-.5);
   const slope=Math.hypot(gx,gz),length=1.35+noise(i+468)*1.45;
-  if(slope<1.05||terrainHeight(x,z)<3.7||coast(x,z)>.91||lakeRadius(x,z)<1.08||
+  const byFalls=z>-26&&z< -12&&Math.abs(x-riverX(z))<riverWidth(z)+7.0;
+  if(byFalls||slope<1.05||terrainHeight(x,z)<3.7||coast(x,z)>.91||lakeRadius(x,z)<1.08||
      (z>-25&&Math.abs(x-riverX(z))<riverWidth(z)+length+1.5)||pathDistance(x,z,path.points)<path.half+length+1)continue;
   const dx=-gx/slope,dz=-gz/slope,base=positions.length/3;
   for(let j=0;j<5;j++){
    const along=(j-2)*length*.5,px=x-dz*along,pz=z+dx*along;
-   const tip=j===0||j===4,depth=tip?.1:.68+.32*noise(i*5+j);
+   const tip=j===0||j===4,depth=tip?.14:.40+.20*noise(i*5+j);
    const y=terrainHeight(px,pz);
    for(const [run,rise] of [[-.3,-.32],[depth*.43,.11],[depth,.01],[depth*.96,-1.15]]){
     const xx=px+dx*run,zz=pz+dz*run;
@@ -216,11 +221,13 @@ export function addSpillwayBanks(scene:T.Scene,ground:T.Material){
 // bedding planes on steep faces. The small offsets taper to zero on the path.
 export function terraceFaceOffset(x:number,y:number,z:number,slope:number){
  if(y<2.5||z>2||x< -12||lakeRadius(x,z)<1.045||coast(x,z)>.95||slope<.52)return 0;
- if(z>FALLS_TOP-6&&Math.abs(x-riverX(z))<riverWidth(z)+2.6)return 0;
+ const waterfallEdge=T.MathUtils.smoothstep(z,-28,-24)*(1.-T.MathUtils.smoothstep(z,-13,-9))*
+  (1.-T.MathUtils.smoothstep(Math.abs(x-riverX(z))-riverWidth(z),3.7,7.0));
+ if(waterfallEdge>.995)return 0;
  const clear=T.MathUtils.smoothstep(pathDistance(x,z,path.points),path.half+.5,path.half+1.8);
  const bedding=y*.54+x*.052+.14*Math.sin(z*.52)+.18*Math.sin(x*.39+z*.23);
  const part=bedding-Math.floor(bedding),fold=.5+.5*Math.sin(x*.54+z*.81);
- return clear*T.MathUtils.smoothstep(slope,.52,1.25)*(.19+.26*fold)*(1.-T.MathUtils.smoothstep(part,.12,.60));
+ return (1.-waterfallEdge)*clear*T.MathUtils.smoothstep(slope,.52,1.25)*(.19+.26*fold)*(1.-T.MathUtils.smoothstep(part,.12,.67));
 }
 
 export const lakeFlowPaint=`
