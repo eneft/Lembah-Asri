@@ -3,7 +3,7 @@ import {batch} from './duplicateConceptDressing.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import {makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
-import {FALLS_TOP,FALLS_BOTTOM,LAKE,LAKE_Y,ROUTES,coast,lakeRadius,pathDistance,riverWidth,riverX,terrainHeight,waterY} from './konsepLimaAreaLayout.ts';
+import {FALLS_TOP,FALLS_BOTTOM,LAKE,LAKE_Y,LAKE_RIM_ROUTES,ROUTES,coast,lakeRadius,pathDistance,riverWidth,riverX,terrainHeight,waterY} from './konsepLimaAreaLayout.ts';
 
 const noise=(seed:number)=>T.MathUtils.euclideanModulo(Math.sin(seed*63.51+9.265)*41772.2,1);
 const path=ROUTES[6];
@@ -29,7 +29,7 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,surface:T.Mesh<T.Pla
  const plantColors=['#6f8e42','#819a49','#95ab58','#789447','#597c3e'];
  for(let i=0;i<1950;i++){
   const x=-10+noise(i+810)*58,z=-41+noise(i+3051)*42,y=terrainHeight(x,z);
-  if(y<2.5||lakeRadius(x,z)<.995||coast(x,z)>.952||pathDistance(x,z,path.points)<path.half+.42||
+  if(y<2.5||lakeRadius(x,z)<.995||coast(x,z)>.952||ROUTES.some(r=>pathDistance(x,z,r.points)<r.half+.42)||
      (z>=-23&&Math.abs(x-riverX(z))<riverWidth(z)+.68))continue;
   const slope=Math.hypot(terrainHeight(x+.5,z)-terrainHeight(x-.5,z),terrainHeight(x,z+.5)-terrainHeight(x,z-.5));
   const ledge=y-Math.min(terrainHeight(x+.93,z),terrainHeight(x-.93,z),terrainHeight(x,z+.93),terrainHeight(x,z-.93));
@@ -40,7 +40,7 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,surface:T.Mesh<T.Pla
   for(let j=0;j<count;j++){
    const turn=j*2.4+i*.9,r=.3*size*noise(i*17+j+4),px=x+r*Math.cos(turn),pz=z+r*Math.sin(turn);
    const gy=terrainHeight(px,pz);
-   if(gy<y-.13||gy>y+.20||lakeRadius(px,pz)<1.015||pathDistance(px,pz,path.points)<path.half+.26||
+   if(gy<y-.13||gy>y+.20||lakeRadius(px,pz)<1.015||ROUTES.some(r=>pathDistance(px,pz,r.points)<r.half+.26)||
       (pz>=-23&&Math.abs(px-riverX(pz))<riverWidth(pz)+.52))continue;
    grass.add(blade,px,gy-.075,pz,size,size*(.61+.73*noise(i*13+j)),size,turn,plantColors[(i+j)%plantColors.length]);
   }
@@ -176,7 +176,8 @@ export function addSpillwayBanks(scene:T.Scene,ground:T.Material){
     const x=cx+side*(w+(d<0?d:d*spread)+shift),land=terrainHeight(x,z);
     const shoulder=j>=3&&j<=5?.17:j===6?.08:-.10;
     const y=j===cols-1?land-.35:T.MathUtils.lerp(land-.26,Math.max(land+shoulder,stream+rise),capture);
-    positions.push(x,y,z);
+    const byTrail=LAKE_RIM_ROUTES.some(r=>pathDistance(x,z,r.points)<r.half+.32);
+    positions.push(x,byTrail?land-.16:y,z);
    }
    if(!i)continue;
    for(let j=0;j<cols-1;j++){
@@ -193,7 +194,7 @@ export function addSpillwayBanks(scene:T.Scene,ground:T.Material){
   const slope=Math.hypot(gx,gz),length=1.35+noise(i+468)*1.45;
   const byFalls=z>-26&&z< -12&&Math.abs(x-riverX(z))<riverWidth(z)+7.0;
   if(byFalls||slope<1.05||terrainHeight(x,z)<3.7||coast(x,z)>.91||lakeRadius(x,z)<1.08||
-     (z>-25&&Math.abs(x-riverX(z))<riverWidth(z)+length+1.5)||pathDistance(x,z,path.points)<path.half+length+1)continue;
+     (z>-25&&Math.abs(x-riverX(z))<riverWidth(z)+length+1.5)||ROUTES.some(r=>pathDistance(x,z,r.points)<r.half+length+1))continue;
   const dx=-gx/slope,dz=-gz/slope,base=positions.length/3;
   for(let j=0;j<5;j++){
    const along=(j-2)*length*.5,px=x-dz*along,pz=z+dx*along;
@@ -224,7 +225,7 @@ export function terraceFaceOffset(x:number,y:number,z:number,slope:number){
  const waterfallEdge=T.MathUtils.smoothstep(z,-28,-24)*(1.-T.MathUtils.smoothstep(z,-13,-9))*
   (1.-T.MathUtils.smoothstep(Math.abs(x-riverX(z))-riverWidth(z),3.7,7.0));
  if(waterfallEdge>.995)return 0;
- const clear=T.MathUtils.smoothstep(pathDistance(x,z,path.points),path.half+.5,path.half+1.8);
+ const clear=ROUTES.reduce((a,r)=>Math.min(a,T.MathUtils.smoothstep(pathDistance(x,z,r.points),r.half+.5,r.half+1.8)),1);
  const bedding=y*.54+x*.052+.14*Math.sin(z*.52)+.18*Math.sin(x*.39+z*.23);
  const part=bedding-Math.floor(bedding),fold=.5+.5*Math.sin(x*.54+z*.81);
  return (1.-waterfallEdge)*clear*T.MathUtils.smoothstep(slope,.52,1.25)*(.19+.26*fold)*(1.-T.MathUtils.smoothstep(part,.12,.67));

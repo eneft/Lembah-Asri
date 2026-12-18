@@ -40,6 +40,25 @@ export function coast(x:number,z:number){
  return Math.hypot(u,v)/(outer+keepDock+mountainHeadland+easternHeadland);
 }
 export function sandyCoast(x:number,z:number){return s(22,32,z)*s(20,36,x)+.43*s(24,40,z)*s(3,9,-x);}
+const LAKE_RIM_NORTH=[[27,-30,15.34],[25.7,-34,15.72],[23,-37.5,16.05],[20,-38.85,16.25],[17,-38.6,16.35],
+ [14,-37.8,16.37],[11,-37.4,16.39],[8,-36.4,16.55],[5,-34.4,16.73],[2.4,-32,16.78],
+ [.1,-28.5,16.70],[-.8,-25,16.48],[-1.2,-22,16.28],[2.6,-19.6,16.15],[7.0,-18.5,16.05],[10.4,-18.65,15.95]] as const;
+const LAKE_RIM_EAST=[[29,-27,14.23],[27.5,-24.5,15.12],[24.6,-22.3,15.64],
+ [22,-20.5,15.53],[20.2,-18.8,15.31]] as const;
+export const LAKE_RIM_ROUTES=[LAKE_RIM_NORTH,LAKE_RIM_EAST].map((trail,i)=>({
+ name:i===0?'Tepian telaga utara & barat':'Tepian telaga timur',half:1.35,
+ points:trail.map(([x,z]):Point=>[x,z]),
+}));
+function lakeRimProfile(x:number,z:number){
+ let best=4.9,y=0;
+ for(const route of [LAKE_RIM_NORTH,LAKE_RIM_EAST])for(let i=1;i<route.length;i++){
+  const [a,b]=[route[i-1],route[i]],dx=b[0]-a[0],dz=b[1]-a[1];
+  const u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));
+  const d=(x-a[0]-dx*u)**2+(z-a[1]-dz*u)**2;
+  if(d<best){best=d;y=a[2]+(b[2]-a[2])*u;}
+ }
+ return {d:Math.sqrt(best),y};
+}
 export const ROUTES:{name:string;points:Point[];half:number}[]=[
  {name:'Rumah–Alun-alun',half:1.16,points:[[-35,-15],[-35,-10],[-30,-5],[-28,-1],[-28,6],[-28,11],[-22,12],[-17,12],[-12,10]]},
  {name:'Gerbang pasar',half:1.29,points:[[-12,10],[-8,10],[-5,10],[0,10],[7.6,10],[11.6,10],[20.4,10],[23,10],[26,10]]},
@@ -50,6 +69,7 @@ export const ROUTES:{name:string;points:Point[];half:number}[]=[
  {name:'Bukit & telaga',half:1.12,points:[[26,10],[27,3],[29,-2],[33,-5],[38,-7],[41,-10],[42,-15],[39,-19],[37,-23],[33,-26],[29,-27],[27,-30]]},
  {name:'Kampung nelayan',half:1.17,points:[[26,10],[26,15],[27,21],[32,24],[37,27],[40,31],[40,38],[40,42]]},
  {name:'Lorong kampung nelayan',half:.82,points:[[30,30],[35,30],[40,31],[44,29],[46,26]]},
+ ...LAKE_RIM_ROUTES,
 ];
 export const STALLS=[
  'ikan','sayur','buah','telur','bumbu','jajanan','tempe','beras','kelapa','jamu','gerabah','kerupuk',
@@ -130,6 +150,14 @@ export function terrainHeight(x:number,z:number){
  if(x>38&&z>29&&z<DOCK.min)y+=(DOCK.y-y)*dockRamp*s(29,DOCK.min,z);
  if(z>33.5&&r<w+1.5)y=Math.min(y,-.56+2.25*s(w*.89,w+1.50,r));
  if(x>24&&n<1&&pond>1.01){const {d,y:h}=ascentProfile(x,z);y+=(h-y)*(1-s(1.05,2.13,d));}
+ // Carve the player path and its shoulders into the same terrain used by movement.
+ if(x>-4&&x<31&&z>-42&&z< -16&&pond>1.005&&(z< -25||r>w+.28)){
+  const rim=lakeRimProfile(x,z);
+  if(rim.d<2.21){
+   const ascentClear=x>24?s(.48,1.45,ascentProfile(x,z).d):1;
+   y+=(rim.y-y)*(1-s(1.32,2.21,rim.d))*s(1.005,1.055,pond)*ascentClear;
+  }
+ }
  return y;
 }
 export function walkSurface(x:number,z:number):number|null{
