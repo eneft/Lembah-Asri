@@ -6,7 +6,12 @@ import {resolveWorldRoute,previousWorldURL} from './world/worldRoute.ts';
 
 const root=document.getElementById('root')!;
 const route=resolveWorldRoute(location.search);
-if(route==='duplicate'){
+const query=new URLSearchParams(location.search);
+if(route==='duplicate'&&query.get('map')==='konsep-lama'&&query.get('layout')==='lima-area'&&!query.has('studio')){
+ import('./world/konsepLimaArea.ts').then(({mountKonsepLimaArea})=>mountKonsepLimaArea(root)).catch(error=>{
+  console.error(error);const a=document.createElement('a');a.href='?scene=duplicate&map=konsep-lama';a.textContent='Pratinjau gagal dimuat. Buka Konsep Lama.';root.replaceChildren(a);
+ });
+}else if(route==='duplicate'){
  import('./world/duplicateScene.ts').then(({mountDuplicateScene})=>mountDuplicateScene(root)).catch(error=>{
   console.error(error);const a=document.createElement('a');a.href='?masterplan=1';a.textContent='Kembali ke map utama';root.replaceChildren(a);
  });
