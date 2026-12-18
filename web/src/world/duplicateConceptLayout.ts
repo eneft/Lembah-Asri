@@ -15,7 +15,7 @@ export const CONCEPT_MARKET=[
  {x:3.65,z:-4.3,yaw:Math.PI/2},{x:10.35,z:-4.3,yaw:-Math.PI/2},
 ];
 // Open the market around a shared dirt court. Classic layouts keep their original stalls.
-export const ISLAND_MARKET_REVISION='konsep-lama-pasar-dua-belas-lapak-v3';
+export const ISLAND_MARKET_REVISION='konsep-lama-pasar-akses-lapak-v4';
 export const ISLAND_VILLAGE_MARKET=[
  {x:2.9,z:-.9,yaw:Math.PI*.53,goods:'ikan',short:false},
  {x:11.1,z:-1.03,yaw:-Math.PI*.53,goods:'sayur',short:false},
@@ -25,12 +25,37 @@ export const ISLAND_VILLAGE_MARKET=[
  {x:13.86,z:-3.33,yaw:-Math.PI*.13,goods:'jajanan',short:true},
  // Smaller family vendors sit in the two wings rather than across the thoroughfare.
  {x:-2.65,z:-1.18,yaw:Math.PI*.35,goods:'tempe',short:true},
- {x:-3.61,z:1.15,yaw:Math.PI*.75,goods:'beras',short:true},
+ {x:-3.61,z:1.15,yaw:Math.PI*.57,goods:'beras',short:true},
  {x:9.56,z:-8.04,yaw:-Math.PI*.22,goods:'kelapa',short:true},
  {x:12.33,z:-8.06,yaw:Math.PI*.04,goods:'jamu',short:true},
  {x:15.65,z:-5.58,yaw:-Math.PI*.30,goods:'gerabah',short:true},
  {x:15.24,z:-.80,yaw:-Math.PI*.37,goods:'kerupuk',short:true},
 ] as const;
+type MarketPoint=[number,number];
+type MarketGoods=(typeof ISLAND_VILLAGE_MARKET)[number]['goods'];
+const westGate:MarketPoint[]=[[7,1.45],[4.1,1.45],[1.77,1.44],[-.32,.79]];
+const eastGate:MarketPoint[]=[[7,1.45],[10.29,1.46],[12.10,1.52],[13.24,.10]];
+const eastBack:MarketPoint[]=[[7,-5.35],[8.2,-6.50],[8.88,-6.86]];
+// Start on the open central lane; branches face outside the shop footprints.
+const frontBranches:Record<MarketGoods,{via:MarketPoint[];spurFrom:number}> = {
+ ikan:{via:[[7,-.92],[5.86,-.97]],spurFrom:1},
+ sayur:{via:[[7,-1.13],[8.18,-1.25]],spurFrom:1},
+ buah:{via:[[7,-4.50],[5.82,-4.39]],spurFrom:1},
+ telur:{via:[[7,-4.27],[8.65,-4.25]],spurFrom:1},
+ bumbu:{via:[...westGate,[-.73,-1.23]],spurFrom:4},
+ jajanan:{via:[...eastGate,[13.41,-1.13]],spurFrom:4},
+ tempe:{via:[...westGate,[-1.30,.19]],spurFrom:4},
+ beras:{via:[...westGate,[-1.38,.91]],spurFrom:4},
+ kelapa:{via:[[7,-5.35],[8.20,-6.42]],spurFrom:1},
+ jamu:{via:[...eastBack,[10.92,-6.88]],spurFrom:3},
+ gerabah:{via:[...eastBack,[11.08,-6.88],[13.72,-6.89],[14.07,-5.45]],spurFrom:5},
+ kerupuk:{via:[...eastGate],spurFrom:3},
+};
+export const ISLAND_MARKET_ACCESS=ISLAND_VILLAGE_MARKET.map(shop=>{
+ const {via,spurFrom}=frontBranches[shop.goods],distance=shop.short?1.52:1.58;
+ const counter:MarketPoint=[shop.x+Math.sin(shop.yaw)*distance,shop.z+Math.cos(shop.yaw)*distance];
+ return {goods:shop.goods,points:[...via,counter],counter,spurFrom};
+});
 export const ISLAND_MARKET_COURT={points:[[7,1.25],[6.91,.24],[6.95,-2.16],[7.02,-4.63],[7,-5.8]] as [number,number][],width:4.17,level:.012};
 export const CONCEPT_MOSQUE={x:7,z:-14.6};
 // The hill-side civic precinct is separate from the river market, with its own yard.
@@ -65,7 +90,7 @@ export const ISLAND_VILLAGE_LANES=[
  {points:[[10.29,1.46],[12.10,1.52],[13.24,.10],[13.49,-2.25]] as [number,number][],width:.94,level:.012},
  {points:[[-.32,.79],[-1.49,.24],[-2.45,.51],[-2.83,.18]] as [number,number][],width:.77,level:.012},
  {points:[[7,-5.54],[8.64,-6.87],[11.62,-6.86],[13.78,-6.89],[14.58,-5.18]] as [number,number][],width:.89,level:.012},
- {points:[[13.24,.10],[14.08,-.29]] as [number,number][],width:.70,level:.012},
+ ...ISLAND_MARKET_ACCESS.map((a,i)=>({points:a.points.slice(a.spurFrom),width:i<4?.93:.78,level:.015+i*.00018})),
 ];
 export const ISLAND_KAMPUNG_REVISION='konsep-lama-pasar-permukiman-terpisah-v1';
 export const ISLAND_KAMPUNG_LANES:{points:[number,number][];width:number;hill?:boolean}[]=[

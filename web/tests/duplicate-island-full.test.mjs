@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import R from "../node_modules/@dimforge/rapier3d-compat/rapier.es.js";
-import {CONCEPT_SPAWN,ISLAND_MOSQUE,ISLAND_MOSQUE_ACCESS,ISLAND_KAMPUNG_HOMES,ISLAND_KAMPUNG_LANES,ISLAND_VILLAGE_MARKET} from '../src/world/duplicateConceptLayout.ts';
+import {CONCEPT_SPAWN,ISLAND_MOSQUE,ISLAND_MOSQUE_ACCESS,ISLAND_KAMPUNG_HOMES,ISLAND_KAMPUNG_LANES,ISLAND_VILLAGE_MARKET,ISLAND_MARKET_ACCESS,ISLAND_VILLAGE_LANES} from '../src/world/duplicateConceptLayout.ts';
 import {FISHING_TRAILS,FISHING_VILLAGE,ISLAND_DOCK,ISLAND_HILL,ISLAND_ZONES,ISLAND_LAKE_TRAIL,islandLandContains,islandPlacements} from '../src/world/duplicateIslandLayout.ts';
 import {ISLAND_CLINIC,ISLAND_CLINIC_TRAIL,ISLAND_HEAD_HOUSE,ISLAND_PLAZA,ISLAND_PLAZA_RING,ISLAND_PLAZA_TRAILS,VILLAGE_EAST_LINK} from '../src/world/duplicateIslandPlazaLayout.ts';
 import {createVillageClinicSlot,createVillageHeadHouseSlot} from '../src/world/duplicateIslandStudio.ts';
@@ -131,13 +131,12 @@ test('all six zones form one walkable island with an open river mouth and coast'
  walk(7,15.35,'Bridge approach');
  assert.ok(walk(7,5.5,'Bamboo bridge').y>1.12,JSON.stringify(body.translation()));
  assert.ok(walk(7,-2.38,'Market aisle').y<1.01);
- for(const path of [[[4.1,1.45],[1.77,1.44],[-.32,.79],[-1.06,-2.69]],[[10.29,1.46],[12.10,1.52],[13.24,.10],[13.49,-2.08]]]){
-  walk(7,1.45,'Market junction');
-  for(const [x,z] of [...path,...path.slice(0,-1).reverse()])walk(x,z,'Counter approach '+x+','+z);
+ assert.equal(ISLAND_MARKET_ACCESS.length,12);
+ for(const access of ISLAND_MARKET_ACCESS){
+  assert.ok(ISLAND_VILLAGE_LANES.some(l=>l.points.at(-1)===access.counter),'Painted approach reaches '+access.goods);
+  for(const [x,z] of access.points)walk(x,z,'Access to front of '+access.goods+' '+x+','+z);
+  for(const [x,z] of access.points.slice(0,-1).reverse())walk(x,z,'Walk back from '+access.goods+' '+x+','+z);
  }
- for(const [x,z] of [[7,1.45],[4.1,1.45],[1.77,1.44],[-.32,.79],[-1.39,.25],[-1.50,-.53],[-1.39,.25],[-2.65,.40],[-1.39,.25],[-.32,.79],[1.77,1.44],[4.1,1.45],[7,1.45],[10.29,1.46],[12.10,1.52],[13.24,.10],[14.05,-.25],[13.24,.10],[12.10,1.52],[10.29,1.46],[7,1.45]])walk(x,z,'New west stalls and kerupuk '+x+','+z);
- walk(7,-5.35,'Market back branch');
- for(const [x,z] of [[8.20,-6.50],[8.88,-6.83],[10.88,-6.89],[12.49,-6.91],[13.72,-6.89],[14.22,-5.10],[13.72,-6.89],[12.49,-6.91],[10.88,-6.89],[8.20,-6.50],[7,-5.35]])walk(x,z,'New east vendors '+x+','+z);
  walk(7,1.45,'Return to central aisle');
  assert.ok(walk(7,-11.42,'Open green between market and civic precinct').y<1.1);
  for(const [x,z] of ISLAND_PLAZA_TRAILS[0].points)walk(x,z,'Pasar–alun-alun, lewat sisi masjid '+x+','+z);

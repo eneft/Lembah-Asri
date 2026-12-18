@@ -129,6 +129,11 @@ export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
  return islandLandContains(p.x,p.z)&&clearHeadwater(p.x,p.z);
 }).map(p=>{
  // Keep the grove beside the mosque, not intersecting the roof.
+ if(p.asset==='Bangku_Kayu'&&p.z< -7&&p.z> -8){
+  // Retain the seats, but clear the queue/crossing in front of the rear stalls.
+  const x=p.x<7?4.48:11.65,z=p.x<7?-8.83:-10.16;
+  return {...p,x,z,y:p.y+hillHeight(x,z)};
+ }
  if(p.asset==='Kelompok_Pohon_Jauh'&&p.x===-3&&p.z===-19){
   const x=ISLAND_MOSQUE.x-4.9,z=ISLAND_MOSQUE.z+.28;return {...p,x,z,y:p.y+hillHeight(x,z)};
  }
