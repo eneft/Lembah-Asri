@@ -13,7 +13,7 @@ export const plungeStones=[
  [riverX(-10.6)+1.65,-10.6,.60],[riverX(-8.4)-1.66,-8.4,.64]
 ] as const;
 
-export function dressHill(scene:T.Scene,stoneTile:T.Texture){
+export function dressHill(scene:T.Scene,stoneTile:T.Texture,surfaces:T.Mesh[]){
  const stone=batch(scene),grass=batch(scene,false);
  const blade=new T.BufferGeometry();
  blade.setAttribute('position',new T.Float32BufferAttribute([-.045,0,0,.047,0,0,-.036,.16,-.055,.042,.17,-.063,.082,.34,-.20],3));
@@ -39,7 +39,49 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture){
    grass.add(blade,px,gy-.075,pz,size,size*(.61+.73*noise(i*13+j)),size,turn,plantColors[(i+j)%plantColors.length]);
   }
  }
- grass.flush('Rumpun melengkung di undakan');
+ // Place readable silhouettes on the actual rendered bank, not just the
+ // analytic terrain (which can be buried by the sculpted spillway mesh).
+ const rays=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,64);
+ const crest=(x:number,z:number,level:number,angle:number,seed:number)=>{
+  if(ROUTES.some(r=>pathDistance(x,z,r.points)<r.half+.55))return false;
+  rays.ray.origin.set(x,30,z);
+  const land=rays.intersectObjects(surfaces,false)[0];
+  if(!land||land.point.y<level+.13||(land.face?.normal.y??0)<.52)return false;
+  const n=land.face!.normal;
+  for(let j=0;j<8;j++){
+   const t=angle+j*2.399,r=.24*noise(seed*23+j+21),dx=r*Math.cos(t),dz=r*Math.sin(t);
+   const y=land.point.y-(n.x*dx+n.z*dz)/n.y-.038;
+   const h=1.30+.85*noise(seed*13+j+90),w=1.22+.40*noise(seed*41+j+59);
+   grass.add(blade,x+dx,y,z+dz,w,h,w,t,plantColors[(seed+j)%plantColors.length]);
+  }
+  return true;
+ };
+ // Keep open stretches of rock between clumps on both sides.
+ for(const [k,side] of [-1,1].entries())for(let i=0;i<28;i++){
+  const z=-22.3+i*.77+(noise(i+347+k*31)-.5)*.32;
+  if(noise(i+88+k*67)<.22)continue;
+  const w=riverWidth(z),x=riverX(z),y=waterY(z);
+  for(const extra of [.50,1.15,1.80,2.45]){
+   const bx=x+side*(w+extra+.12*noise(i+829));
+   if(crest(bx,z,y,side*Math.PI*.5,i+k*28))break;
+  }
+ }
+ for(let i=0;i<57;i++){
+  const a=i*Math.PI*2/57;
+  if(noise(i+8432)<.31)continue;
+  const dz=Math.sin(a)*8.6,dx=Math.cos(a)*11.8-.32*dz;
+  let lo=.85,hi=1.24;
+  for(let j=0;j<12;j++){
+   const q=(lo+hi)*.5;
+   if(lakeRadius(LAKE[0]+dx*q,LAKE[1]+dz*q)<1.045)lo=q;else hi=q;
+  }
+  for(const q of [hi,hi+.035]){
+   const x=LAKE[0]+dx*q,z=LAKE[1]+dz*q;
+   if(z>-25&&Math.abs(x-riverX(z))<riverWidth(z)+1.45)break;
+   if(crest(x,z,LAKE_Y,a,80+i))break;
+  }
+ }
+ grass.flush('Rumpun melengkung di undakan dan bibir air');
  blade.dispose();
  // Irregular groups follow the submerged basin contour; leave open stretches
  // of shore between groups and keep the outlet and uphill path clear.
@@ -114,7 +156,7 @@ export function addSpillwayBanks(scene:T.Scene,ground:T.Material){
  geo.setAttribute('layoutTrail',new T.BufferAttribute(new Float32Array(count).fill(2.4),1));
  geo.setAttribute('layoutBeach',new T.BufferAttribute(new Float32Array(count),1));
  geo.setIndex(indices);geo.computeVertexNormals();
- const mesh=new T.Mesh(geo,ground);mesh.name='Bahu batu ambang telaga';mesh.receiveShadow=true;scene.add(mesh);
+ const mesh=new T.Mesh(geo,ground);mesh.name='Bahu batu ambang telaga';mesh.receiveShadow=true;scene.add(mesh);return mesh;
 }
 
 // Use the existing ground triangles as the rock mass, making short, eroded
