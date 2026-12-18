@@ -2,10 +2,16 @@ import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
+import {makeIslandSurfaceMaterial,type IslandGroundTiles} from './duplicateIslandSurfaceArt.ts';
 import {FALLS_TOP,FALLS_BOTTOM,LAKE,LAKE_Y,ROUTES,coast,lakeRadius,pathDistance,riverWidth,riverX,terrainHeight,waterY} from './konsepLimaAreaLayout.ts';
 
 const noise=(seed:number)=>T.MathUtils.euclideanModulo(Math.sin(seed*63.51+9.265)*41772.2,1);
 const path=ROUTES[6];
+export const hillTurfPigment=`
+ float hill=smoothstep(1.8,4.9,islandWorld.y)*smoothstep(-15.,-7.,xz.x)*(1.-smoothstep(-1.,4.,xz.y));
+ float grassPatch=(islandPatch-.5)*.40+.047*sin(xz.x*.81+sin(xz.y*.64))*cos(xz.y*.67);
+ grassColor*=1.+hill*grassPatch*vec3(1.40,.99,.60);
+`;
 // Positions double as foam anchors. Heights follow the waterline so the wakes
 // stay in contact where the upstream face of each stone breaks the current.
 export const plungeStones=[
@@ -13,7 +19,7 @@ export const plungeStones=[
  [riverX(-10.6)+1.65,-10.6,.60],[riverX(-8.4)-1.66,-8.4,.64]
 ] as const;
 
-export function dressHill(scene:T.Scene,stoneTile:T.Texture,surface:T.Mesh<T.PlaneGeometry>){
+export function dressHill(scene:T.Scene,stoneTile:T.Texture,surface:T.Mesh<T.PlaneGeometry>,tiles:IslandGroundTiles){
  const stone=batch(scene),grass=batch(scene,false);
  const blade=new T.BufferGeometry();
  blade.setAttribute('position',new T.Float32BufferAttribute([-.045,0,0,.047,0,0,-.036,.16,-.055,.042,.17,-.063,.082,.34,-.20],3));
@@ -40,7 +46,7 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,surface:T.Mesh<T.Pla
   }
  }
  grass.flush('Rumpun melengkung di undakan');
- addCliffGrass(scene,surface);
+ addCliffGrass(scene,surface,tiles);
  blade.dispose();
  // Irregular groups follow the submerged basin contour; leave open stretches
  // of shore between groups and keep the outlet and uphill path clear.
@@ -64,7 +70,7 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,surface:T.Mesh<T.Pla
 }
 
 // Follow the top edge of open rock faces with a low, overhanging turf fringe.
-function addCliffGrass(scene:T.Scene,surface:T.Mesh<T.PlaneGeometry>){
+function addCliffGrass(scene:T.Scene,surface:T.Mesh<T.PlaneGeometry>,tiles:IslandGroundTiles){
  const magnitude=(x:number,z:number)=>Math.hypot(terrainHeight(x+.46,z)-terrainHeight(x-.46,z),
   terrainHeight(x,z+.46)-terrainHeight(x,z-.46))/.92;
  const step=.52,width=111,depth=77,ox=-15,oz=-39,cut=.87;
@@ -73,7 +79,7 @@ function addCliffGrass(scene:T.Scene,surface:T.Mesh<T.PlaneGeometry>){
  const ground=surface.geometry,points=ground.getAttribute('position'),index=ground.index!;
  const ray=new T.Ray(new T.Vector3(),new T.Vector3(0,-1,0));
  const A=new T.Vector3(),B=new T.Vector3(),C=new T.Vector3(),hit=new T.Vector3(),n=new T.Vector3();
- const tri=new T.Triangle(A,B,C),pos:number[]=[],rgb:number[]=[];
+ const tri=new T.Triangle(A,B,C),pos:number[]=[],roots:number[]=[];
  const grounded=(x:number,z:number)=>{
   ray.origin.set(x,33,z);
   const u=Math.floor((x/gw+.5)*nx),v=Math.floor((z/gh+.5)*nz);
@@ -88,16 +94,13 @@ function addCliffGrass(scene:T.Scene,surface:T.Mesh<T.PlaneGeometry>){
     }
   return y;
  };
- const tones=['#6d8b35','#799744','#87a243','#72953b','#809b40'].map(c=>new T.Color(c));
  const blade=(x:number,y:number,z:number,dx:number,dz:number,seed:number)=>{
   const w=.089+.047*noise(seed+12),lean=(noise(seed+45)-.43)*.27,reach=.27+.25*noise(seed+93),drop=.23+.27*noise(seed+881);
-  const c=tones[seed%tones.length];
   const verts=[[-w,0,-.14],[w,0,-.14],[-w*.77,.09,.15],[w*.82,.08,.17],[lean,-drop,reach]];
   for(const i of [0,2,1,1,2,3,2,4,3]){
    const [u,h,v]=verts[i];
    pos.push(x-dz*u+dx*v,y+h,z+dx*u+dz*v);
-   const f=i<2?.79:i===4?.92:1;
-   rgb.push(c.r*f,c.g*f,c.b*f);
+   roots.push(x-dx*.18,y,z-dz*.18);
   }
  };
  const grid=[[0,0],[1,0],[1,1],[0,1]] as const;
@@ -131,9 +134,26 @@ function addCliffGrass(scene:T.Scene,surface:T.Mesh<T.PlaneGeometry>){
  if(!pos.length)return;
  const g=new T.BufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
- g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+ g.setAttribute('turfRoot',new T.Float32BufferAttribute(roots,3));
  g.computeVertexNormals();
- const m=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1}));
+ // Read the exact grass pigment where each blade emerges from the plateau,
+ // so the rim inherits the local turf's hue rather than a second palette.
+ const turf=makeIslandSurfaceMaterial(tiles,'turf');
+ turf.side=T.DoubleSide;
+ const compile=turf.onBeforeCompile,key=turf.customProgramCacheKey();
+ turf.onBeforeCompile=(shader,renderer)=>{
+  compile.call(turf,shader,renderer);
+  shader.vertexShader=shader.vertexShader
+   .replace('#include <common>','#include <common>\nattribute vec3 turfRoot;')
+   .replace('modelMatrix*vec4(position,1.)','modelMatrix*vec4(turfRoot,1.)');
+  shader.fragmentShader=shader.fragmentShader.replace('diffuseColor.rgb=painted*.78;',tiles.spring?`
+   ${hillTurfPigment}
+   diffuseColor.rgb=grassColor*.78;
+   ${tiles.mapBaruGrass&&tiles.matchGrassLook?'meadowFace=1.;':''}
+  `:'diffuseColor.rgb=terrainPaint(xz,0.,vec3(0.,1.,0.),vec2(islandPatch,0.))*.78;');
+ };
+ turf.customProgramCacheKey=()=>key+'|area4-cliff-fringe-turf';
+ const m=new T.Mesh(g,turf);
  m.name='Rumbai rumput pendek di bibir atas tebing';m.receiveShadow=true;scene.add(m);
 }
 
