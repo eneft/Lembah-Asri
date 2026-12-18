@@ -9,9 +9,78 @@ const path=ROUTES[6];
 // Positions double as foam anchors. Heights follow the waterline so the wakes
 // stay in contact where the upstream face of each stone breaks the current.
 export const plungeStones=[
- [riverX(-13.4)-1.27,-13.4,.78],[riverX(-12.9)+1.30,-12.9,.96],
+ [riverX(-13.4)-2.33,-13.4,.78],[riverX(-12.9)+2.22,-12.9,.96],
  [riverX(-10.6)+1.65,-10.6,.60],[riverX(-8.4)-1.66,-8.4,.64]
 ] as const;
+
+// Move a tree off a steep cut to the nearest suitable shelf. Reject sites
+// on either walking lane, the lake, or the spillway.
+export function treeShelf(cx:number,cz:number){
+ for(let i=0;i<36;i++){
+  const reach=.46*Math.sqrt(i),x=cx+reach*Math.cos(i*2.4),z=cz+reach*Math.sin(i*2.4);
+  if(areaAt(x,z)!==4||Math.abs(rimDistance(x,z))<1.84||pathDistance(x,z,path.points)<2.36||
+     coast(x,z)>.94||lakeRadius(x,z)<1.10||(z> -25&&Math.abs(x-riverX(z))<riverWidth(z)+1.6))continue;
+  const y=terrainHeight(x,z);
+  const heights=[terrainHeight(x+.42,z),terrainHeight(x-.42,z),terrainHeight(x,z+.42),terrainHeight(x,z-.42)];
+  if(y>1.25&&Math.max(...heights)-Math.min(...heights)<.72)return [x,y-.12,z] as const;
+ }
+}
+
+// The GLBs already carry the scene's cutout leaves and flower atlas.
+// Instance each primitive once per patch set, retaining the original material.
+export function dressRim(scene:T.Scene,shrub:T.Group,flower:T.Group,tree:T.Group){
+ const bushes:T.Matrix4[]=[],blooms:T.Matrix4[]=[];
+ const up=new T.Vector3(0,1,0);
+ function plant(x:number,z:number,scale:number,seed:number){
+  if(areaAt(x,z)!==4||Math.abs(rimDistance(x,z))<1.17+.27*scale||
+     pathDistance(x,z,path.points)<path.half+.46*scale||lakeRadius(x,z)<.985||
+     (z> -25&&Math.abs(x-riverX(z))<riverWidth(z)+.92))return;
+  const y=terrainHeight(x,z);
+  const grade=Math.hypot(terrainHeight(x+.3,z)-terrainHeight(x-.3,z),terrainHeight(x,z+.3)-terrainHeight(x,z-.3));
+  if((z> -18&&z< -12&&y>4&&y<14.98)||grade>.58||y<1.12||coast(x,z)>.92)return;
+  const isFlower=noise(seed+376)<.27;
+  const size=isFlower?scale*.74:scale;
+  const matrix=new T.Matrix4().compose(new T.Vector3(x,y-.09*size,z),
+   new T.Quaternion().setFromAxisAngle(up,seed*2.41),new T.Vector3(size,size*1.28,size));
+  (isFlower?blooms:bushes).push(matrix);
+ }
+ for(let i=0;i<94;i++){
+  const [x,z]=i<43?rimPoint(i*2.4,i%3===0?-1.93:2.15):[-4+noise(i)*43,-19+noise(i+17)*9.5];
+  const spread=.82+noise(i+43)*1.47;
+  for(let j=0;j<6;j++){
+   const seed=i*7+j,r=noise(seed+68)*spread;
+   plant(x+r*Math.cos(j*2.4),z+r*Math.sin(j*2.4),.82+noise(seed+93)*1.33,seed);
+  }
+ }
+ function scatter(model:T.Group,matrices:T.Matrix4[]){
+  model.updateMatrixWorld(true);
+  model.traverse(o=>{
+   if(!(o instanceof T.Mesh)||!matrices.length)return;
+   const group=new T.InstancedMesh(o.geometry,o.material,matrices.length);
+   const transform=new T.Matrix4();
+   matrices.forEach((m,i)=>{
+    group.setMatrixAt(i,transform.multiplyMatrices(m,o.matrixWorld));
+    group.setColorAt(i,new T.Color().setRGB(.84+.42*noise(i),.96+.29*noise(i+15),.76));
+   });
+   group.castShadow=group.receiveShadow=true;
+   scene.add(group);
+  });
+ }
+ const canopy:T.Matrix4[]=[];
+ const groves=[[1,-11.4],[3.8,-10.2],[8.5,-11.1],[12,-10.6],[26,-10.4],
+  [29.1,-13],[31,-17],[33,-11],[35,-18.5],[30,-23],[.6,-18.3],
+  [24.9,-6.3],[27,-8.6],[31.25,-10.6],[-3,-28.5]];
+ groves.forEach(([x,z],i)=>{
+  const site=treeShelf(x,z);
+  if(!site)return;
+  const size=.51+.42*noise(i+183);
+  canopy.push(new T.Matrix4().compose(new T.Vector3(...site),
+   new T.Quaternion().setFromAxisAngle(up,i*2.39),new T.Vector3(size,size,size)));
+ });
+ scatter(tree,canopy);
+ scatter(shrub,bushes);
+ scatter(flower,blooms);
+}
 
 export function dressHill(scene:T.Scene,stoneTile:T.Texture){
  const stone=batch(scene),grass=batch(scene,false);
@@ -30,6 +99,7 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture){
   for(let j=0;j<count;j++){
    const turn=j*2.4+i*.9,r=.3*size*noise(i*17+j+4),px=x+r*Math.cos(turn),pz=z+r*Math.sin(turn);
    const high=areaAt(px,pz)===4;
+   if(high&&z> -17&&z< -13&&y>4&&y<14.9)continue;
    if(high&&Math.abs(terrainHeight(px,pz+.22)-terrainHeight(px,pz-.22))>.32)continue;
    grass.add(blade,px,terrainHeight(px,pz)-.05,pz,high?size*.52:size,size*(.62+.55*noise(i*13+j)),size,turn,plantColors[(i+j)%4]);
   }
@@ -61,6 +131,21 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture){
   const w=.42+noise(i+674)*1.41;
   stone.add(roundedIslandStone(i,true),x,terrainHeight(x,z)-w*.055,z,w,w*.62,w*.78,a+.46,'#998971');
  }
+ // Partly submerged river stones flank the white water, clear of the drop.
+ for(const side of [-1,1])for(let i=0;i<18;i++){
+  const z=-14.45+noise(i+82*side)*4.7;
+  const w=.47+1.21*noise(i+12*side);
+  const x=riverX(z)+side*(riverWidth(z)+.77+noise(i+63)*2.26);
+  const y=terrainHeight(x,z);
+  if(y>2.12||y<.02)continue;
+  stone.add(roundedIslandStone(i),x,Math.max(y-.13*w,.78),z,w*1.21,w*.94,w,i*2.47,'#a79a7a');
+ }
+ for(let i=0;i<9;i++){
+  const z=-9.1+noise(i+54)*6.2,x=riverX(z)+riverWidth(z)+noise(i+36)*1.46;
+  const y=terrainHeight(x,z),w=.39+.97*noise(i+11);
+  if(y>1.88||areaAt(x,z)!==4)continue;
+  stone.add(roundedIslandStone(i),x,Math.max(y-.15*w,.81),z,w,w*.85,w*.96,i*2.4,'#918574');
+ }
  for(const [i,[x,z,w]] of plungeStones.entries()){
   stone.add(roundedIslandStone(i),x,waterY(z)-.06,z,w*1.42,w,w*1.27,i*2.44,'#817e6e');
  }
@@ -85,8 +170,9 @@ export function highlandGrid(){
   positions.push(126*(i/832-.5),0,103*(j/688-.5));
   return id;
  }
- // The fall uses 15 cm spacing. Keep the standard grid beyond the walls.
- const dense=(i:number,j:number)=>i>=96&&i<157&&j>=53&&j<69;
+ // The fall and tight eastern bend use 15 cm spacing. Keep the standard grid beyond the walls.
+ const dense=(i:number,j:number)=>(i>=96&&i<157&&j>=53&&j<69)||
+  (i>=135&&i<155&&j>=23&&j<52&&Math.abs(rimDistance(126*((i+.5)/208-.5),103*((j+.5)/172-.5)))<1.8);
  for(let j=0;j<172;j++)for(let i=0;i<208;i++){
   const u=i*4,v=j*4;
   const edges=[dense(i-1,j),dense(i,j+1),dense(i+1,j),dense(i,j-1)];
@@ -164,7 +250,7 @@ vec3 lakeWater(vec2 p,float t){
  vec3 stroke=texture2D(paint,vec2(.15+.70*fract(q.x),q.y)).rgb;
  float basin=length(vec2((p.x-14.+.32*(p.y+28.))/11.8,(p.y+28.)/8.6));
  float shallow=smoothstep(.65,.97,basin+.035*sin(p.x*.83+p.y*.61));
- vec3 deep=mix(vec3(.025,.156,.17),stroke,.43);
+ vec3 deep=mix(vec3(.017,.31,.34),stroke,.30);
  vec3 gravel=texture2D(bed,p*.39).rgb;
- return mix(deep,mix(vec3(.087,.265,.219),gravel*.62,.32),shallow*.82);
+ return mix(deep,mix(vec3(.094,.49,.398),gravel*.65,.22),shallow*.82);
 }`;

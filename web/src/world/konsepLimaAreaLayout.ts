@@ -30,7 +30,7 @@ export const waterY=(z:number)=>z<FALLS_TOP?LAKE_Y:z<FALLS_BOTTOM?LAKE_Y-13.70*s
 // banks separate at the outlet. Angles run from east around the north.
 export const rimStart=.97,rimEnd=1.72-2*Math.PI;
 function rimScale(a:number){
- return 1+.046*Math.cos(3*a+.5)+.024*Math.sin(5*a-.6);
+ return 1+.067*Math.cos(3*a+.5)+.039*Math.sin(5*a-.6)-.026*Math.cos(2*a-1.2);
 }
 export function rimPoint(a:number,offset=0):Point{
  const k=rimScale(a),v=Math.sin(a)*(10.95*k+offset);
@@ -47,7 +47,7 @@ export function groveRadius(x:number,z:number){
 }
 export function lakeRadius(x:number,z:number){
  const u=(x-14+.18*(z+28))/14.2,v=(z+28)/10.95,a=Math.atan2(v,u);
- const coves=.043*Math.sin(4*a+.8)+.029*Math.cos(7*a)+.018*Math.sin(11*a-.5)+.009*Math.cos(17*a);
+ const coves=.051*Math.sin(4*a+.8)+.036*Math.cos(7*a)+.024*Math.sin(11*a-.5)+.012*Math.cos(17*a);
  return Math.hypot(u,v)/(rimScale(a)-.215+coves);
 }
 
@@ -61,11 +61,11 @@ const faults=[
 ];
 export function faultDepth(x:number,z:number){
  if(x< -6||x>33||z< -19||z> -11.8)return 0;
- const rise=1-s(-15.9,-11.8,z);
+ const rise=1-s(-15.2,-11.9,z);
  let seam=0;
  for(const [at,lean,depth] of faults){
-  const d=(x-at-lean*(rise-.5)-.06*Math.sin(z*1.7+at))/(.12+.44*rise);
-  seam+=depth/(1+d*d);
+  const d=(x-at-lean*(rise-.88)*1.38-.105*Math.sin(z*2.3+at))/(.09+.34*rise);
+  seam+=depth*Math.max(0,1-Math.abs(d)*.49)**1.5;
  }
  return seam*rise;
 }
@@ -73,11 +73,22 @@ function cliffHeight(x:number,z:number,base:number){
  const influence=s(-6,-1,x)*(1-s(27,33,x))*s(-20,-17.5,z)*(1-s(-12.4,-9.5,z));
  if(!influence)return base;
  const seam=faultDepth(x,z);
- const ridge=-14.75+.52*Math.cos(.48*x)+.29*Math.sin(.93*x+.6)+.12*Math.sin(x*2.21);
- const plane=z-ridge+seam;
- const crown=15.6+.36*Math.cos(x*1.31)+.21*Math.sin(2.2*x)-.62*seam;
- const toe=5.96+.14*Math.sin(x*.78)-2.9*(1-s(2,6,Math.abs(x-riverX(z))));
- const wall=crown-(crown-toe)*(.82*s(-.81,1.18,plane)+.18*s(-.6,3.63,z+14.6));
+ // Separate the upper ledge from the broad, weathered apron. The foot
+ // follows the bend of the river and has no continuation of the top cracks.
+ const bank=Math.abs(x-riverX(z));
+ const ridge=-14.96+.66*Math.cos(.48*x)+.34*Math.sin(.93*x+.6)+.15*Math.sin(x*2.21);
+ // Oblique breaks between the rock faces move the contour at different
+ // heights. Keep the bevel broad so the tops do not form sharp teeth.
+ const bevel=Math.abs(Math.sin(.94*x+.29*z+.4*Math.sin(x*.47)));
+ const fracture=z+14.85+.39*Math.sin(.86*x)+.17*Math.sin(2.4*x);
+ const ledge=.33*s(-.15,.18,fracture)*(.6+.4*Math.sin(x*.67));
+ const plane=z-ridge+seam*1.27+.15*Math.sin(3*x+z)+.48*(bevel-.58)-ledge;
+
+ const crown=15.71+.51*Math.cos(x*1.31)+.28*Math.sin(2.2*x)-1.16*seam;
+ const toe=3.45+2.58*s(3.5,10,bank)+.28*Math.sin(x*.78);
+ const talus=.63*Math.sin(x*1.45+.52*z)+.37*Math.sin(x*.67-z*.53);
+ const erosion=.58*s(-.96,1.12,plane)+.42*s(-.44,3.7,z+14.95+talus);
+ const wall=crown-(crown-toe)*erosion;
  return base+(wall-base)*influence;
 }
 // Regional headlands and coves, then small alternating exposed rock faces.
@@ -151,9 +162,14 @@ export function terrainHeight(x:number,z:number){
  if(x> -7.5&&x<34&&z< -9.4){
   const d=rimDistance(x,z);
   const trail=15.43+.17*Math.sin(.52*x+.28*z)+.15*Math.cos(.75*z);
-  const shelf=trail+.13*Math.sin(1.42*x+.68*z)*s(.82,1.7,Math.abs(d));
+  const shelf=trail+(.19*Math.sin(1.42*x+.68*z)+.13*Math.sin(.41*x-.9*z))*s(.82,1.7,Math.abs(d));
   y+=(shelf-y)*(1-s(d>0?1.96:1.18,3.95,Math.abs(d)));
-  if(d>1.18)y+=(cliffHeight(x,z,y)-y)*s(1.18,2.42,d);
+  if(d>1.42)y+=(cliffHeight(x,z,y)-y)*s(1.42,2.16,d);
+  // A broken stone lip on the outside of the footpath.
+  if(d>1.24&&z> -21&&z< -14){
+   const scallop=.5+.5*Math.sin(x*1.67+.86*Math.sin(x*.51));
+   y+=(scallop*.78-.35)*s(1.24,1.8,d)*(1-s(2,3.35,d))*s(-21,-19,z);
+  }
 
   if(pond<1.15){
    const bank=LAKE_Y-2.18+2.53*s(.58,1.035,pond);
@@ -168,12 +184,27 @@ export function terrainHeight(x:number,z:number){
   const blend=(1-s(1.03,3.0,d))*s(-16,-15,z)*(1-s(-7.2,-6,z));
   y+=(roadY-y)*blend;
  }
+ // Lower the shoulders on either side of the pool so the cascade
+ // opens onto a sloping bank instead of a narrow, deep trench.
+ const fan=s(-14.65,-13,z)*(1-s(-12,-9.45,z));
+ if(fan>0&&r<10){
+  const grade=1.26+4.7*s(3.8,9.8,r)+.19*Math.sin(x*1.7+z);
+  y+=(Math.min(grade,y)-y)*fan*(1-s(7,10,r));
+ }
+ // Shelves on the east bank taper toward the water, leaving the original
+ // ascent and the boundary of the neighbouring market untouched.
+ if(x>20.3&&x<34&&z> -12&&z<3){
+  const blend=s(20.3,22.1,x)*(1-s(29,34,x))*s(-12,-9.4,z)*(1-s(-3,3,z));
+  const edge=1.17+.42*Math.sin(z*1.04);
+  const bench=edge+1.54*s(2.5,4.9,r)+2.18*s(5.6,7.8,r+.54*Math.sin(z));
+  y+=(Math.min(y,bench)-y)*blend;
+ }
  if(z>=-26&&r<w+2.6){
   const bed=waterY(z)-(z< -13?1.12:.91);
   const lip=s(-23,-20,z)*(1-s(FALLS_BOTTOM,-12.8,z));
   const bank=y+lip*Math.max(0,waterY(z)+.49-y);
   const pool=s(FALLS_BOTTOM-.15,-13.35,z)*(1-s(-13.35,-9.8,z));
-  y=bed+(bank-bed)*s(w*(.76-.16*lip)+1.08*pool,w+2.6-2.32*lip,r);
+  y=bed+(bank-bed)*s(w*(.76-.16*lip)+1.42*pool,w+2.6-2.32*lip,r);
  }
  if(Math.abs(z-10)<2.2&&Math.abs(x-16)>3){
   const foot=(1-s(1.1,2.2,Math.abs(z-10)))*(1-s(4.4,7,Math.abs(x-16)));
@@ -181,7 +212,8 @@ export function terrainHeight(x:number,z:number){
  }
  // Near-vertical rocky headlands; just the fishing cove stays a gentle beach.
  const sand=Math.min(1,sandyCoast(x,z)),coastRim=3.2+2.7*mass(x,z,-36,20,22,20,.51,1.10);
- y+=(coastRim-y)*s(.82,.95,n)*(1-sand)*s(1.22,1.42,pond);
+ const shoreBlend=z< -29&&x> -7.5&&x<34?s(1.74,3.8,rimDistance(x,z)):1;
+ y+=(coastRim-y)*s(.82,.95,n)*(1-sand)*s(1.22,1.42,pond)*shoreBlend;
  y+=(.77-y)*s(.89,.987,n)*sand;
  if(n>.962)y-=(y+2.95)*s(.962,1.023,n)*(1-sand);
  if(n>1)y-=(y+2.95)*s(1,1.09,n)*sand;
@@ -199,7 +231,9 @@ export function walkSurface(x:number,z:number):number|null{
  if(Math.abs(z-BRIDGE.z)<=BRIDGE.halfZ&&Math.abs(x-BRIDGE.x)<=BRIDGE.halfX)return BRIDGE.y;
  if(Math.abs(x-DOCK.x)<.95&&z>=DOCK.min&&z<=DOCK.max)return DOCK.y;
  if(coast(x,z)>1||lakeRadius(x,z)<.98||(z>=-25&&Math.abs(x-riverX(z))<riverWidth(z)+.22))return null;
- return terrainHeight(x,z);
+ const land=terrainHeight(x,z);
+ if(z>=FALLS_BOTTOM&&z< -9.45&&Math.abs(x-riverX(z))<riverWidth(z)+2.6&&land<=waterY(z)+.06)return null;
+ return land;
 }
 
 export type AreaId=1|2|3|4|5;
