@@ -3,6 +3,10 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {addMarketGateway,addMarketSign,addMarketTradDetails,addMarketVendor,addTraditionalStall,marketGoods} from './duplicateMarketVendors.ts';
+import {loadIslandGroundTiles,makeIslandSurfaceMaterial} from './duplicateIslandSurfaceArt.ts';
+import {loadIslandRockArt,applyIslandRockArt} from './duplicateIslandRockArt.ts';
+import {loadIslandRiverArt,ISLAND_FRESHWATER_PIGMENT_GLSL} from './duplicateIslandRiverPaint.ts';
+import {configureIslandBazaarDaylight,balanceIslandDaylight} from './duplicateIslandBazaarLook.ts';
 import {ISLAND_BANYAN_HEIGHT,mountIslandBanyan} from './duplicateIslandBanyan.ts';
 import {batch} from './duplicateConceptDressing.ts';
 import {loadCharacterModel,characterClipURL} from './newCharacterAssets.ts';
@@ -14,17 +18,18 @@ const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const box=new T.BoxGeometry(1,1,1),ico=new T.IcosahedronGeometry(.5,1),cone=new T.CylinderGeometry(.27,.46,1,7);
 const disk=(r:number,segments=36)=>new T.CircleGeometry(r,segments).rotateX(-Math.PI/2);
 export async function mountKonsepLimaArea(root:HTMLElement){
- root.innerHTML=`<main class="lima-area" data-layout="konsep-lama-perbukitan-berundak-v3"><header><strong>Lembah Asri · 5 Area</strong><nav aria-label="Area peta"></nav><button class="lima-mode">Tes jalan</button><a href="?scene=duplicate&map=konsep-lama">Map sebelumnya</a></header><div class="lima-tip">Memuat pulau…</div><button class="lima-enter" hidden></button><div class="lima-pad" hidden><button data-m="up" aria-label="Maju">▲</button><span><button data-m="left" aria-label="Kiri">◀</button><button data-m="down" aria-label="Mundur">▼</button><button data-m="right" aria-label="Kanan">▶</button></span></div></main>`;
+ root.innerHTML=`<main class="lima-area" data-layout="konsep-lama-perbukitan-material-asli-v4"><header><strong>Lembah Asri · 5 Area</strong><nav aria-label="Area peta"></nav><button class="lima-mode">Tes jalan</button><a href="?scene=duplicate&map=konsep-lama">Map sebelumnya</a></header><div class="lima-tip">Memuat pulau…</div><button class="lima-enter" hidden></button><div class="lima-pad" hidden><button data-m="up" aria-label="Maju">▲</button><span><button data-m="left" aria-label="Kiri">◀</button><button data-m="down" aria-label="Mundur">▼</button><button data-m="right" aria-label="Kanan">▶</button></span></div></main>`;
  const host=root.firstElementChild as HTMLElement,nav=host.querySelector('nav')!,tip=host.querySelector('.lima-tip')!,pad=host.querySelector('.lima-pad') as HTMLElement,mode=host.querySelector('.lima-mode') as HTMLButtonElement,enter=host.querySelector('.lima-enter') as HTMLButtonElement;
  const style=document.createElement('style');style.textContent=`
  .lima-area{position:fixed;inset:0;background:#77adbb;color:#2d3829;font:600 13px system-ui;overflow:hidden}.lima-area canvas{display:block;touch-action:none}.lima-area header,.lima-tip{position:absolute;z-index:1;background:#fff5dfed;border:1px solid #9d865d;border-radius:12px;box-shadow:0 2px 7px #342c2940}.lima-area header{inset:12px 12px auto;display:flex;align-items:center;gap:9px;padding:8px 10px;flex-wrap:wrap}.lima-area nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.lima-area button,.lima-area a{font:inherit;color:inherit;background:#fff8e7;text-decoration:none;border:1px solid #b3a585;border-radius:7px;padding:7px;cursor:pointer}.lima-area button[aria-pressed=true]{background:#567644;color:white}.lima-tip{bottom:12px;right:12px;padding:8px 10px}.lima-area .lima-enter{position:absolute;z-index:2;left:50%;bottom:60px;transform:translateX(-50%);padding:11px 17px;border-color:#746543;background:#ffefd0;white-space:nowrap}.lima-pad{position:absolute;bottom:15px;left:15px;z-index:1;text-align:center;touch-action:none}.lima-pad button{width:45px;height:42px;background:#fff5dfdb}.lima-pad span{display:block}@media(max-width:630px){.lima-area header{gap:5px;inset:6px 6px auto;font-size:11px}.lima-area nav{order:2;flex-basis:100%}.lima-area header strong{flex:1}.lima-tip{font-size:10px;right:6px;bottom:6px}}`;
  host.append(style);
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.45));renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.45));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
  host.append(renderer.domElement);
  const scene=new T.Scene();scene.background=new T.Color('#9fcccc');scene.fog=new T.Fog('#9fcccc',252,374);
- scene.add(new T.HemisphereLight('#fff1cb','#596a45',2.12),new T.AmbientLight('#ffe4b4',.25));
- const sun=new T.DirectionalLight('#fff3d2',2.10);sun.position.set(-44,79,38);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-62,right:62,top:58,bottom:-58,near:1,far:180});sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;sun.shadow.normalBias=.09;scene.add(sun);
+ const hemi=new T.HemisphereLight('#fff1cb','#596a45',2.12);scene.add(hemi);
+ const sun=new T.DirectionalLight('#fff3d2',2.10);sun.position.set(-44,79,38);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-62,right:62,top:58,bottom:-58,near:1,far:180});sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;sun.shadow.normalBias=.09;scene.add(sun);configureIslandBazaarDaylight(scene,renderer,hemi,sun,true);balanceIslandDaylight(renderer,hemi,sun);
+ scene.background=new T.Color('#a7cccf');scene.fog=new T.Fog('#a7cccf',252,374);
  const camera=new T.PerspectiveCamera(42,1,.12,380),orbit=new OrbitControls(camera,renderer.domElement);
  orbit.maxPolarAngle=Math.PI*.48;orbit.minDistance=8;orbit.maxDistance=263;orbit.enableDamping=true;
  let focus:Point=[0,0],overview=true,playing=false,hillView=false;
@@ -37,34 +42,56 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  const resize=()=>{const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/Math.max(1,h);camera.fov=camera.aspect<.8?58:42;camera.updateProjectionMatrix();renderer.setSize(w,h);if(!playing)fit();};
  const ro=new ResizeObserver(resize);ro.observe(host);resize();
  const ground=new T.PlaneGeometry(126,103,208,172).rotateX(-Math.PI/2);
- const p=ground.getAttribute('position'),uv=ground.getAttribute('uv'),colors=[],cliffs=[];
- const upper=new T.Color('#8fa943'),lush=new T.Color('#8caa40'),shade=new T.Color('#597736'),sand=new T.Color('#d4b67c'),dirt=new T.Color('#c6a16d'),stone=new T.Color('#878578'),scratch=new T.Color();
+ const p=ground.getAttribute('position'),trailBlend=[],beachBlend=[];
  for(let i=0;i<p.count;i++){
-  const x=p.getX(i),z=p.getZ(i),y=terrainHeight(x,z),n=coast(x,z);p.setY(i,y);uv.setXY(i,x*.296,z*.296);
-  const path=ROUTES.reduce((max,r)=>Math.max(max,clamp(1-(pathDistance(x,z,r.points)-r.half*.64)/(.49+r.half*.33))),0);
-  const slope=Math.max(Math.abs(terrainHeight(x+.33,z)-terrainHeight(x-.33,z)),Math.abs(terrainHeight(x,z+.33)-terrainHeight(x,z-.33)))/.66;
-  scratch.copy(lush).lerp(shade,clamp(.42+.29*Math.sin(x*.22+z*.24)+.15*Math.sin(z*.79-x*.47)));
-  const rug=.062*Math.sin(1.15*x+.76*z)+.053*Math.cos(1.9*z-.53*x);
-  const dryRock=clamp((slope-.48+rug)*1.02)*(1-path*.89),beach=clamp((n-.88)*12)*clamp(sandyCoast(x,z)*1.38);
-  const high=clamp((y-4)/9);
-  scratch.lerp(upper,high*.38).lerp(stone,dryRock*.94).lerp(sand,beach).lerp(dirt,path);
-  cliffs.push(dryRock);
-  colors.push(scratch.r,scratch.g,scratch.b);
+  const x=p.getX(i),z=p.getZ(i),y=terrainHeight(x,z),n=coast(x,z);p.setY(i,y);
+  const trailCross=ROUTES.reduce((best,r)=>Math.min(best,pathDistance(x,z,r.points)/r.half),2.4);
+  trailBlend.push(trailCross);
+  beachBlend.push(clamp((n-.855)*9)*clamp(sandyCoast(x,z)*1.35));
  }
- ground.setAttribute('cliffMask',new T.Float32BufferAttribute(cliffs,1));ground.setAttribute('color',new T.Float32BufferAttribute(colors,3));ground.computeVertexNormals();
- const tx=new T.TextureLoader(),grass=tx.load('./textures/terrain/spring_meadow_ground.webp',()=>renderer.shadowMap.needsUpdate=true);grass.wrapS=grass.wrapT=T.RepeatWrapping;grass.colorSpace=T.SRGBColorSpace;grass.anisotropy=Math.min(6,renderer.capabilities.getMaxAnisotropy());
- const rockMap=tx.load('./textures/terrain/island_rock_map_baru_02.webp',()=>renderer.shadowMap.needsUpdate=true);rockMap.wrapS=rockMap.wrapT=T.RepeatWrapping;rockMap.colorSpace=T.SRGBColorSpace;rockMap.anisotropy=grass.anisotropy;
- const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.99});mat.onBeforeCompile=shader=>{
-   shader.uniforms.detailMap={value:grass};shader.uniforms.rockMap={value:rockMap};
-   shader.vertexShader='attribute float cliffMask; varying float vCliff; varying vec2 vPaint; varying vec3 vHere; varying vec3 vUp;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvPaint=uv; vHere=position; vUp=normal; vCliff=cliffMask;');
-   shader.fragmentShader='uniform sampler2D detailMap; uniform sampler2D rockMap; varying float vCliff; varying vec2 vPaint; varying vec3 vHere; varying vec3 vUp;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-    vec3 weights=pow(abs(normalize(vUp)),vec3(4.0));weights/=max(.001,weights.x+weights.y+weights.z);
-    vec3 alt=vHere+vec3(.22*sin(vHere.y*.7),.29*sin(vHere.x*.48+vHere.z*.44),.28*sin(vHere.y*.57));
-    vec3 cr=texture2D(rockMap,alt.zy*.119).rgb*weights.x+texture2D(rockMap,alt.xz*.119).rgb*weights.y+texture2D(rockMap,alt.xy*.119).rgb*weights.z;
-    float d=dot(texture2D(detailMap,vPaint*.92).rgb,vec3(.32,.49,.19));
-    diffuseColor.rgb=mix(diffuseColor.rgb*(.72+d*.55),diffuseColor.rgb*(.70+cr*.95),vCliff);`);
+ ground.setAttribute('layoutTrail',new T.Float32BufferAttribute(trailBlend,1));ground.setAttribute('layoutBeach',new T.Float32BufferAttribute(beachBlend,1));ground.computeVertexNormals();
+ const tx=new T.TextureLoader(),anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+ // Use the main Konsep Lama terrain shader and the actual tiles it already ships.
+ const [tiles,rockMap,riverArt]=await Promise.all([loadIslandGroundTiles(anisotropy,true,true,true,true,true),loadIslandRockArt(Math.min(4,anisotropy)),loadIslandRiverArt(Math.min(4,anisotropy))]);
+ tiles.matchGrassLook=!!tiles.mapBaruGrass;
+ const mat=makeIslandSurfaceMaterial(tiles,'turf',true);
+ const baseCompile=mat.onBeforeCompile,materialKey=mat.customProgramCacheKey();
+ mat.onBeforeCompile=(shader,renderer)=>{
+  baseCompile.call(mat,shader,renderer);
+  shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+    attribute float layoutTrail,layoutBeach;
+    varying float islandTrailCross,islandBeachWeight;
+  `).replace('islandNorm=normal;',`islandNorm=normal;
+    islandTrailCross=layoutTrail; islandBeachWeight=layoutBeach;
+  `);
+  shader.fragmentShader=shader.fragmentShader
+   .replace('vec2(-7.1,14.65)','vec2(-35.,-16.85)')
+   .replace('fallFootStoneBlend(islandWorld)','0.0')
+   .replace('painted = mix(mix(grassColor,soil,soilBand),rockPigment,max(stoneFace,0.0));',`
+    // The reference's upper ridge is weathered stone; retain the authored ochre on its lower cuts.
+    float ridge=smoothstep(3.0,11.7,islandWorld.y);
+    vec3 mineral=vec3(dot(rockPigment,vec3(.2126,.7152,.0722)))*vec3(1.03,1.00,.91);
+    rockPigment=mix(rockPigment,mineral,ridge*.48);
+    painted=mix(mix(grassColor,soil,soilBand),rockPigment,stoneFace);
+   `)
+   .replace('#include <common>',`#include <common>
+    varying float islandTrailCross,islandBeachWeight;
+  `).replace('diffuseColor.rgb=painted*.78;',`
+   // Same footpath albedo, painted into this island's continuous terrain.
+   vec3 dirtTile=texture2D(earth,xz*.46+vec2(.23,.71)).rgb;
+   vec3 roadPigment=earthColor*.33+dirtTile*.57+vec3(.073,.043,.014);
+   float grain=dot(texture2D(earth,xz*.84).rgb-dirtTile,vec3(.2126,.7152,.0722));
+   float fray=.09*sin(xz.x*4.1+xz.y*3.7)*cos(xz.y*2.9-xz.x*.69)+clamp(grain*.43,-.10,.10);
+   float road=1.-smoothstep(.64,1.18,islandTrailCross+fray);
+   vec3 beachPigment=mix(earthColor,vec3(.52,.405,.248),.48);
+   painted=mix(mix(painted,beachPigment,islandBeachWeight*.90),roadPigment,road);
+   ${tiles.matchGrassLook?'meadowFace*=1.-max(road,islandBeachWeight);':''}
+   diffuseColor.rgb=painted*.78;
+  `);
  };
+ mat.customProgramCacheKey=()=>materialKey+'|lima-area-jalur-konsep-lama';
  const surface=new T.Mesh(ground,mat);surface.receiveShadow=true;scene.add(surface);
+ host.dataset.terrainMaterial='konsep-lama-turf-outcrop-path';
  const water=tx.load('./textures/terrain/creek_water_painterly_illustrated.webp');water.wrapS=water.wrapT=T.RepeatWrapping;water.colorSpace=T.SRGBColorSpace;
  const tex=(rx:number,ry:number)=>{const t=water.clone();t.repeat.set(rx,ry);t.needsUpdate=true;return t;};
  const seaTex=tex(51,51),sea=new T.Mesh(new T.PlaneGeometry(900,900).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:'#398c97',map:seaTex,roughness:.50}));sea.position.y=.012;scene.add(sea);
@@ -74,7 +101,12 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   for(let k=0;k<14;k++){const t=(a+b)*.5;if(lakeRadius(LAKE[0]+u*11.8*t,LAKE[1]+v*8.6*t)<.995)a=t;else b=t;}
   lp.setXYZ(i,u*11.8*a,0,v*8.6*a);
  }
- const lake=new T.Mesh(lakeGeo,new T.MeshStandardMaterial({color:'#82c9b7',map:lakeTex,roughness:.42}));lake.position.set(LAKE[0],LAKE_Y,LAKE[1]);scene.add(lake);
+ const lakeMat=new T.MeshBasicMaterial({color:'#4b8291',map:lakeTex,toneMapped:false});
+ lakeMat.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+   diffuseColor.rgb=mix(vec3(.039,.184,.204),diffuseColor.rgb,.27);`);
+ };
+ const lake=new T.Mesh(lakeGeo,lakeMat);lake.position.set(LAKE[0],LAKE_Y,LAKE[1]);scene.add(lake);
  const wash=new T.BufferGeometry(),washP=[],washC=[],washI=[],segs=320;
  for(let i=0;i<=segs;i++){
   const a=i*Math.PI*2/segs,u=Math.cos(a)*57,v=Math.sin(a)*45;let lo=.76,hi=1.34;
@@ -85,14 +117,37 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  }
  wash.setIndex(washI);wash.setAttribute('position',new T.Float32BufferAttribute(washP,3));wash.setAttribute('color',new T.Float32BufferAttribute(washC,4));
  const breakers=new T.Mesh(wash,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false}));scene.add(breakers);
- const nSeg=200,rGeom=new T.PlaneGeometry(1,1,6,nSeg).rotateX(-Math.PI/2),rp=rGeom.getAttribute('position'),ru=rGeom.getAttribute('uv'),rCols:number[]=[];
- for(let i=0;i<rp.count;i++){const z=-25+ru.getY(i)*72,x=riverX(z)+rp.getX(i)*riverWidth(z)*2.05;rp.setXYZ(i,x,waterY(z)+.018,z);const blend=clamp((z-39.3)/6.9);rCols.push(1,1,1,1-blend*blend);}
- rGeom.setAttribute('color',new T.Float32BufferAttribute(rCols,4));
- rGeom.computeVertexNormals();const flowTex=tex(1.2,9),river=new T.Mesh(rGeom,new T.MeshStandardMaterial({color:'#91e1db',map:flowTex,vertexColors:true,transparent:true,roughness:.36,side:T.DoubleSide}));scene.add(river);
- const curtainGeom=new T.PlaneGeometry(1,1,9,32).rotateX(-Math.PI/2),cp=curtainGeom.getAttribute('position'),cu=curtainGeom.getAttribute('uv');
- for(let i=0;i<cp.count;i++){const z=FALLS_TOP-.35+cu.getY(i)*(FALLS_BOTTOM-FALLS_TOP+.75);const u=cp.getX(i);cp.setXYZ(i,riverX(z)+u*riverWidth(z)*1.94,waterY(z)+.057,z+.018);}
- curtainGeom.computeVertexNormals();
- const fallsTex=tex(1.5,.78),curtain=new T.Mesh(curtainGeom,new T.MeshStandardMaterial({map:fallsTex,color:'#d2ffec',emissive:'#97c8c0',emissiveIntensity:.43,side:T.DoubleSide,roughness:.67}));scene.add(curtain);
+ const nSeg=222,rGeom=new T.PlaneGeometry(1,1,16,nSeg).rotateX(-Math.PI/2),rp=rGeom.getAttribute('position'),ru=rGeom.getAttribute('uv');
+ let course=0,previousZ=-25,previousY=waterY(-25);
+ for(let row=0;row<=nSeg;row++){
+  const z=-25+row/nSeg*72,y=waterY(z)+.018;
+  course+=Math.hypot(z-previousZ,y-previousY,riverX(z)-riverX(previousZ));previousZ=z;previousY=y;
+  for(let j=0;j<=16;j++){const i=row*17+j,u=j/16;rp.setXYZ(i,riverX(z)+(u-.5)*riverWidth(z)*2.05,y,z);ru.setXY(i,u,course);}
+ }
+ rGeom.computeVertexNormals();const riverTime={value:0};
+ const river=new T.Mesh(rGeom,new T.ShaderMaterial({side:T.DoubleSide,transparent:true,depthWrite:false,uniforms:{time:riverTime,paint:{value:riverArt.paint},bed:{value:riverArt.bed},foam:{value:riverArt.foam}},
+ vertexShader:`varying vec2 streamUV; varying vec3 streamP;
+ void main(){streamUV=uv;streamP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform float time;uniform sampler2D paint,bed,foam;varying vec2 streamUV; varying vec3 streamP;
+ ${ISLAND_FRESHWATER_PIGMENT_GLSL}
+ void main(){
+  float x=streamUV.x*2.-1., along=streamUV.y, z=streamP.z;
+  float edge=smoothstep(.47,.97,abs(x)+.018*sin(along*6.-time*.7));
+  vec3 pool=islandFreshwaterPigment(paint,x,along,time);
+  vec3 shallows=mix(vec3(.10,.29,.246),texture2D(bed,vec2(x*1.6,along*.27)).rgb*.58,.41);
+  vec3 col=mix(pool*.88,shallows,edge*.76);
+  float ribbon=smoothstep(${(FALLS_TOP-.35).toFixed(2)},${FALLS_TOP.toFixed(2)},z)*(1.-smoothstep(${FALLS_BOTTOM.toFixed(2)},${(FALLS_BOTTOM+.64).toFixed(2)},z));
+  float crush=smoothstep(${(FALLS_BOTTOM-.21).toFixed(2)},${(FALLS_BOTTOM+.24).toFixed(2)},z)*(1.-smoothstep(${(FALLS_BOTTOM+1.0).toFixed(2)},${(FALLS_BOTTOM+3.25).toFixed(2)},z));
+  vec2 foamUV=fract(vec2(x*.73,(along-time*(.42+ribbon*.88))*.23));
+  float froth=texture2D(foam,foamUV).a*smoothstep(.025,.125,min(foamUV.y,1.-foamUV.y));
+  float filaments=pow(.5+.5*sin(x*55.+sin(along*1.7-time*4.6+x*5.)),4.);
+  col=mix(col,vec3(.71,.92,.89),ribbon*clamp(.21+.22*froth+.42*filaments,0.,.72));
+  col=mix(col,vec3(.89,.97,.94),clamp(crush*(.15+.74*froth)+edge*froth*.17,0.,.91));
+  float a=smoothstep(-23.8,-18.7,z)*(1.-smoothstep(39.,46.6,z))*(1.-smoothstep(.91,1.01,abs(x))*.71);
+  gl_FragColor=vec4(col,a);
+  #include <colorspace_fragment>
+ }`}));
+ scene.add(river);
  const foamCanvas=document.createElement('canvas');foamCanvas.width=128;foamCanvas.height=128;const ctx=foamCanvas.getContext('2d')!,fog=ctx.createRadialGradient(64,64,0,64,64,63);fog.addColorStop(0,'#efffffe0');fog.addColorStop(.64,'#efffff64');fog.addColorStop(1,'#efffff00');ctx.fillStyle=fog;ctx.fillRect(0,0,128,128);
  const foamTexture=new T.CanvasTexture(foamCanvas);
  const spray=Array.from({length:15},(_,i)=>{const o=new T.Sprite(new T.SpriteMaterial({map:foamTexture,color:'#edffff',transparent:true,depthWrite:false}));scene.add(o);return o;});
@@ -199,7 +254,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   cliffBatch.add(strata[i%5],x,y-w*.24,z,w,w*.9,w*.81,i*2.4,palette[i%5]);
  }
  const cliffDetail=cliffBatch.flush('Strata batu perbukitan');
- if(cliffDetail){const m=cliffDetail.material as T.MeshStandardMaterial;m.onBeforeCompile=mat.onBeforeCompile;m.customProgramCacheKey=()=> 'batuan-pahat-v3';const p=cliffDetail.geometry.getAttribute('position'),u=[],c=[];for(let i=0;i<p.count;i++){u.push(p.getX(i)*.27,p.getZ(i)*.27);c.push(.88);}cliffDetail.geometry.setAttribute('uv',new T.Float32BufferAttribute(u,2));cliffDetail.geometry.setAttribute('cliffMask',new T.Float32BufferAttribute(c,1));}
+ if(cliffDetail)applyIslandRockArt(cliffDetail.material as T.MeshStandardMaterial,rockMap,false,true);
  // Reuse the project's textured canopy in the hill's readable clusters.
  const crowns:readonly Point[]=[[-15.0,-23.4],[-10.8,-24.0],[-17.4,-26.5],[-8.1,-16.6],[-3.0,-14.1],[2.5,-23.0],[4.15,-27.75],[.9,-32.6],[6.3,-36.4],[10.8,-37.8],[17.0,-39.9],[23.0,-38.1],[32.8,-29.9],[35.5,-28.4],[37.45,-27.6],[44.4,-23.3],[45.7,-19.0],[35.2,-16.45],[35.8,-11.2],[32.1,-14.0],[26.0,-18.5],[24.8,-8.8]];
  crowns.forEach(([x,z],i)=>{if(pathMargin(x,z,1.13)&&lakeRadius(x,z)>1.12&&coast(x,z)<.957&&(z<FALLS_TOP-5||Math.abs(x-riverX(z))>riverWidth(z)+1.4))place('Pohon_Besar',x,z,.60+noise(i+155)*.50,i*2.39);});
@@ -297,7 +352,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   }else orbit.update();
   if(t-zoneAt>.18){zoneAt=t;for(const g of zones.values()){const [x,z]=g.userData.center as Point;const next=!playing||Math.hypot(x-actor.position.x,z-actor.position.z)<42;if(g.visible!==next){g.visible=next;renderer.shadowMap.needsUpdate=true;}}market.visible=!playing||Math.hypot(2-actor.position.x,10-actor.position.z)<40;}
   banyan.update(t,camera);
-  fallsTex.offset.y=t*.53;lakeTex.offset.x=t*.008;seaTex.offset.set(-t*.009,t*.014);flowTex.offset.y=-t*.31;
+  riverTime.value=t;lakeTex.offset.x=t*.008;seaTex.offset.set(-t*.009,t*.014);
   spray.forEach((o,i)=>{const q=(t*.67+i/15)%1,s=.68+q*1.25;o.position.set(riverX(FALLS_BOTTOM+.8)+(noise(i+54)-.5)*3.2,.88+q*1.45,FALLS_BOTTOM+.58+q*1.9+noise(i+29)*.84);o.scale.set(s,s*.60,1);o.material.opacity=(1-q)*.7;});
   renderer.render(scene,camera);frame=requestAnimationFrame(animate);
  };
