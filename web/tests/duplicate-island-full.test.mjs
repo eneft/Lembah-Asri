@@ -11,6 +11,14 @@ import {ISLAND_SPECIES,ISLAND_UPLOADED_BANANA_ROOT,islandZonedPlacements,islandZ
 import {mountIsland} from '../src/world/duplicateIsland.ts';
 import {mountDuplicateConceptDressing} from '../src/world/duplicateConceptDressing.ts';
 
+function mountLegacyNames(){
+ const classic=new THREE.Scene();
+ mountDuplicateConceptDressing(classic,false);
+ const stalls=classic.children.filter(o=>o.name.startsWith('Los pasar'));
+ assert.equal(stalls.length,4);
+ return stalls.map(o=>o.name);
+}
+
 test('the market and mosque have an open foreground, and all nine homes sit on separate dry lots',()=>{
  const homes=islandPlacements.filter(p=>p.asset==='Rumah_Desa_Latar');
  assert.equal(homes.length,9);
@@ -33,7 +41,8 @@ test('all six zones form one walkable island with an open river mouth and coast'
  const scene=new THREE.Scene();
  const island=mountIsland(scene);
  const dressing=[...mountDuplicateConceptDressing(scene,true),...island.hit];
- assert.equal(scene.children.filter(o=>o.name.startsWith('Los pasar')).length,4);
+ assert.deepEqual(scene.children.filter(o=>o.name.startsWith('Los pasar')).map(o=>o.name),['Los pasar IKAN SEGAR','Los pasar SAYUR','Los pasar BUAH','Los pasar TELUR','Los pasar BUMBU','Los pasar JAJAN PASAR']);
+ assert.deepEqual(mountLegacyNames(),['Los pasar 1','Los pasar 2','Los pasar 3','Los pasar 4']);
  assert.equal(scene.children.filter(o=>o.name==='Perahu nelayan').length,2);
  const mosque=scene.getObjectByName('Masjid kampung');assert.ok(mosque);
  assert.equal(mosque.position.x,ISLAND_MOSQUE.x);
@@ -116,6 +125,11 @@ test('all six zones form one walkable island with an open river mouth and coast'
  walk(7,15.35,'Bridge approach');
  assert.ok(walk(7,5.5,'Bamboo bridge').y>1.12,JSON.stringify(body.translation()));
  assert.ok(walk(7,-2.38,'Market aisle').y<1.01);
+ for(const path of [[[4.1,1.45],[1.77,1.44],[-.32,.79],[-1.06,-2.69]],[[10.29,1.46],[12.10,1.52],[13.24,.10],[13.49,-2.08]]]){
+  walk(7,1.45,'Market junction');
+  for(const [x,z] of [...path,...path.slice(0,-1).reverse()])walk(x,z,'Counter approach '+x+','+z);
+ }
+ walk(7,1.45,'Return to central aisle');
  assert.ok(walk(7,-11.42,'Open green between market and civic precinct').y<1.1);
  for(const [x,z] of ISLAND_PLAZA_TRAILS[0].points)walk(x,z,'Pasar–alun-alun, lewat sisi masjid '+x+','+z);
  for(const [x,z] of [...ISLAND_PLAZA_TRAILS[0].points].reverse().slice(1,5))walk(x,z,'Ke simpang masjid');

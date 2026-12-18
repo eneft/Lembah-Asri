@@ -15,10 +15,15 @@ export const CONCEPT_MARKET=[
  {x:3.65,z:-4.3,yaw:Math.PI/2},{x:10.35,z:-4.3,yaw:-Math.PI/2},
 ];
 // Open the market around a shared dirt court. Classic layouts keep their original stalls.
+export const ISLAND_MARKET_REVISION='konsep-lama-pasar-enam-pedagang-v1';
 export const ISLAND_VILLAGE_MARKET=[
- {x:2.9,z:-.9,yaw:Math.PI*.53},{x:11.1,z:-1.03,yaw:-Math.PI*.53},
- {x:2.6,z:-4.67,yaw:Math.PI*.44},{x:11.45,z:-4.53,yaw:-Math.PI*.45},
-];
+ {x:2.9,z:-.9,yaw:Math.PI*.53,goods:'ikan',short:false},
+ {x:11.1,z:-1.03,yaw:-Math.PI*.53,goods:'sayur',short:false},
+ {x:2.6,z:-4.67,yaw:Math.PI*.44,goods:'buah',short:false},
+ {x:11.45,z:-4.53,yaw:-Math.PI*.45,goods:'telur',short:false},
+ {x:-1.42,z:-3.86,yaw:Math.PI*.13,goods:'bumbu',short:true},
+ {x:13.86,z:-3.33,yaw:-Math.PI*.13,goods:'jajanan',short:true},
+] as const;
 export const ISLAND_MARKET_COURT={points:[[7,1.25],[6.91,.24],[6.95,-2.16],[7.02,-4.63],[7,-5.8]] as [number,number][],width:4.17,level:.012};
 export const CONCEPT_MOSQUE={x:7,z:-14.6};
 // The hill-side civic precinct is separate from the river market, with its own yard.
@@ -49,6 +54,8 @@ export const ISLAND_VILLAGE_LANES=[
  ...CONCEPT_LANES.slice(0,3),
  {points:[[7,2.55],[7,1.22],[7,-.6],[7,-3],[7,-5.45],[6.99,-7.98],[6.18,-9.20],[5.35,-10.43]] as [number,number][],width:1.32},
  ISLAND_MARKET_COURT,
+ {points:[[4.1,1.44],[1.77,1.44],[-.32,.79],[-1.06,-2.70]] as [number,number][],width:.94,level:.012},
+ {points:[[10.29,1.46],[12.10,1.52],[13.24,.10],[13.49,-2.25]] as [number,number][],width:.94,level:.012},
 ];
 export const ISLAND_KAMPUNG_REVISION='konsep-lama-pasar-permukiman-terpisah-v1';
 export const ISLAND_KAMPUNG_LANES:{points:[number,number][];width:number;hill?:boolean}[]=[

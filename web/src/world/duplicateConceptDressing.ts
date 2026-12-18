@@ -1,3 +1,4 @@
+import {addMarketVendor,addMarketShortStall,addMarketSign,marketGoods} from './duplicateMarketVendors.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import * as T from 'three';
@@ -102,8 +103,12 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
  // Market awnings, raised boards, produce crates and fabric-valance silhouette.
  const market=fullIsland?ISLAND_VILLAGE_MARKET:CONCEPT_MARKET;
  for(let n=0;n<market.length;n++){
-  const p=market[n],g=new T.Group();g.name='Los pasar '+(n+1);g.position.set(p.x,0,p.z);g.rotation.y=p.yaw;scene.add(g);
-  const m=batch(g);const nWood=palette.wood[n%4],cream='#f0d6a5',stripe=['#c97557','#4d7893','#b96048','#739052'][n];
+  const p=market[n],goods='goods' in p?p.goods:undefined,short='short' in p&&p.short;
+  const g=new T.Group();g.name='Los pasar '+(goods?marketGoods[goods].label:n+1);
+  g.position.set(p.x,0,p.z);g.rotation.y=p.yaw;scene.add(g);
+  const m=batch(g);const nWood=palette.wood[n%4],cream='#f0d6a5',stripe=goods?marketGoods[goods].awning:['#c97557','#4d7893','#b96048','#739052'][n];
+  if(short&&goods)addMarketShortStall(m.add,goods);
+  else{
   for(const x of [-1.42,1.42])for(const z of [-.81,.67])m.add(box,x,1.18,z,.125,2.36,.125,0,nWood);
   for(const z of [-.81,.67])m.add(box,0,2.25,z,3.02,.15,.16,0,'#7f5736');
   for(const x of [-1.44,1.44])m.add(box,x,2.25,-.06,.11,.13,1.66,0,nWood);
@@ -115,7 +120,11 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
    const cloth=topCloth(.347,1.98,.095);m.add(cloth,x,2.35,-.02,1,1,1,0,c);cloth.dispose();
    m.add(box,x,2.061,.942,.347,.20,.024,0,c);
   }
-  for(let j=0;j<3;j++){
+  }
+  if(goods){
+   addMarketVendor(m.add,goods,short);
+   addMarketSign(g,goods,short?2.08:2.175,short?.687:1.025);
+  }else for(let j=0;j<3;j++){
    const x=(j-1)*.83, color=['#d78f44','#9cae53','#bd5d46','#d0aa57'][(j+n)%4];
    m.add(box,x,.91,.24,.72,.14,.59,0,'#a67945');
    for(let i=0;i<12;i++){const k=i+n*31+j*9;
@@ -123,7 +132,7 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
    }
   }
   m.flush('Meja dan kanopi los pasar');
-  hit.push({x:p.x-.13*Math.sin(p.yaw),y:.45,z:p.z+.17*Math.cos(p.yaw),hx:1.40,hy:.45,hz:.50,yaw:p.yaw});
+  hit.push({x:p.x-.13*Math.sin(p.yaw),y:.45,z:p.z+.17*Math.cos(p.yaw),hx:short?.94:1.40,hy:.45,hz:.50,yaw:p.yaw});
  }
  // Near crop plots: thin supports plus two color-coded produce beds. Decoration only.
  for(const [X,Z,type] of [[-10.12,17.7,0],[.0,17.7,1]]){
