@@ -16,23 +16,31 @@ export const plungeStones=[
 export function dressHill(scene:T.Scene,stoneTile:T.Texture){
  const stone=batch(scene),grass=batch(scene,false);
  const blade=new T.BufferGeometry();
- blade.setAttribute('position',new T.Float32BufferAttribute([-.055,0,0,.065,0,0,.105,.38,-.045],3));
- blade.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,.7,1],2));
+ blade.setAttribute('position',new T.Float32BufferAttribute([-.045,0,0,.047,0,0,-.036,.16,-.055,.042,.17,-.063,.082,.34,-.20],3));
+ blade.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,0,.50,1,.55,.72,1],2));
+ blade.setIndex([0,1,2,2,1,3,2,3,4]);
  blade.computeVertexNormals();
- const plantColors=['#648637','#819842','#99ac50','#749440'];
- for(let i=0;i<1450;i++){
+ const plantColors=['#6f8e42','#819a49','#95ab58','#789447','#597c3e'];
+ for(let i=0;i<1950;i++){
   const x=-10+noise(i+810)*58,z=-41+noise(i+3051)*42,y=terrainHeight(x,z);
   if(y<2.5||lakeRadius(x,z)<.995||coast(x,z)>.952||pathDistance(x,z,path.points)<path.half+.42||
      (z>=-23&&Math.abs(x-riverX(z))<riverWidth(z)+.68))continue;
   const slope=Math.hypot(terrainHeight(x+.5,z)-terrainHeight(x-.5,z),terrainHeight(x,z+.5)-terrainHeight(x,z-.5));
-  if(slope>1.05||noise(i+912)>.66+.21*Math.sin(x*.47+z*.22))continue;
-  const count=slope>.38?9:6,size=(.65+.65*noise(i+46))*(slope>.38?1.18:1);
+  const ledge=y-Math.min(terrainHeight(x+.93,z),terrainHeight(x-.93,z),terrainHeight(x,z+.93),terrainHeight(x,z-.93));
+  const rim=ledge>.65&&slope<.82;
+  const patch=.58+.17*Math.sin(x*.49+z*.22)+.13*Math.cos(z*.91-x*.45)+(rim?.17:0);
+  if(slope>.82||noise(i+912)>patch)continue;
+  const count=rim?8:5,size=(.64+.64*noise(i+46))*(rim?1.35:1);
   for(let j=0;j<count;j++){
    const turn=j*2.4+i*.9,r=.3*size*noise(i*17+j+4),px=x+r*Math.cos(turn),pz=z+r*Math.sin(turn);
-   grass.add(blade,px,terrainHeight(px,pz)-.05,pz,size,size*(.62+.55*noise(i*13+j)),size,turn,plantColors[(i+j)%4]);
+   const gy=terrainHeight(px,pz);
+   if(gy<y-.13||gy>y+.20||lakeRadius(px,pz)<1.015||pathDistance(px,pz,path.points)<path.half+.26||
+      (pz>=-23&&Math.abs(px-riverX(pz))<riverWidth(pz)+.52))continue;
+   grass.add(blade,px,gy-.075,pz,size,size*(.61+.73*noise(i*13+j)),size,turn,plantColors[(i+j)%plantColors.length]);
   }
  }
- grass.flush('Rumpun pendek di undakan');
+ grass.flush('Rumpun melengkung di undakan');
+ blade.dispose();
  // Irregular groups follow the submerged basin contour; leave open stretches
  // of shore between groups and keep the outlet and uphill path clear.
  for(let i=0;i<78;i++){

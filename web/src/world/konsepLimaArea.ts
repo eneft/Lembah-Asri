@@ -19,7 +19,7 @@ const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 const box=new T.BoxGeometry(1,1,1),ico=new T.IcosahedronGeometry(.5,1),cone=new T.CylinderGeometry(.27,.46,1,7);
 const disk=(r:number,segments=36)=>new T.CircleGeometry(r,segments).rotateX(-Math.PI/2);
 export async function mountKonsepLimaArea(root:HTMLElement){
- root.innerHTML=`<main class="lima-area" data-layout="konsep-lama-perbukitan-material-asli-v4"><header><strong>Lembah Asri · 5 Area</strong><nav aria-label="Area peta"></nav><button class="lima-mode">Tes jalan</button><a href="?scene=duplicate&map=konsep-lama">Map sebelumnya</a></header><div class="lima-tip">Memuat pulau…</div><button class="lima-enter" hidden></button><div class="lima-pad" hidden><button data-m="up" aria-label="Maju">▲</button><span><button data-m="left" aria-label="Kiri">◀</button><button data-m="down" aria-label="Mundur">▼</button><button data-m="right" aria-label="Kanan">▶</button></span></div></main>`;
+ root.innerHTML=`<main class="lima-area" data-layout="konsep-lama-area4-aliran-rumpun-v2"><header><strong>Lembah Asri · 5 Area</strong><nav aria-label="Area peta"></nav><button class="lima-mode">Tes jalan</button><a href="?scene=duplicate&map=konsep-lama">Map sebelumnya</a></header><div class="lima-tip">Memuat pulau…</div><button class="lima-enter" hidden></button><div class="lima-pad" hidden><button data-m="up" aria-label="Maju">▲</button><span><button data-m="left" aria-label="Kiri">◀</button><button data-m="down" aria-label="Mundur">▼</button><button data-m="right" aria-label="Kanan">▶</button></span></div></main>`;
  const host=root.firstElementChild as HTMLElement,nav=host.querySelector('nav')!,tip=host.querySelector('.lima-tip')!,pad=host.querySelector('.lima-pad') as HTMLElement,mode=host.querySelector('.lima-mode') as HTMLButtonElement,enter=host.querySelector('.lima-enter') as HTMLButtonElement;
  const style=document.createElement('style');style.textContent=`
  .lima-area{position:fixed;inset:0;background:#77adbb;color:#2d3829;font:600 13px system-ui;overflow:hidden}.lima-area canvas{display:block;touch-action:none}.lima-area header,.lima-tip{position:absolute;z-index:1;background:#fff5dfed;border:1px solid #9d865d;border-radius:12px;box-shadow:0 2px 7px #342c2940}.lima-area header{inset:12px 12px auto;display:flex;align-items:center;gap:9px;padding:8px 10px;flex-wrap:wrap}.lima-area nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.lima-area button,.lima-area a{font:inherit;color:inherit;background:#fff8e7;text-decoration:none;border:1px solid #b3a585;border-radius:7px;padding:7px;cursor:pointer}.lima-area button[aria-pressed=true]{background:#567644;color:white}.lima-tip{bottom:12px;right:12px;padding:8px 10px}.lima-area .lima-enter{position:absolute;z-index:2;left:50%;bottom:60px;transform:translateX(-50%);padding:11px 17px;border-color:#746543;background:#ffefd0;white-space:nowrap}.lima-pad{position:absolute;bottom:15px;left:15px;z-index:1;text-align:center;touch-action:none}.lima-pad button{width:45px;height:42px;background:#fff5dfdb}.lima-pad span{display:block}@media(max-width:630px){.lima-area .lima-enter{bottom:112px;max-width:calc(100% - 16px);white-space:normal}.lima-area header{gap:5px;inset:6px 6px auto;font-size:11px}.lima-area nav{order:2;flex-basis:100%}.lima-area header strong{flex:1}.lima-tip{font-size:10px;right:6px;bottom:6px}}`;
@@ -178,16 +178,22 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   float froth=texture2D(foam,foamUV).a*smoothstep(.025,.125,min(foamUV.y,1.-foamUV.y));
   float feed=smoothstep(-22.7,-17.1,z);
   col=mix(lakeWater(streamP.xz,time),col,feed);
-  float flow=along-time*1.85;
-  float warp=sin(flow*.81+x*4.)*.34+sin(flow*.29-x*9.)*.29;
-  float brush=texture2D(paint,vec2(.09+.82*streamUV.x,flow*.083)).g;
-  float strand=pow(max(0.,sin(x*36.+2.1*sin(x*16.)+warp*3.2)),4.)*smoothstep(.06,.31,brush+froth*.24);
-  float broken=.44+.56*smoothstep(-.6,.75,sin(flow*2.4+x*18.+warp));
-  float body=(.09+.66*strand*broken+.37*froth)*(1.-smoothstep(.63,1.,abs(x))*.84);
-  vec3 curtain=mix(vec3(.047,.218,.239),vec3(.16,.46,.46),brush*.67+.12*broken);
-  col=mix(col,curtain,ribbon*.89);
-  col=mix(col,vec3(.74,.92,.89),ribbon*body);
-  float impact=crush*(1.-smoothstep(.55,1.,abs(x)))*(.47+.47*froth+.08*sin(along*8.+x*12.-time));
+  // Downstream-advection in arc-length coordinates: the stream speeds up
+  // down the face, with broad uneven ribbons instead of stamped foam tiles.
+  float drop=smoothstep(${(FALLS_TOP-.06).toFixed(2)},${(FALLS_TOP+.94).toFixed(2)},z);
+  float drift=along-time*1.74;
+  float cross=x+.027*sin(drift*.58+x*6.)+.013*sin(drift*1.81+x*17.);
+  float channels=.52+.31*sin(cross*15.+sin(cross*7.)*1.7)+.16*sin(cross*29.-1.4);
+  float strokes=.51+.24*sin(cross*37.+drift*.38)+.17*sin(cross*61.-drift*.67)+.07*sin(cross*92.+drift*1.04);
+  float broken=smoothstep(.10,.82, .50+.22*sin(drift*2.2+cross*21.)+.19*sin(drift*.73-cross*15.));
+  float veil=smoothstep(.14,.86, channels)*(.36+.32*broken);
+  float thread=smoothstep(.64,.91,strokes)*(.19+.25*broken);
+  float feather=1.-smoothstep(.76,1.,abs(cross)+.025*sin(drift*2.));
+  vec3 curtain=mix(vec3(.044,.229,.244),vec3(.235,.520,.529),veil);
+  curtain=mix(curtain,vec3(.77,.935,.918),thread+veil*.22);
+  col=mix(col,curtain,ribbon*drop*feather*.91);
+  float churn=.5+.24*sin(x*14.+along*4.9-time*3.2)+.19*sin(x*23.-along*6.8+time*2.9);
+  float impact=crush*(1.-smoothstep(.45,1.,abs(x)))*(.34+.52*smoothstep(.25,.80,churn)+.20*froth);
   float wake=0.;
   if(z> -15.&&z< -6.){
    for(int i=0;i<4;i++){
@@ -197,14 +203,15 @@ export async function mountKonsepLimaArea(root:HTMLElement){
    }
   }
   col=mix(col,vec3(.89,.97,.94),clamp(impact+wake*(.34+.56*froth)+edge*froth*.17,0.,.93));
-  float a=smoothstep(-24.5,-21.4,z)*(1.-smoothstep(39.,46.6,z))*(1.-smoothstep(.91,1.01,abs(x))*.71);
+  float edgeFade=mix(smoothstep(.91,1.01,abs(x))*.71,1.-feather,ribbon*drop);
+  float a=smoothstep(-24.5,-21.4,z)*(1.-smoothstep(39.,46.6,z))*(1.-edgeFade);
   gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
  }`}));
  scene.add(river);
  const foamCanvas=document.createElement('canvas');foamCanvas.width=128;foamCanvas.height=128;const ctx=foamCanvas.getContext('2d')!,fog=ctx.createRadialGradient(64,64,0,64,64,63);fog.addColorStop(0,'#efffffe0');fog.addColorStop(.64,'#efffff64');fog.addColorStop(1,'#efffff00');ctx.fillStyle=fog;ctx.fillRect(0,0,128,128);
  const foamTexture=new T.CanvasTexture(foamCanvas);
- const spray=Array.from({length:6},(_,i)=>{const o=new T.Sprite(new T.SpriteMaterial({map:foamTexture,color:'#edffff',transparent:true,depthWrite:false}));scene.add(o);return o;});
+ const spray=Array.from({length:8},()=>{const o=new T.Sprite(new T.SpriteMaterial({map:foamTexture,color:'#edffff',transparent:true,depthWrite:false}));scene.add(o);return o;});
  const fore=batch(scene),market=new T.Group();scene.add(market);
  const zones=new Map<string,T.Group>();
  function chunk(x:number,z:number){const a=Math.floor(x/22),b=Math.floor(z/22),k=a+':'+b;let g=zones.get(k);if(!g){g=new T.Group();g.userData.center=[a*22+11,b*22+11];zones.set(k,g);scene.add(g);}return g;}
@@ -364,7 +371,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   if(t-zoneAt>.18){zoneAt=t;for(const g of zones.values()){const [x,z]=g.userData.center as Point;const next=!playing||Math.hypot(x-actor.position.x,z-actor.position.z)<42;if(g.visible!==next){g.visible=next;renderer.shadowMap.needsUpdate=true;}}market.visible=!playing||Math.hypot(2-actor.position.x,10-actor.position.z)<40;}
   banyan.update(t,camera);
   riverTime.value=t;seaTex.offset.set(-t*.009,t*.014);
-  spray.forEach((o,i)=>{const q=(t*.67+i/spray.length)%1,s=.56+q*.96;o.position.set(riverX(FALLS_BOTTOM+.8)+(noise(i+54)-.5)*3.2,.88+q*1.45,FALLS_BOTTOM+.58+q*1.9+noise(i+29)*.84);o.scale.set(s,s*.60,1);o.material.opacity=(1-q)*.42;});
+  spray.forEach((o,i)=>{const q=(t*.67+i/spray.length)%1,s=.56+q*.96;o.position.set(riverX(FALLS_BOTTOM+.8)+(noise(i+54)-.5)*3.2,.88+q*1.45,FALLS_BOTTOM+.58+q*1.9+noise(i+29)*.84);o.scale.set(s,s*.60,1);o.material.opacity=(1-q)*.51;});
   renderer.render(scene,camera);frame=requestAnimationFrame(animate);
  };
  frame=requestAnimationFrame(animate);window.addEventListener('pagehide',()=>{cancelAnimationFrame(frame);orbit.dispose();renderer.dispose();ro.disconnect();window.removeEventListener('keydown',key);window.removeEventListener('keyup',key);},{once:true});
