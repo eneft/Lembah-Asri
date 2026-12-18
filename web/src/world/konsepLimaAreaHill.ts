@@ -1,3 +1,4 @@
+import {mapCliffUV,paintFallStones} from './konsepLimaAreaUV.ts';
 import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
@@ -9,7 +10,7 @@ const path=ROUTES[6];
 // Positions double as foam anchors. Heights follow the waterline so the wakes
 // stay in contact where the upstream face of each stone breaks the current.
 export const plungeStones=[
- [riverX(-13.4)-2.33,-13.4,.78],[riverX(-12.9)+2.22,-12.9,.96],
+ [riverX(-13.2)-2.48,-13.2,.95],[riverX(-12.7)+2.57,-12.7,.84],
  [riverX(-10.6)+1.65,-10.6,.60],[riverX(-8.4)-1.66,-8.4,.64]
 ] as const;
 
@@ -82,7 +83,7 @@ export function dressRim(scene:T.Scene,shrub:T.Group,flower:T.Group,tree:T.Group
  scatter(flower,blooms);
 }
 
-export function dressHill(scene:T.Scene,stoneTile:T.Texture){
+export function dressHill(scene:T.Scene,stoneTile:T.Texture,bed:T.Texture){
  const stone=batch(scene),grass=batch(scene,false);
  const blade=new T.BufferGeometry();
  blade.setAttribute('position',new T.Float32BufferAttribute([-.055,0,0,.065,0,0,.105,.38,-.045],3));
@@ -131,14 +132,52 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture){
   const w=.42+noise(i+674)*1.41;
   stone.add(roundedIslandStone(i,true),x,terrainHeight(x,z)-w*.055,z,w,w*.62,w*.78,a+.46,'#998971');
  }
- // Partly submerged river stones flank the white water, clear of the drop.
- for(const side of [-1,1])for(let i=0;i<18;i++){
-  const z=-14.45+noise(i+82*side)*4.7;
-  const w=.47+1.21*noise(i+12*side);
-  const x=riverX(z)+side*(riverWidth(z)+.77+noise(i+63)*2.26);
-  const y=terrainHeight(x,z);
-  if(y>2.12||y<.02)continue;
-  stone.add(roundedIslandStone(i),x,Math.max(y-.13*w,.78),z,w*1.21,w*.94,w,i*2.47,'#a79a7a');
+ // Use the painted shoreline kit elsewhere. The cascade has its own
+ // charted set, including the short outcrops just above the lip.
+ const cascade=batch(scene);
+ const shapes=Array.from({length:4},(_,i)=>{
+  const g=roundedIslandStone(i).clone(),p=g.getAttribute('position');
+  for(let k=0;k<p.count;k++){
+   const x=p.getX(k),y=p.getY(k),z=p.getZ(k);
+   const ridge=Math.min(y,.41+.14*x-.09*z);
+   p.setXYZ(k,x*(1-.26*y)+.19*y*Math.sin(i*3.1+1),ridge,z*(1-.19*y));
+  }
+  g.computeVertexNormals();
+  const n=g.getAttribute('normal'),soft=roundedIslandStone(i).getAttribute('normal');
+  for(let k=0;k<n.count;k++){
+   const v=new T.Vector3().fromBufferAttribute(n,k).lerp(new T.Vector3().fromBufferAttribute(soft,k),.42).normalize();
+   n.setXYZ(k,v.x,v.y,v.z);
+  }
+  return g;
+ });
+ // Signed offset from the river centre, Z, width, height, depth, rotation.
+ const clusters=[
+  [-2.46,-18.25,1.52,1.54,1.48,.3],[-3.43,-18.49,1.11,.84,.93,1.3],
+  [2.4,-18.58,1.61,1.31,1.24,-.6],[3.28,-18.84,.82,.71,.83,.83],
+  [-3.91,-13.51,2.77,4.5,2.28,.55],[-2.57,-13.94,2.32,3.78,1.96,-.63],
+  [-4.37,-12.62,2.12,2.08,1.82,.4],[-2.14,-12.26,1.36,1.31,1.23,1.3],
+  [4.22,-13.56,2.36,3.21,1.91,-.14],[2.96,-13.69,2.18,3.12,1.76,.68],
+  [3.91,-12.59,1.99,2.22,1.90,.83],[3.2,-12.05,1.05,1.13,.95,1.2],
+  [-1.79,-13.55,1.28,2.18,1.46,.16],[1.94,-13.27,1.13,1.64,1.21,.37],
+  [-1.77,-12.79,.69,.86,.8,.75],[-1.59,-12.4,.41,.63,.5,.28],
+  [1.59,-12.84,.65,.78,.71,.15],[2.18,-12.14,.54,.76,.51,.52],
+  [-3.02,-11.59,1.32,1.06,1.26,.84],[2.64,-11.42,1.35,1.19,1.27,-.21],
+ ];
+ function setRock(i:number,x:number,y:number,z:number,w:number,h:number,d:number,yaw:number,color:string){
+  // Sink only the underside into the sampled bed. Keep the visible size
+  // independent of depth so small stones can break the foam naturally.
+  const g=shapes[i%4].clone(),p=g.getAttribute('position');
+  const depth=Math.max(0,y-terrainHeight(x,z)+.1-.48*h);
+  if(depth>0)for(let k=0;k<p.count;k++){
+   const v=p.getY(k);
+   if(v<0)p.setY(k,v*(1+2.2*depth/h));
+  }
+  cascade.add(g,x,y,z,w,h,d,yaw,color);
+  g.dispose();
+ }
+ for(const [i,[offset,z,w,h,d,yaw]] of clusters.entries()){
+  const x=riverX(z)+offset,y=terrainHeight(x,z);
+  setRock(i,x,Math.max(y-.08*h,waterY(z)-.09),z,w,h,d,yaw,'#a8977a');
  }
  for(let i=0;i<9;i++){
   const z=-9.1+noise(i+54)*6.2,x=riverX(z)+riverWidth(z)+noise(i+36)*1.46;
@@ -147,9 +186,12 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture){
   stone.add(roundedIslandStone(i),x,Math.max(y-.15*w,.81),z,w,w*.85,w*.96,i*2.4,'#918574');
  }
  for(const [i,[x,z,w]] of plungeStones.entries()){
-  stone.add(roundedIslandStone(i),x,waterY(z)-.06,z,w*1.42,w,w*1.27,i*2.44,'#817e6e');
+  setRock(i,x,waterY(z)-.06,z,w*1.42,w*1.14,w*1.27,i*2.44,'#817e6e');
  }
- const rock=stone.flush('Batu tepian dan kolam jatuh');
+ const sprayRocks=cascade.flush('Batu bibir dan kaki air terjun');
+ if(sprayRocks)paintFallStones(sprayRocks,stoneTile,bed);
+ for(const shape of shapes)shape.dispose();
+ const rock=stone.flush('Batu tepian telaga dan sungai');
  if(rock)applyIslandRockArt(rock.material as T.MeshStandardMaterial,stoneTile,true,true);
 }
 
@@ -229,7 +271,7 @@ export function addOuterLedges(scene:T.Scene,ground:T.Material){
  geo.setAttribute('layoutJoint',new T.BufferAttribute(new Float32Array(count),1));
  geo.setAttribute('layoutTrail',new T.BufferAttribute(new Float32Array(count).fill(2.4),1));
  geo.setAttribute('layoutBeach',new T.BufferAttribute(new Float32Array(count),1));
- geo.setIndex(indices);geo.computeVertexNormals();
+ geo.setIndex(indices);geo.computeVertexNormals();mapCliffUV(geo);
  const mesh=new T.Mesh(geo,ground);mesh.name='Batu di luar perbukitan';mesh.receiveShadow=true;scene.add(mesh);
 }
 

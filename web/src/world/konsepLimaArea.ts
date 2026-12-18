@@ -1,3 +1,4 @@
+import {mapCliffUV,bindCliffUV} from './konsepLimaAreaUV.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -63,6 +64,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  }
  ground.setAttribute('layoutJoint',new T.Float32BufferAttribute(joints,1));
  ground.setAttribute('layoutTrail',new T.Float32BufferAttribute(trailBlend,1));ground.setAttribute('layoutBeach',new T.Float32BufferAttribute(beachBlend,1));ground.computeVertexNormals();
+ mapCliffUV(ground);
  const tx=new T.TextureLoader(),anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  // Use the main Konsep Lama terrain shader and the actual tiles it already ships.
  const [tiles,rockMap,riverArt]=await Promise.all([loadIslandGroundTiles(anisotropy,true,true,true,true,true),loadIslandRockArt(Math.min(4,anisotropy)),loadIslandRiverArt(Math.min(4,anisotropy))]);
@@ -71,6 +73,8 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  const baseCompile=mat.onBeforeCompile,materialKey=mat.customProgramCacheKey();
  mat.onBeforeCompile=(shader,renderer)=>{
   baseCompile.call(mat,shader,renderer);
+  bindCliffUV(shader);
+  shader.uniforms.bankStone={value:riverArt.bed};
   shader.uniforms.highlandTile={value:rockMap};
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
     attribute float layoutJoint,layoutTrail,layoutBeach;
@@ -79,7 +83,6 @@ export async function mountKonsepLimaArea(root:HTMLElement){
     jointDepth=layoutJoint; islandTrailCross=layoutTrail; islandBeachWeight=layoutBeach;
   `);
   shader.fragmentShader=shader.fragmentShader
-   .replace('#include <common>', '#include <common>\nuniform sampler2D highlandTile;')
    .replace('vec2(-7.1,14.65)','vec2(-35.,-16.85)')
    .replace('fallFootStoneBlend(islandWorld)','0.0')
    .replace('fringe.a*crestMask','fringe.a*crestMask*(1.-highland)')
@@ -95,8 +98,12 @@ export async function mountKonsepLimaArea(root:HTMLElement){
     float cleft=(1.-smoothstep(.015,.14,joint))*smoothstep(.12,.80,rock.a+.24*sin(xz.x*.82+xz.y*.56));
     float shelf=smoothstep(.62,.93,joint);
     rockPigment*=mix(vec3(1.),vec3(.88,.95,1.02)*(.94-.31*cleft+.14*shelf),hill*(1.-highland));
-    // Project in metres on the two vertical planes. Normal weighting avoids
-    // the streaks of top-down UVs on the steep spillway.
+    // Keep the old material outside the preview escarpment. One UV set
+    // follows the lip, returns, scree and floor down to the waterline.
+    float falls=smoothstep(-6.,-.5,xz.x)*(1.-smoothstep(29.,35.,xz.x))
+      *smoothstep(-22.,-18.7,xz.y)*(1.-smoothstep(-11.,-9.4,xz.y));
+    falls=max(falls,smoothstep(20.3,21.5,xz.x)*(1.-smoothstep(25.,30.,xz.x))*
+      smoothstep(-12.,-11.,xz.y)*(1.-smoothstep(-7.,-4.,xz.y)));
     vec2 lean=vec2(.075,-.043)*islandWorld.y+.31*sin(xz*.71+islandWorld.y*.38);
     mat2 tilt=mat2(.91,.41,-.41,.91);
     vec3 sideRock=texture2D(highlandTile,tilt*(islandWorld.zy+lean)*.29).rgb;
@@ -119,6 +126,26 @@ export async function mountKonsepLimaArea(root:HTMLElement){
     float scarp=smoothstep(-19.,-17.,xz.y)*(1.-smoothstep(-12.4,-10.,xz.y))*smoothstep(-3.,2.,xz.x)*(1.-smoothstep(27.,32.,xz.x));
     stoneFace=max(stoneFace,scarp*smoothstep(6.1,7.45,islandWorld.y)*(1.-smoothstep(14.1,15.35,islandWorld.y)));
     rock.a=mix(rock.a,mineral.g,highland);
+    if(falls>0.){
+     vec3 w=cliffWeights(n);
+     vec3 stone=cliffPaint(w,n,cut);
+     vec3 gravel=cliffSample(bankStone,w,cliffCoord,.275);
+     // A vertical grain and small sloping flecks retain the broken faces
+     // at playing distance, without imposing horizontal courses.
+     vec3 small=cliffSample(outcrop,w,cliffCoord*vec3(1.,.57,1.),.51);
+     stone*=clamp(.78+1.16*small.g,.81,1.31);
+     float variation=(gravel.g-.25)*1.7+(stone.r-.35)*.61;
+     float toe=1.-smoothstep(2.3,6.9,islandWorld.y+variation);
+     float floorWeight=smoothstep(.33,.86,n.y);
+     float edgeStone=(1.-smoothstep(4.2,7.7,cliffWater.x+variation))*toe;
+     float rim=smoothstep(13.15,14.95,islandWorld.y)*(1.-smoothstep(.70,.97,n.y+variation*.2));
+     float talus=max(edgeStone,smoothstep(.08,.50,1.-n.y)*toe);
+     float chipsAtFoot=talus*(.16+.63*floorWeight);
+     vec3 scree=mix(stone,gravel*vec3(.89,.96,1.07),chipsAtFoot);
+     rockPigment=mix(rockPigment,scree,falls);
+     stoneFace=max(stoneFace,falls*max(rim,talus));
+     rock.a=mix(rock.a,dot(scree,vec3(.26,.6,.14)),falls);
+    }
     float grassPatch=(islandPatch-.5)*.40+.047*sin(xz.x*.81+sin(xz.y*.64))*cos(xz.y*.67);
     grassColor*=1.+hill*grassPatch*vec3(1.40,.99,.60);
     float tuft=texture2D(grass,xz*.71+.12*lean).g;
@@ -146,7 +173,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
    diffuseColor.rgb=painted*.78;
   `);
  };
- mat.customProgramCacheKey=()=>materialKey+'|lima-area-tebing-telaga';
+ mat.customProgramCacheKey=()=>materialKey+'|lima-area-uv-tebing-v1';
  const surface=new T.Mesh(ground,mat);surface.receiveShadow=true;scene.add(surface);
  host.dataset.terrainMaterial='konsep-lama-turf-outcrop-path';
  addOuterLedges(scene,mat);
@@ -237,6 +264,11 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   vec2 swirl=vec2(x*.57,along*.16-time*.22)+.06*vec2(sin(boil*6.),cos(boil*9.));
   float ripples=texture2D(foam,fract(swirl)).a;
   impact=max(impact,aerated*(.37+.41*ripples+.36*froth)*(1.-smoothstep(.64,.99,abs(x))));
+  // Broken foam at the sides of the impact zone meets the exposed rocks.
+  vec2 foamP=streamP.xz-vec2(16.4,-13.55);
+  float ring=length(foamP*vec2(.52,.68))+.11*sin(foamP.x*7.+time)+.08*sin(foamP.y*11.-time*2.);
+  float arcFoam=1.-smoothstep(.035,.16,abs(ring-.96-.06*sin(time*3.)));
+  impact=max(impact,aerated*(.55+.31*froth+.26*arcFoam)*(1.-smoothstep(1.03,1.47,ring)));
   float wake=0.;
   if(z> -15.&&z< -6.){
    for(int i=0;i<4;i++){
@@ -332,7 +364,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  }
  place('Pohon_Besar',-39,-16,.71);
  place('Pohon_Besar',31,-32,.65);
- dressHill(scene,rockMap);
+ dressHill(scene,rockMap,riverArt.bed);
  dressRim(scene,models.Semak,models.Bunga_Liar,models.Pohon_Besar);
  const pathMargin=(x:number,z:number,m:number)=>ROUTES.every(r=>pathDistance(x,z,r.points)>r.half+m);
  // Reuse the project's textured canopy in the hill's readable clusters.
@@ -422,7 +454,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   if(t-zoneAt>.18){zoneAt=t;for(const g of zones.values()){const [x,z]=g.userData.center as Point;const next=!playing||Math.hypot(x-actor.position.x,z-actor.position.z)<42;if(g.visible!==next){g.visible=next;renderer.shadowMap.needsUpdate=true;}}market.visible=!playing||Math.hypot(2-actor.position.x,10-actor.position.z)<40;}
   banyan.update(t,camera);
   riverTime.value=t;seaTex.offset.set(-t*.009,t*.014);
-  spray.forEach((o,i)=>{const q=(t*.67+i/spray.length)%1,s=1.28+q*1.43;o.position.set(riverX(FALLS_BOTTOM+.8)+(noise(i+54)-.5)*4.1,1.33+q*2.16,FALLS_BOTTOM+.58+q*1.9+noise(i+29)*.84);o.scale.set(s,s*.81,1);o.renderOrder=2;o.material.opacity=(1-q)*.84;});
+  spray.forEach((o,i)=>{const q=(t*.67+i/spray.length)%1,s=.98+q*1.36;o.position.set(riverX(FALLS_BOTTOM+.8)+(noise(i+54)-.5)*4.1,1.25+q*1.77,FALLS_BOTTOM+.58+q*1.9+noise(i+29)*.84);o.scale.set(s,s*.81,1);o.renderOrder=2;o.material.opacity=(1-q)*.68;});
   renderer.render(scene,camera);frame=requestAnimationFrame(animate);
  };
  frame=requestAnimationFrame(animate);window.addEventListener('pagehide',()=>{cancelAnimationFrame(frame);orbit.dispose();renderer.dispose();ro.disconnect();window.removeEventListener('keydown',key);window.removeEventListener('keyup',key);},{once:true});
