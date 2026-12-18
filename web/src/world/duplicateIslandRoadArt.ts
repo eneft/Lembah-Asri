@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
-import {CONCEPT_LANES} from './duplicateConceptLayout.ts';
+import {ISLAND_VILLAGE_LANES} from './duplicateConceptLayout.ts';
 import {islandLandContains} from './duplicateIslandLayout.ts';
 export const ISLAND_VILLAGE_ROAD='konsep-lama-village-road-v3';
 const hash=(i:number)=>{const v=Math.sin(i*89.53+12.21)*18330.128;return v-Math.floor(v);};
@@ -17,7 +17,7 @@ export function villageRoadCrown(cross:number){
  * None change the walking/collision mesh, wide market squares or bridge deck. */
 export function villageRoadChips(){
  const result:{x:number;z:number;y:number;w:number;h:number;d:number;yaw:number;variant:number}[]=[];
- for(const [i,lane] of CONCEPT_LANES.slice(0,-1).entries()){
+ for(const [i,lane] of ISLAND_VILLAGE_LANES.entries()){
   if(i===4)continue; // This is the central market apron, not a narrow trail.
   const curve=new T.CatmullRomCurve3(lane.points.map(([x,z])=>new T.Vector3(x,0,z)));
   const length=curve.getLength(),offset=new T.Vector3();

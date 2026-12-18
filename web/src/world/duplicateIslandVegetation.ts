@@ -1,7 +1,7 @@
 import {applyGreenPigment} from './grassPalette.ts';
 import * as T from 'three';
 import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
-import {CONCEPT_HOUSE,CONCEPT_LANES,CONCEPT_PEN} from './duplicateConceptLayout.ts';
+import {CONCEPT_HOUSE,ISLAND_VILLAGE_LANES,CONCEPT_PEN} from './duplicateConceptLayout.ts';
 import {ISLAND_TRAILS,islandLandContains} from './duplicateIslandLayout.ts';
 
 export const islandCrownProfiles=[
@@ -84,7 +84,7 @@ export function fitIslandLakeRoots(tree:T.Group,surfaceY:(x:number,z:number)=>nu
 }
 
 export type IslandRootGrass=DuplicatePlacement & {sy:number};
-const southernPaths=[...CONCEPT_LANES,...ISLAND_TRAILS];
+const southernPaths=[...ISLAND_VILLAGE_LANES,...ISLAND_TRAILS];
 const dist=(x:number,z:number,a:readonly number[],b:readonly number[])=>{
  const dx=b[0]-a[0],dz=b[1]-a[1];
  const t=T.MathUtils.clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);

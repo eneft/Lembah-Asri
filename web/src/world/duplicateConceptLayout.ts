@@ -14,6 +14,12 @@ export const CONCEPT_MARKET=[
  {x:3.65,z:-.55,yaw:Math.PI/2},{x:10.35,z:-.55,yaw:-Math.PI/2},
  {x:3.65,z:-4.3,yaw:Math.PI/2},{x:10.35,z:-4.3,yaw:-Math.PI/2},
 ];
+// Open the market around a shared dirt court. Classic layouts keep their original stalls.
+export const ISLAND_VILLAGE_MARKET=[
+ {x:2.9,z:-.9,yaw:Math.PI*.53},{x:11.1,z:-1.03,yaw:-Math.PI*.53},
+ {x:2.6,z:-4.67,yaw:Math.PI*.44},{x:11.45,z:-4.53,yaw:-Math.PI*.45},
+];
+export const ISLAND_MARKET_COURT={points:[[7,1.25],[6.91,.24],[6.95,-2.16],[7.02,-4.63],[7,-5.8]] as [number,number][],width:4.17,level:.012};
 export const CONCEPT_MOSQUE={x:7,z:-14.6};
 export const CONCEPT_PEN={x:11.15,z:14.05};
 export const CONCEPT_VILLAGE_HOMES=[
@@ -33,6 +39,7 @@ export const CONCEPT_LANES:{points:[number,number][];width:number;level?:number}
  {points:[[7,-10.5],[9.52,-11.02],[11.28,-11.75]],width:.72},
  {points:[[4.9,-6.2],[2,-8],[-2.6,-12.26],[-5.9,-14],[-11.68,-14.8]],width:1.06},
 ];
+export const ISLAND_VILLAGE_LANES=CONCEPT_LANES.slice(0,-1).map((lane,i)=>i===4?ISLAND_MARKET_COURT:lane);
 export const CONCEPT_WORLD={halfX:26,minZ:-25,maxZ:24};
 export const CONCEPT_RIVER={z:5.5,half:3};
 export const CONCEPT_STONE_ZONE={x:12.8,z:0};

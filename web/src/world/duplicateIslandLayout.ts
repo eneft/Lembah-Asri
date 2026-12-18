@@ -117,7 +117,7 @@ export const islandPlacements:DuplicatePlacement[]=classicPlacements.filter(p=>{
  if(['Bukit_Latar','Jalur_Bukit','Awan'].includes(p.asset))return false;
  if(p.asset==='Jembatan_Bambu')return true;
  // The two start-area tiles had rectangular edges over the continuous painted trail.
- if(p.asset==='Jalan_Tanah'&&p.z>8.5)return false;
+ if(p.asset==='Jalan_Tanah')return false; // Painted lanes cover all three old rectangular ground tiles.
  if(p.asset==='Permukaan_Air')return false;
  if(p.asset==='Tebing_Tepian')return p.x>=-17&&p.x<=23;
  if(p.asset==='Batu_Sungai')return p.x>=-17;

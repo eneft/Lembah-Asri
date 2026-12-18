@@ -2,7 +2,7 @@ import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {CONCEPT_BRIDGE_X,CONCEPT_MARKET,CONCEPT_MOSQUE,CONCEPT_PEN,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
+import {CONCEPT_BRIDGE_X,CONCEPT_MARKET,ISLAND_VILLAGE_MARKET,CONCEPT_MOSQUE,CONCEPT_PEN,usesNaturalVillageBank} from './duplicateConceptLayout.ts';
 
 export type HitBox={x:number;y:number;z:number;hx:number;hy:number;hz:number;yaw:number};
 function hash(i:number){const v=Math.sin(31.879*i+.89)*28119.813;return v-Math.floor(v);}
@@ -100,8 +100,9 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
   hit.push({x,y:.47,z,hx:.075,hy:.47,hz:.075,yaw:0});
  }
  // Market awnings, raised boards, produce crates and fabric-valance silhouette.
- for(let n=0;n<CONCEPT_MARKET.length;n++){
-  const p=CONCEPT_MARKET[n],g=new T.Group();g.name='Los pasar '+(n+1);g.position.set(p.x,0,p.z);g.rotation.y=p.yaw;scene.add(g);
+ const market=fullIsland?ISLAND_VILLAGE_MARKET:CONCEPT_MARKET;
+ for(let n=0;n<market.length;n++){
+  const p=market[n],g=new T.Group();g.name='Los pasar '+(n+1);g.position.set(p.x,0,p.z);g.rotation.y=p.yaw;scene.add(g);
   const m=batch(g);const nWood=palette.wood[n%4],cream='#f0d6a5',stripe=['#c97557','#4d7893','#b96048','#739052'][n];
   for(const x of [-1.42,1.42])for(const z of [-.81,.67])m.add(box,x,1.18,z,.125,2.36,.125,0,nWood);
   for(const z of [-.81,.67])m.add(box,0,2.25,z,3.02,.15,.16,0,'#7f5736');

@@ -3,7 +3,7 @@ import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import * as T from 'three';
 import {batch,type HitBox} from './duplicateConceptDressing.ts';
-import {ISLAND_HEAD_HOUSE as HOME,ISLAND_HEAD_HOUSE_FORCOURT as COURT,ISLAND_PLAZA as PLAZA,ISLAND_PLAZA_RING as RING} from './duplicateIslandPlazaLayout.ts';
+import {ISLAND_HEAD_HOUSE as HOME,ISLAND_HEAD_HOUSE_FORCOURT as COURT,ISLAND_PLAZA as PLAZA,ISLAND_PLAZA_RING as RING,VILLAGE_ENTRIES} from './duplicateIslandPlazaLayout.ts';
 
 const cube=new T.BoxGeometry(1,1,1),post=new T.CylinderGeometry(.5,.5,1,8);
 const stone=new T.DodecahedronGeometry(.56);
@@ -46,12 +46,12 @@ export function mountVillagePlaza(scene:T.Scene,softStones=false,rockArt?:T.Text
   const [ax,az]=RING[i-1],[bx,bz]=RING[i],dx=bx-ax,dz=bz-az,n=Math.max(2,Math.ceil(Math.hypot(dx,dz)/.47)),yaw=Math.atan2(-dz,dx);
   for(let j=0;j<n;j++){
    const f=(j+.45)/n,x=ax+dx*f,z=az+dz*f;
-   if((x>3.9&&x<6.1&&z>-25.5)||(x>12.30&&z>-31.1&&z<-28.65)||j%11===7)continue;
+   if(VILLAGE_ENTRIES.some(e=>Math.hypot(x-e.x,z-e.z)<e.r)||j%11===7)continue;
    const k=i*29+j,y=.033+.011*noise(k);
    (boulders??plaza).add(softStones?roundedIslandStone(k,true):stone,x,y,z,.37+.12*noise(k+1),.095,.22+.07*noise(k+2),yaw+.1*noise(k+3),rock[k%4]);
   }
  }
- for(const [x,z,yaw] of [[-2.55,-33.9,Math.PI/2],[-2.55,-28.4,Math.PI/2],[9.3,-36.55,0],[10.2,-25.5,Math.PI]] as const){
+ for(const [x,z,yaw] of [[-2.55,-33.9,Math.PI/2],[-2.55,-28.4,Math.PI/2],[9.3,-36.55,0],[9.5,-26.1,Math.PI]] as const){
   furniture.add(cube,x,.48,z,1.55,.11,.43,yaw,'#9d734d');
   for(const t of [-.59,.59])furniture.add(cube,x+Math.cos(yaw)*t,.22,z-Math.sin(yaw)*t,.11,.45,.29,yaw,'#69513a');
   hit.push({x,y:.26,z,hx:.77,hy:.26,hz:.20,yaw});

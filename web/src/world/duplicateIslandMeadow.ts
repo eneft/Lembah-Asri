@@ -3,7 +3,7 @@ import {inVillagePlazaHardscape} from './duplicateIslandPlazaLayout.ts';
 import * as T from 'three';
 import {accentGeometry,createMeadowBladeMaterial,masterplanBladeGeometry} from './masterplanMeadow.ts';
 import {islandMeadowPatch,islandMeadowPigment} from './duplicateIslandSurfaceArt.ts';
-import {CONCEPT_LANES,CONCEPT_HOUSE,CONCEPT_PEN} from './duplicateConceptLayout.ts';
+import {ISLAND_VILLAGE_LANES,CONCEPT_HOUSE,CONCEPT_PEN} from './duplicateConceptLayout.ts';
 import {ISLAND_NORTH_PATH,ISLAND_NORTH_PATH_WIDTH,ISLAND_LAKE_TRAIL,ISLAND_LAKE_TRAIL_WIDTH,ISLAND_TRAILS,ISLAND_WORLD,fishingBeach,islandLandContains} from './duplicateIslandLayout.ts';
 import {lakeRadius} from './duplicateIslandLake.ts';
 import {nearestHeadwater} from './duplicateIslandWatershed.ts';
@@ -11,7 +11,7 @@ import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
 import type {IslandRootGrass} from './duplicateIslandVegetation.ts';
 
 type Point=[number,number];
-const tracks=[...CONCEPT_LANES.slice(0,-1),...ISLAND_TRAILS,{points:ISLAND_NORTH_PATH,width:ISLAND_NORTH_PATH_WIDTH},{points:ISLAND_LAKE_TRAIL,width:ISLAND_LAKE_TRAIL_WIDTH}]
+const tracks=[...ISLAND_VILLAGE_LANES,...ISLAND_TRAILS,{points:ISLAND_NORTH_PATH,width:ISLAND_NORTH_PATH_WIDTH},{points:ISLAND_LAKE_TRAIL,width:ISLAND_LAKE_TRAIL_WIDTH}]
  .flatMap(({points,width})=>points.slice(1).map((end,i)=>({start:points[i],end,width})));
 function lineDistance(x:number,z:number,a:Point,b:Point){
  const vx=b[0]-a[0],vz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*vx+(z-a[1])*vz)/Math.max(.001,vx*vx+vz*vz)));

@@ -1,5 +1,5 @@
 import type {DuplicatePlacement} from './duplicateSceneLayout.ts';
-import {CONCEPT_LANES} from './duplicateConceptLayout.ts';
+import {ISLAND_VILLAGE_LANES} from './duplicateConceptLayout.ts';
 import {hillHeight,islandLandContains,islandPlacements,ISLAND_LAKE_TRAIL,ISLAND_NORTH_PATH,ISLAND_TRAILS} from './duplicateIslandLayout.ts';
 import {lakeRadius,ISLAND_LAKE} from './duplicateIslandLake.ts';
 import {ISLAND_WATER_PATH} from './duplicateIslandWatershed.ts';
@@ -57,7 +57,7 @@ export function islandTreeSite(t:ZonedTree){
   }
   return min;
  };
- const trail=Math.min(...[...CONCEPT_LANES,...ISLAND_TRAILS,{points:ISLAND_NORTH_PATH,width:.72},{points:ISLAND_LAKE_TRAIL,width:.71}].map(p=>sample(p.points,p.width)));
+ const trail=Math.min(...[...ISLAND_VILLAGE_LANES,...ISLAND_TRAILS,{points:ISLAND_NORTH_PATH,width:.72},{points:ISLAND_LAKE_TRAIL,width:.71}].map(p=>sample(p.points,p.width)));
  const water=Math.min(...ISLAND_WATER_PATH.slice(1).map((b,i)=>{
   const a=ISLAND_WATER_PATH[i];return sample([[a.x,a.z],[b.x,b.z]],Math.max(a.halfWidth,b.halfWidth));
  }));

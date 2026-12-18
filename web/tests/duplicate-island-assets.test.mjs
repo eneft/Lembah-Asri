@@ -11,9 +11,9 @@ import {duplicateAssetNames} from '../src/world/duplicateSceneLayout.ts';
 test('the island loads only assets it places, retaining the original 30-model catalog',()=>{
  const used=new Set(islandPlacements.map(p=>p.asset));
  assert.equal(duplicateAssetNames.length,30);
- assert.equal(used.size,26);
+ assert.equal(used.size,25);
  assert.ok(ISLAND_VEGETATION_NAMES.every(n=>used.has(n)));
- assert.deepEqual(duplicateAssetNames.filter(n=>!used.has(n)).sort(),['Awan','Bukit_Latar','Jalur_Bukit','Permukaan_Air']);
+ assert.deepEqual(duplicateAssetNames.filter(n=>!used.has(n)).sort(),['Awan','Bukit_Latar','Jalan_Tanah','Jalur_Bukit','Permukaan_Air']);
 });
 test('shared game atlases preserve all six GLB meshes, samplers and alpha cutouts byte-for-byte',()=>{
  const src=fileURLToPath(new URL('../public/models/duplicate-scene/',import.meta.url));
