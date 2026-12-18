@@ -1,4 +1,4 @@
-import {addMarketVendor,addMarketShortStall,addMarketSign,marketGoods} from './duplicateMarketVendors.ts';
+import {addMarketVendor,addTraditionalStall,addMarketTradDetails,addMarketGateway,addMarketSign,marketGoods} from './duplicateMarketVendors.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
 import * as T from 'three';
@@ -101,13 +101,19 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
   hit.push({x,y:.47,z,hx:.075,hy:.47,hz:.075,yaw:0});
  }
  // Market awnings, raised boards, produce crates and fabric-valance silhouette.
+ if(fullIsland){
+  const gate=new T.Group();gate.name='Gerbang bambu Pasar Desa';gate.position.set(7,0,1.97);scene.add(gate);
+  const b=batch(gate);addMarketGateway(b.add);b.flush('Palang dan tiang Pasar Desa');
+  addMarketSign(gate,'pasar',2.51,.115);
+  for(const x of [4.68,9.32]) hit.push({x,y:1.43,z:1.97,hx:.086,hy:1.43,hz:.086,yaw:0});
+ }
  const market=fullIsland?ISLAND_VILLAGE_MARKET:CONCEPT_MARKET;
  for(let n=0;n<market.length;n++){
   const p=market[n],goods='goods' in p?p.goods:undefined,short='short' in p&&p.short;
   const g=new T.Group();g.name='Los pasar '+(goods?marketGoods[goods].label:n+1);
   g.position.set(p.x,0,p.z);g.rotation.y=p.yaw;scene.add(g);
   const m=batch(g);const nWood=palette.wood[n%4],cream='#f0d6a5',stripe=goods?marketGoods[goods].awning:['#c97557','#4d7893','#b96048','#739052'][n];
-  if(short&&goods)addMarketShortStall(m.add,goods);
+  if(goods)addTraditionalStall(m.add,goods,short);
   else{
   for(const x of [-1.42,1.42])for(const z of [-.81,.67])m.add(box,x,1.18,z,.125,2.36,.125,0,nWood);
   for(const z of [-.81,.67])m.add(box,0,2.25,z,3.02,.15,.16,0,'#7f5736');
@@ -123,7 +129,8 @@ export function mountDuplicateConceptDressing(scene:T.Scene,fullIsland=false,sof
   }
   if(goods){
    addMarketVendor(m.add,goods,short);
-   addMarketSign(g,goods,short?2.08:2.175,short?.687:1.025);
+   addMarketTradDetails(m.add,goods,short);
+   addMarketSign(g,goods,goods==='bumbu'?1.99:goods==='jajanan'?2.055:goods==='buah'?2.24:2.13,short?.745:1.15);
   }else for(let j=0;j<3;j++){
    const x=(j-1)*.83, color=['#d78f44','#9cae53','#bd5d46','#d0aa57'][(j+n)%4];
    m.add(box,x,.91,.24,.72,.14,.59,0,'#a67945');

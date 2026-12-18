@@ -43,6 +43,8 @@ test('all six zones form one walkable island with an open river mouth and coast'
  const dressing=[...mountDuplicateConceptDressing(scene,true),...island.hit];
  assert.deepEqual(scene.children.filter(o=>o.name.startsWith('Los pasar')).map(o=>o.name),['Los pasar IKAN SEGAR','Los pasar SAYUR','Los pasar BUAH','Los pasar TELUR','Los pasar BUMBU','Los pasar JAJAN PASAR']);
  assert.deepEqual(mountLegacyNames(),['Los pasar 1','Los pasar 2','Los pasar 3','Los pasar 4']);
+ const gate=scene.getObjectByName('Gerbang bambu Pasar Desa');assert.ok(gate);
+ assert.equal(gate.position.x,7);assert.ok(gate.position.z<2.2);
  assert.equal(scene.children.filter(o=>o.name==='Perahu nelayan').length,2);
  const mosque=scene.getObjectByName('Masjid kampung');assert.ok(mosque);
  assert.equal(mosque.position.x,ISLAND_MOSQUE.x);

@@ -15,7 +15,7 @@ export const CONCEPT_MARKET=[
  {x:3.65,z:-4.3,yaw:Math.PI/2},{x:10.35,z:-4.3,yaw:-Math.PI/2},
 ];
 // Open the market around a shared dirt court. Classic layouts keep their original stalls.
-export const ISLAND_MARKET_REVISION='konsep-lama-pasar-enam-pedagang-v1';
+export const ISLAND_MARKET_REVISION='konsep-lama-pasar-tradisional-v2';
 export const ISLAND_VILLAGE_MARKET=[
  {x:2.9,z:-.9,yaw:Math.PI*.53,goods:'ikan',short:false},
  {x:11.1,z:-1.03,yaw:-Math.PI*.53,goods:'sayur',short:false},

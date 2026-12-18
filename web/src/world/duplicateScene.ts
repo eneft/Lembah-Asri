@@ -197,7 +197,7 @@ export async function mountDuplicateScene(root:HTMLElement){
   if(tickBackdrop)host.dataset.islandBackdrop=ISLAND_BACKDROP;
   const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;orbit.dampingFactor=.09;orbit.enablePan=false;orbit.maxPolarAngle=Math.PI*.464;orbit.minPolarAngle=.23;
   orbit.minDistance=focusCurtain||focusCliffRim||focusBanyan||focusUpperBank||focusMidBank||focusSky||focusDownstream||focusBank||focusTrees||focusBanana?7:22;orbit.maxDistance=fullIsland?210:85;orbit.target.copy(overviewAt);camera.position.copy(overviewAt).add(overviewView);orbit.update();
-  function frameOverview(){const scale=fullIsland?Math.max(1,.85/Math.max(.42,camera.aspect)):1;camera.position.copy(overviewAt).addScaledVector(overviewView,scale);orbit.update();}
+  function frameOverview(){const scale=fullIsland?Math.max(1,(focusMarket?1.42:.85)/Math.max(.42,camera.aspect)):1;camera.position.copy(overviewAt).addScaledVector(overviewView,scale);orbit.update();}
   let lastAspect=0;
   function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(fullIsland&&dbg.view==='overview'&&Math.abs(camera.aspect-lastAspect)>.10)frameOverview();lastAspect=camera.aspect;}
   const ro=new ResizeObserver(resize);ro.observe(host);resize();
