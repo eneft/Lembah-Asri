@@ -36,7 +36,8 @@ export function coast(x:number,z:number){
  const outer=1+.050*Math.sin(a*3+.75)+.048*Math.cos(a*6-.1)+.027*Math.sin(a*9+1.9)+.015*Math.cos(a*18);
  const keepDock=.078*Math.exp(-Math.pow((a-.80)/.21,2));
  const mountainHeadland=.145*Math.exp(-Math.pow((a+1.20)/.40,2));
- return Math.hypot(u,v)/(outer+keepDock+mountainHeadland);
+ const easternHeadland=.103*Math.exp(-Math.pow((a+.54)/.25,2));
+ return Math.hypot(u,v)/(outer+keepDock+mountainHeadland+easternHeadland);
 }
 export function sandyCoast(x:number,z:number){return s(22,32,z)*s(20,36,x)+.43*s(24,40,z)*s(3,9,-x);}
 export const ROUTES:{name:string;points:Point[];half:number}[]=[
@@ -46,7 +47,7 @@ export const ROUTES:{name:string;points:Point[];half:number}[]=[
  {name:'Lorong pasar selatan',half:1.16,points:[[-5,10],[-5,16],[-2,16],[2,16],[6.9,16],[7.6,10]]},
  {name:'Masjid',half:1.03,points:[[-28,11],[-32,14],[-36,14],[-40,12],[-40,10]]},
  {name:'Puskesmas',half:1,points:[[-28,6],[-28,0],[-21,-1],[-16,-1],[-13,-1],[-13,-5]]},
- {name:'Bukit & telaga',half:1.12,points:[[26,10],[27,3],[29,-2],[33,-5],[38,-7],[39,-12],[37,-17],[34,-21],[30,-23],[28,-27],[27,-30]]},
+ {name:'Bukit & telaga',half:1.12,points:[[26,10],[27,3],[29,-2],[33,-5],[38,-7],[41,-10],[42,-15],[39,-19],[37,-23],[33,-26],[29,-27],[27,-30]]},
  {name:'Kampung nelayan',half:1.17,points:[[26,10],[26,15],[27,21],[32,24],[37,27],[40,31],[40,38],[40,42]]},
  {name:'Lorong kampung nelayan',half:.82,points:[[30,30],[35,30],[40,31],[44,29],[46,26]]},
 ];
@@ -64,7 +65,7 @@ export function pathDistance(x:number,z:number,points:readonly Point[]){
  }
  return d;
 }
-const ascentY=[1.42,1.7,2.5,4.2,5.9,8.10,10.5,12.4,13.75,14.80,15.34];
+const ascentY=[1.42,1.68,2.42,3.93,5.46,6.91,8.43,10.09,11.68,13.23,14.23,15.34];
 function ascentProfile(x:number,z:number){
  const points=ROUTES[6].points;let d=Infinity,y=0;
  for(let i=1;i<points.length;i++){
@@ -80,14 +81,23 @@ const mass=(x:number,z:number,cx:number,cz:number,rx:number,rz:number,lo:number,
 };
 export function terrainHeight(x:number,z:number){
  const n=coast(x,z),pond=lakeRadius(x,z),r=Math.abs(x-riverX(z)),w=riverWidth(z);
- const shelf=mass(x,z,14,-29,21.8,15.3,.73,1.09);
- const northSpur=mass(x,z,-16,-29.9,26,14.7,.45,1.22);
- const terraces=3.2*mass(x,z,33,-13,20,19,.62,1.04)+3.55*mass(x,z,33,-17,17.1,15.8,.59,.96)+3.03*mass(x,z,35,-21,15.7,12.4,.51,.99);
- const headlands=3.85*mass(x,z,-45,-13,14.7,21,.43,1.13)+2.25*mass(x,z,-27,27,24,13,.48,1.22)+2.46*mass(x,z,48,6,13,18,.40,1.12);
- let y=1.34+.32*Math.sin(.17*x+.6)*Math.cos(.27*z)+Math.max(14.4*shelf,8.7*northSpur,terraces)+headlands;
- const upland=s(4,14,y);
- y+=upland*(.28*Math.sin(x*.67+z*.42)+.20*Math.sin(x*.91-z*.65));
- if(x>24){const {d,y:h}=ascentProfile(x,z);y+=(h-y)*(1-s(1.18,4.2,d));}
+ // A broad stepped mountain, not one round extrusion. The eastern shoulder
+ // makes three walkable shelves; the west falls into an orchard spur and meadow.
+ const low=mass(x,z,13.0,-20.0,31.4,16.1,.70,1.09);
+ const mid=mass(x,z,11.7,-25.8,24.2,14.4,.705,1.04);
+ const rim=mass(x,z,14.0,-30.3,20.1,13.1,.744,1.04);
+ const west=2.65*mass(x,z,-13.5,-17.3,20,14.3,.46,1.18)+4.2*mass(x,z,-19,-28,14.1,12.3,.56,1.10)+3.14*mass(x,z,-14.6,-29.6,11.7,9.3,.61,1.0);
+ const shelf1=mass(x,z,37.0,-14.6,20.1,16.9,.835,1.015);
+ const shelf2=mass(x,z,36.8,-17.6,15.5,13.6,.850,1.009);
+ const shelf3=mass(x,z,36.0,-20.9,12.3,10.7,.830,1.012);
+ const shoulder=2.62*shelf1+2.84*shelf2+3.78*shelf3+1.95*mass(x,z,33.6,-24.5,10.7,8.1,.58,1.08);
+ const uplands=5.04*low+4.90*mid+4.78*rim;
+ const northKnoll=3.22*mass(x,z,7.0,-33.8,8.7,6.3,.50,1.02)+2.38*mass(x,z,-6,-29.0,10.5,7.5,.56,1.08);
+ const headlands=2.30*mass(x,z,-45,-13,14.7,21,.45,1.12)+2.25*mass(x,z,-27,27,24,13,.48,1.22)+2.12*mass(x,z,48,6,13,18,.40,1.13);
+ let y=1.30+.30*Math.sin(.17*x+.6)*Math.cos(.27*z)+Math.max(uplands*(1-.86*s(27.5,39.2,x)),west,shoulder)+headlands+northKnoll;
+ const roughness=s(3.0,8.2,y);
+ y+=roughness*(.22*Math.sin(.82*x+.37*z)+.13*Math.sin(1.63*x-.74*z)+.23*Math.cos(x*.43-z*.69));
+ if(x>24){const {d,y:h}=ascentProfile(x,z);y+=(h-y)*(1-s(1.27,4.5,d));}
  // Irregular shallows and a true basin cut into the high shelf.
  if(pond<1.055)y+=(LAKE_Y-2.25+3.12*s(.60,1.02,pond)-y)*(1-s(1.00,1.055,pond));
  if(pond>.986&&pond<1.29){
@@ -111,14 +121,15 @@ export function terrainHeight(x:number,z:number){
   y+=(BRIDGE.y-y)*foot;
  }
  // Near-vertical rocky headlands; just the fishing cove stays a gentle beach.
- const sand=Math.min(1,sandyCoast(x,z)),rim=3.2+2.7*mass(x,z,-36,20,22,20,.51,1.10);
- y+=(rim-y)*s(.82,.95,n)*(1-sand)*s(1.22,1.42,pond);
+ const sand=Math.min(1,sandyCoast(x,z)),coastRim=3.2+2.7*mass(x,z,-36,20,22,20,.51,1.10);
+ y+=(coastRim-y)*s(.82,.95,n)*(1-sand)*s(1.22,1.42,pond);
  y+=(.77-y)*s(.89,.987,n)*sand;
  if(n>.962)y-=(y+2.95)*s(.962,1.023,n)*(1-sand);
  if(n>1)y-=(y+2.95)*s(1,1.09,n)*sand;
  const dockRamp=1-s(.88,1.58,Math.abs(x-DOCK.x));
  if(x>38&&z>29&&z<DOCK.min)y+=(DOCK.y-y)*dockRamp*s(29,DOCK.min,z);
  if(z>33.5&&r<w+1.5)y=Math.min(y,-.56+2.25*s(w*.89,w+1.50,r));
+ if(x>24&&n<1&&pond>1.01){const {d,y:h}=ascentProfile(x,z);y+=(h-y)*(1-s(1.05,2.13,d));}
  return y;
 }
 export function walkSurface(x:number,z:number):number|null{
@@ -132,6 +143,7 @@ export type AreaId=1|2|3|4|5;
 export function areaAt(x:number,z:number):AreaId{
  if(x>=20.3)return z>16.5?5:z<7.40?4:3;
  if(x< -7.5&&z< -8.1)return 1;
+ if(x>=-7.5&&z< -9.4)return 4;
  if(x>= -7.5&&z>= -3.4&&z<=25)return 3;
  return 2;
 }

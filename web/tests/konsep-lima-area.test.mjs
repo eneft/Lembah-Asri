@@ -54,3 +54,13 @@ test('all four region gates require explicit input, work both ways, and land on 
  }
  assert.equal(requestAreaEntry(1,-35,-22,true),undefined);
 });
+test('the eastern hillside route climbs through successive shelves without sudden drops',()=>{
+ const path=ROUTES[6].points;
+ let last=walkSurface(...path[0]);
+ for(const point of path.slice(1)){
+  const h=walkSurface(...point);
+  assert.notEqual(h,null);
+  assert.ok(h>last&&h-last<2.05,`${point} height ${h} after ${last}`);
+  last=h;
+ }
+});
