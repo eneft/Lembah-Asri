@@ -13,7 +13,7 @@ export const plungeStones=[
  [riverX(-10.6)+1.65,-10.6,.60],[riverX(-8.4)-1.66,-8.4,.64]
 ] as const;
 
-export function dressHill(scene:T.Scene,stoneTile:T.Texture){
+export function dressHill(scene:T.Scene,stoneTile:T.Texture,surface:T.Mesh<T.PlaneGeometry>){
  const stone=batch(scene),grass=batch(scene,false);
  const blade=new T.BufferGeometry();
  blade.setAttribute('position',new T.Float32BufferAttribute([-.045,0,0,.047,0,0,-.036,.16,-.055,.042,.17,-.063,.082,.34,-.20],3));
@@ -40,6 +40,7 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture){
   }
  }
  grass.flush('Rumpun melengkung di undakan');
+ addCliffGrass(scene,surface);
  blade.dispose();
  // Irregular groups follow the submerged basin contour; leave open stretches
  // of shore between groups and keep the outlet and uphill path clear.
@@ -60,6 +61,80 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture){
  }
  const rock=stone.flush('Batu tepian dan kolam jatuh');
  if(rock)applyIslandRockArt(rock.material as T.MeshStandardMaterial,stoneTile,true,true);
+}
+
+// Follow the top edge of open rock faces with a low, overhanging turf fringe.
+function addCliffGrass(scene:T.Scene,surface:T.Mesh<T.PlaneGeometry>){
+ const magnitude=(x:number,z:number)=>Math.hypot(terrainHeight(x+.46,z)-terrainHeight(x-.46,z),
+  terrainHeight(x,z+.46)-terrainHeight(x,z-.46))/.92;
+ const step=.52,width=111,depth=77,ox=-15,oz=-39,cut=.87;
+ const field=Array.from({length:depth},(_,j)=>Array.from({length:width},(_,i)=>magnitude(ox+i*step,oz+j*step)));
+ const {width:gw,height:gh,widthSegments:nx,heightSegments:nz}=surface.geometry.parameters;
+ const ground=surface.geometry,points=ground.getAttribute('position'),index=ground.index!;
+ const ray=new T.Ray(new T.Vector3(),new T.Vector3(0,-1,0));
+ const A=new T.Vector3(),B=new T.Vector3(),C=new T.Vector3(),hit=new T.Vector3(),n=new T.Vector3();
+ const tri=new T.Triangle(A,B,C),pos:number[]=[],rgb:number[]=[];
+ const grounded=(x:number,z:number)=>{
+  ray.origin.set(x,33,z);
+  const u=Math.floor((x/gw+.5)*nx),v=Math.floor((z/gh+.5)*nz);
+  let y=-Infinity;
+  // Rock faces displace vertices by less than a cell. Only test nearby faces.
+  for(let j=Math.max(0,v-2);j<=Math.min(nz-1,v+2);j++)
+   for(let i=Math.max(0,u-2);i<=Math.min(nx-1,u+2);i++)
+    for(let f=0;f<6;f+=3){
+     const k=(j*nx+i)*6+f;
+     A.fromBufferAttribute(points,index.getX(k));B.fromBufferAttribute(points,index.getX(k+1));C.fromBufferAttribute(points,index.getX(k+2));
+     if(ray.intersectTriangle(A,B,C,true,hit)&&hit.y>y){y=hit.y;tri.getNormal(n);}
+    }
+  return y;
+ };
+ const tones=['#6d8b35','#799744','#87a243','#72953b','#809b40'].map(c=>new T.Color(c));
+ const blade=(x:number,y:number,z:number,dx:number,dz:number,seed:number)=>{
+  const w=.089+.047*noise(seed+12),lean=(noise(seed+45)-.43)*.27,reach=.27+.25*noise(seed+93),drop=.23+.27*noise(seed+881);
+  const c=tones[seed%tones.length];
+  const verts=[[-w,0,-.14],[w,0,-.14],[-w*.77,.09,.15],[w*.82,.08,.17],[lean,-drop,reach]];
+  for(const i of [0,2,1,1,2,3,2,4,3]){
+   const [u,h,v]=verts[i];
+   pos.push(x-dz*u+dx*v,y+h,z+dx*u+dz*v);
+   const f=i<2?.79:i===4?.92:1;
+   rgb.push(c.r*f,c.g*f,c.b*f);
+  }
+ };
+ const grid=[[0,0],[1,0],[1,1],[0,1]] as const;
+ for(let j=0;j<depth-1;j++)for(let i=0;i<width-1;i++){
+  const edges:number[][]=[];
+  for(let k=0;k<4;k++){
+   const [u,v]=grid[k],[a,b]=grid[(k+1)%4],f=field[j+v][i+u],g=field[j+b][i+a];
+   if((f<cut)===(g<cut))continue;
+   const t=(cut-f)/(g-f);
+   edges.push([ox+(i+u+(a-u)*t)*step,oz+(j+v+(b-v)*t)*step]);
+  }
+  if(edges.length!==2)continue;
+  const [[ax,az],[bx,bz]]=edges,x=(ax+bx)*.5,z=(az+bz)*.5,y=terrainHeight(x,z);
+  if(y<4.6||lakeRadius(x,z)<1.075||coast(x,z)>.94||
+   (z>=-25&&Math.abs(x-riverX(z))<riverWidth(z)+1.65)||
+   ROUTES.some(r=>pathDistance(x,z,r.points)<r.half+.55))continue;
+  const gx=terrainHeight(x+.3,z)-terrainHeight(x-.3,z),gz=terrainHeight(x,z+.3)-terrainHeight(x,z-.3),len=Math.hypot(gx,gz);
+  if(len<.1)continue;
+  const dx=-gx/len,dz=-gz/len;
+  if(y-terrainHeight(x+dx*1.08,z+dz*1.08)<1.12||
+     terrainHeight(x-dx*.65,z-dz*.65)-y>.46)continue;
+  const height=grounded(x,z);
+  if(!Number.isFinite(height)||n.y<.46)continue;
+  const run=Math.hypot(bx-ax,bz-az);
+  for(let k=0,m=Math.max(1,Math.ceil(run/.15));k<m;k++){
+   const f=(k+.5)/m,rx=T.MathUtils.lerp(ax,bx,f),rz=T.MathUtils.lerp(az,bz,f);
+   const root=height-((rx-x)*n.x+(rz-z)*n.z)/n.y+.031;
+   blade(rx,root,rz,dx,dz,(j*width+i)*5+k);
+  }
+ }
+ if(!pos.length)return;
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+ g.computeVertexNormals();
+ const m=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1}));
+ m.name='Rumbai rumput pendek di bibir atas tebing';m.receiveShadow=true;scene.add(m);
 }
 
 // Two eroded lips tie the spillway to the shelf where the old terrain is
