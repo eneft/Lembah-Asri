@@ -34,10 +34,14 @@ test('crest, wall and toe share metre-scale UVs without splitting the terrain',(
 });
 
 test('cascade rocks share the wall scale and intersect both banks at the lip and the pool',()=>{
- const scene=new T.Scene();
- dressHill(scene,new T.Texture(),new T.Texture());
+ const scene=new T.Scene(),andesite=new T.Texture();
+ dressHill(scene,new T.Texture(),new T.Texture(),andesite);
  const mesh=scene.getObjectByName('Batu bibir dan kaki air terjun');
  assert.ok(mesh?.isMesh);
+ const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+ mesh.material.onBeforeCompile(shader);
+ assert.equal(shader.uniforms.andesite.value,andesite);
+ assert.ok(shader.fragmentShader.includes("texture2D(andesite,"));
  checkCharts(mesh.geometry,2.73);
  const pos=mesh.geometry.attributes.position;
  const banks=new Set();

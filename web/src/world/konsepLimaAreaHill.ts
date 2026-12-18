@@ -83,7 +83,7 @@ export function dressRim(scene:T.Scene,shrub:T.Group,flower:T.Group,tree:T.Group
  scatter(flower,blooms);
 }
 
-export function dressHill(scene:T.Scene,stoneTile:T.Texture,bed:T.Texture){
+export function dressHill(scene:T.Scene,stoneTile:T.Texture,bed:T.Texture,andesite:T.Texture){
  const stone=batch(scene),grass=batch(scene,false);
  const blade=new T.BufferGeometry();
  blade.setAttribute('position',new T.Float32BufferAttribute([-.055,0,0,.065,0,0,.105,.38,-.045],3));
@@ -189,7 +189,7 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,bed:T.Texture){
   setRock(i,x,waterY(z)-.06,z,w*1.42,w*1.14,w*1.27,i*2.44,'#817e6e');
  }
  const sprayRocks=cascade.flush('Batu bibir dan kaki air terjun');
- if(sprayRocks)paintFallStones(sprayRocks,stoneTile,bed);
+ if(sprayRocks)paintFallStones(sprayRocks,andesite,bed);
  for(const shape of shapes)shape.dispose();
  const rock=stone.flush('Batu tepian telaga dan sungai');
  if(rock)applyIslandRockArt(rock.material as T.MeshStandardMaterial,stoneTile,true,true);

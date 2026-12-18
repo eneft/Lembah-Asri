@@ -1,4 +1,4 @@
-import {mapCliffUV,bindCliffUV} from './konsepLimaAreaUV.ts';
+import {mapCliffUV,bindCliffUV,loadArea4Andesite} from './konsepLimaAreaUV.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -67,7 +67,10 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  mapCliffUV(ground);
  const tx=new T.TextureLoader(),anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  // Use the main Konsep Lama terrain shader and the actual tiles it already ships.
- const [tiles,rockMap,riverArt]=await Promise.all([loadIslandGroundTiles(anisotropy,true,true,true,true,true),loadIslandRockArt(Math.min(4,anisotropy)),loadIslandRiverArt(Math.min(4,anisotropy))]);
+ const [tiles,rockMap,riverArt,andesite]=await Promise.all([
+  loadIslandGroundTiles(anisotropy,true,true,true,true,true),loadIslandRockArt(Math.min(4,anisotropy)),loadIslandRiverArt(Math.min(4,anisotropy)),
+  loadArea4Andesite(anisotropy),
+ ]);
  tiles.matchGrassLook=!!tiles.mapBaruGrass;
  const mat=makeIslandSurfaceMaterial(tiles,'turf',true);
  const baseCompile=mat.onBeforeCompile,materialKey=mat.customProgramCacheKey();
@@ -76,6 +79,8 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   bindCliffUV(shader);
   shader.uniforms.bankStone={value:riverArt.bed};
   shader.uniforms.highlandTile={value:rockMap};
+  shader.uniforms.andesite={value:andesite};
+  shader.fragmentShader='uniform sampler2D highlandTile;\n'+shader.fragmentShader;
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
     attribute float layoutJoint,layoutTrail,layoutBeach;
     varying float jointDepth,islandTrailCross,islandBeachWeight;
@@ -128,12 +133,8 @@ export async function mountKonsepLimaArea(root:HTMLElement){
     rock.a=mix(rock.a,mineral.g,highland);
     if(falls>0.){
      vec3 w=cliffWeights(n);
-     vec3 stone=cliffPaint(w,n,cut);
+     vec3 stone=cliffPaint(w,n,cut,1.);
      vec3 gravel=cliffSample(bankStone,w,cliffCoord,.275);
-     // A vertical grain and small sloping flecks retain the broken faces
-     // at playing distance, without imposing horizontal courses.
-     vec3 small=cliffSample(outcrop,w,cliffCoord*vec3(1.,.57,1.),.51);
-     stone*=clamp(.78+1.16*small.g,.81,1.31);
      float variation=(gravel.g-.25)*1.7+(stone.r-.35)*.61;
      float toe=1.-smoothstep(2.3,6.9,islandWorld.y+variation);
      float floorWeight=smoothstep(.33,.86,n.y);
@@ -173,7 +174,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
    diffuseColor.rgb=painted*.78;
   `);
  };
- mat.customProgramCacheKey=()=>materialKey+'|lima-area-uv-tebing-v1';
+ mat.customProgramCacheKey=()=>materialKey+'|lima-area-andesite-v1';
  const surface=new T.Mesh(ground,mat);surface.receiveShadow=true;scene.add(surface);
  host.dataset.terrainMaterial='konsep-lama-turf-outcrop-path';
  addOuterLedges(scene,mat);
@@ -364,7 +365,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  }
  place('Pohon_Besar',-39,-16,.71);
  place('Pohon_Besar',31,-32,.65);
- dressHill(scene,rockMap,riverArt.bed);
+ dressHill(scene,rockMap,riverArt.bed,andesite);
  dressRim(scene,models.Semak,models.Bunga_Liar,models.Pohon_Besar);
  const pathMargin=(x:number,z:number,m:number)=>ROUTES.every(r=>pathDistance(x,z,r.points)>r.half+m);
  // Reuse the project's textured canopy in the hill's readable clusters.
