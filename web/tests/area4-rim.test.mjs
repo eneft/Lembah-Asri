@@ -38,3 +38,13 @@ test('the plunge pool widens on both sides and excludes submerged ground from wa
   assert.ok(bank!==null&&bank>waterY(z)&&bank<3);
  }
 });
+
+test('lower spurs have a steep rock face on each side of the cascade',()=>{
+ for(const [x,start,end] of [[0,-10,-4],[8,-10,-4],[35,-4,3],[44,-4,3]]){
+  let rise=0;
+  for(let z=start;z<=end-.3;z+=.1){
+   rise=Math.max(rise,terrainHeight(x,z)-terrainHeight(x,z+.3));
+  }
+  assert.ok(rise>.75,`missing face at x=${x}, rise=${rise}`);
+ }
+});

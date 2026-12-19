@@ -140,6 +140,25 @@ const mass=(x:number,z:number,cx:number,cz:number,rx:number,rz:number,lo:number,
  const u=(x-cx)/rx,v=(z-cz)/rz,a=Math.atan2(v,u);
  return 1-s(lo,hi,Math.hypot(u,v)+.077*Math.sin(a*5)+.038*Math.cos(a*9));
 };
+// Steepen the middle of each existing shelf, keeping both ends tied to
+// the original ground. The shifted midpoint bends each lip in plan view.
+function lowerShelf(x:number,z:number,y:number,riverClearance:number,n:number){
+ const west=x> -7.5&&x<17&&z> -10.8&&z< -3.45;
+ const east=x>25&&x<53&&z> -23&&z<3.3;
+ if((!west&&!east)||riverClearance<=0)return y;
+ const weight=west
+  ?s(-7.5,-4,x)*(1-s(14,17,x))*s(-10.8,-9.25,z)*(1-s(-4.5,-3.45,z))
+  :s(25,30,x)*(1-s(49,53,x))*s(-23,-17,z)*(1-s(2,3.3,z))
+    *s(1.75,3.1,pathDistance(x,z,ROUTES[6].points))*(1-s(.89,.96,n));
+ const lo=west?1.55:y<3.6?1.45:y<6.25?3.6:6.25;
+ const hi=west?6.05:y<3.6?3.6:y<6.25?6.25:10.45;
+ if(y<=lo||y>=hi||!weight)return y;
+ const u=(y-lo)/(hi-lo),a=x+(west ? .11 : .63)*z+.36*Math.sin(x*.78+z*.36);
+ const fold=.09*Math.sin(a*1.48)+.04*Math.sin(a*2.59+.4)-.12*Math.pow(Math.abs(Math.cos(a*1.03+.3)),10);
+ const strength=west ? .81 : .70-.19*s(6.25,9,y);
+ return y+strength*weight*s(0,1.25,riverClearance)*(hi-lo)*(s(.31,.69,u+fold*s(0,.48,u))-u);
+}
+
 export function terrainHeight(x:number,z:number){
  const n=coast(x,z),pond=lakeRadius(x,z),r=Math.abs(x-riverX(z)),w=riverWidth(z);
  // A broad stepped mountain, not one round extrusion. The eastern shoulder
@@ -225,7 +244,7 @@ export function terrainHeight(x:number,z:number){
   const join=1-s(1.1,2.45,Math.hypot(x-27,z+30));
   y+=(15.34-y)*join;
  }
- return y;
+ return lowerShelf(x,z,y,r-w-2.6,n);
 }
 export function walkSurface(x:number,z:number):number|null{
  if(Math.abs(z-BRIDGE.z)<=BRIDGE.halfZ&&Math.abs(x-BRIDGE.x)<=BRIDGE.halfX)return BRIDGE.y;

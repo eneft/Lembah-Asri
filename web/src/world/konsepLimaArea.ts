@@ -90,9 +90,9 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   shader.fragmentShader=shader.fragmentShader
    .replace('vec2(-7.1,14.65)','vec2(-35.,-16.85)')
    .replace('fallFootStoneBlend(islandWorld)','0.0')
-   .replace('fringe.a*crestMask','fringe.a*crestMask*(1.-highland)')
+   .replace('fringe.a*crestMask','fringe.a*crestMask*(1.-highland)*(1.-exposed)')
    .replace('painted = mix(mix(grassColor,soil,soilBand),rockPigment,max(stoneFace,0.0));',`
-    // The reference's upper ridge is weathered stone; retain the authored ochre on its lower cuts.
+    // Retain the original palette outside the exposed faces.
     float hill=smoothstep(1.8,4.9,islandWorld.y)*smoothstep(-15.,-7.,xz.x)*(1.-smoothstep(-1.,4.,xz.y));
     vec3 neutral=vec3(dot(rockPigment,vec3(.2126,.7152,.0722)))*vec3(1.03,1.00,.91);
     rockPigment=mix(rockPigment,neutral,(1.-hill)*smoothstep(3.,11.7,islandWorld.y)*.48);
@@ -131,9 +131,22 @@ export async function mountKonsepLimaArea(root:HTMLElement){
     float scarp=smoothstep(-19.,-17.,xz.y)*(1.-smoothstep(-12.4,-10.,xz.y))*smoothstep(-3.,2.,xz.x)*(1.-smoothstep(27.,32.,xz.x));
     stoneFace=max(stoneFace,scarp*smoothstep(6.1,7.45,islandWorld.y)*(1.-smoothstep(14.1,15.35,islandWorld.y)));
     rock.a=mix(rock.a,mineral.g,highland);
-    if(falls>0.){
+    // These visible banks continue beyond the waterfall's UV blend.
+    // Follow the low western spur and the eastern switchback separately.
+    // Keep trail, flat grass, beach and the market floor on their own tiles.
+    float west=smoothstep(-7.5,-5.,xz.x)*(1.-smoothstep(18.8,20.3,xz.x))
+      *smoothstep(-16.,-11.,xz.y)*(1.-smoothstep(-4.2,-3.45,xz.y));
+    float east=smoothstep(20.3,24.,xz.x)*(1.-smoothstep(52.,55.,xz.x))
+      *smoothstep(-29.,-23.,xz.y)*(1.-smoothstep(2.5,5.,xz.y));
+    float shoulder=max(west,east)*smoothstep(.82,1.62,islandWorld.y)
+      *smoothstep(1.04,1.48,islandTrailCross)*(1.-islandBeachWeight);
+    float exposed=shoulder*smoothstep(.095,.23,bank+.045*(edge-bank));
+    float coverage=max(falls,exposed);
+    if(coverage>0.){
      vec3 w=cliffWeights(n);
      vec3 stone=cliffPaint(w,n,cut,1.);
+     float litLip=smoothstep(.24,.78,n.y-.31*n.x+.24*(pigment-.3));
+     stone*=mix(vec3(1.),vec3(1.28,1.14,.94),litLip*exposed*(1.-falls));
      vec3 gravel=cliffSample(bankStone,w,cliffCoord,.275);
      float variation=(gravel.g-.25)*1.7+(stone.r-.35)*.61;
      float toe=1.-smoothstep(2.3,6.9,islandWorld.y+variation);
@@ -143,9 +156,12 @@ export async function mountKonsepLimaArea(root:HTMLElement){
      float talus=max(edgeStone,smoothstep(.08,.50,1.-n.y)*toe);
      float chipsAtFoot=talus*(.16+.63*floorWeight);
      vec3 scree=mix(stone,gravel*vec3(.89,.96,1.07),chipsAtFoot);
-     rockPigment=mix(rockPigment,scree,falls);
+     // Gravel is confined to the plunge pool. Keep the crystal faces
+     // of the same andesite visible on the shallower side cuts.
+     rockPigment=mix(rockPigment,mix(stone,scree,falls),coverage);
+     stoneFace=max(stoneFace,exposed);
      stoneFace=max(stoneFace,falls*max(rim,talus));
-     rock.a=mix(rock.a,dot(scree,vec3(.26,.6,.14)),falls);
+     rock.a=mix(rock.a,dot(rockPigment,vec3(.26,.6,.14)),coverage);
     }
     float grassPatch=(islandPatch-.5)*.40+.047*sin(xz.x*.81+sin(xz.y*.64))*cos(xz.y*.67);
     grassColor*=1.+hill*grassPatch*vec3(1.40,.99,.60);
@@ -174,7 +190,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
    diffuseColor.rgb=painted*.78;
   `);
  };
- mat.customProgramCacheKey=()=>materialKey+'|lima-area-andesite-v1';
+ mat.customProgramCacheKey=()=>materialKey+'|lima-area-andesite-v2';
  const surface=new T.Mesh(ground,mat);surface.receiveShadow=true;scene.add(surface);
  host.dataset.terrainMaterial='konsep-lama-turf-outcrop-path';
  addOuterLedges(scene,mat);

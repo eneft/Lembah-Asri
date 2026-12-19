@@ -213,7 +213,9 @@ export function highlandGrid(){
   return id;
  }
  // The fall and tight eastern bend use 15 cm spacing. Keep the standard grid beyond the walls.
- const dense=(i:number,j:number)=>(i>=96&&i<157&&j>=53&&j<69)||
+ // Continue the fine terrain grid down both spurs.
+ const dense=(i:number,j:number)=>(i>=91&&i<133&&j>=68&&j<81)||
+  (i>=145&&i<192&&j>=48&&j<92)||(i>=96&&i<157&&j>=53&&j<69)||
   (i>=135&&i<155&&j>=23&&j<52&&Math.abs(rimDistance(126*((i+.5)/208-.5),103*((j+.5)/172-.5)))<1.8);
  for(let j=0;j<172;j++)for(let i=0;i<208;i++){
   const u=i*4,v=j*4;
@@ -249,7 +251,7 @@ export function addOuterLedges(scene:T.Scene,ground:T.Material){
   const x=-8+noise(41+i)*51,z=-35+noise(306+i)*26;
   const gx=terrainHeight(x+.5,z)-terrainHeight(x-.5,z),gz=terrainHeight(x,z+.5)-terrainHeight(x,z-.5);
   const slope=Math.hypot(gx,gz),length=1.35+noise(i+468)*1.45;
-  if(areaAt(x,z)===4||slope<1.05||terrainHeight(x,z)<3.7||coast(x,z)>.91||lakeRadius(x,z)<1.08||
+  if((x> -7.5&&x<17&&z> -10.8)||areaAt(x,z)===4||slope<1.05||terrainHeight(x,z)<3.7||coast(x,z)>.91||lakeRadius(x,z)<1.08||
      (z>-25&&Math.abs(x-riverX(z))<riverWidth(z)+length+1.5)||pathDistance(x,z,path.points)<path.half+length+1)continue;
   const dx=-gx/slope,dz=-gz/slope,base=positions.length/3;
   for(let j=0;j<5;j++){
@@ -278,7 +280,7 @@ export function addOuterLedges(scene:T.Scene,ground:T.Material){
 // Use the existing ground triangles as the rock mass, making short, eroded
 // bedding planes on steep faces. The small offsets taper to zero on the path.
 export function terraceFaceOffset(x:number,y:number,z:number,slope:number){
- if(areaAt(x,z)===4||y<2.5||z>2||x< -12||lakeRadius(x,z)<1.045||coast(x,z)>.95||slope<.52)return 0;
+ if((x> -7.5&&x<17&&z> -10.8&&z< -3.45)||areaAt(x,z)===4||y<2.5||z>2||x< -12||lakeRadius(x,z)<1.045||coast(x,z)>.95||slope<.52)return 0;
  if(z>FALLS_TOP-6&&Math.abs(x-riverX(z))<riverWidth(z)+2.6)return 0;
  const clear=T.MathUtils.smoothstep(pathDistance(x,z,path.points),path.half+.5,path.half+1.8);
  const bedding=y*.54+x*.052+.14*Math.sin(z*.52)+.18*Math.sin(x*.39+z*.23);
