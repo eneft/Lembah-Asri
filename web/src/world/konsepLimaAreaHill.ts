@@ -440,7 +440,11 @@ vec3 lakeWater(vec2 p,float t){
  vec3 deep=mix(vec3(.017,.31,.34),stroke,.30);
  vec3 gravel=texture2D(bed,p*.39).rgb;
  vec3 base=mix(deep,mix(vec3(.094,.49,.398),gravel*.65,.22),shallow*.82);
- float ripple=sin(p.y*8.+1.6*sin(p.x*1.9+t)+t*1.32)+.54*sin(p.y*13.-p.x*2.-t);
+ float ripple=sin(p.y*8.+1.6*sin(p.x*1.9+t)-t*1.32)+.54*sin(p.y*13.-p.x*2.-t);
  float glint=smoothstep(1.32,1.54,ripple)*smoothstep(.15,.54,stroke.g);
- return mix(base*vec3(.91,1.06,1.02),vec3(.64,.89,.8),glint*.64);
+ vec3 still=mix(base*vec3(.91,1.06,1.02),vec3(.64,.89,.8),glint*.64);
+ // Upstream extension of the first river row, widening into the lake.
+ float lane=(p.x-${riverX(-25).toFixed(4)}-.17*(p.y+25.))/(2.5+.26*max(0.,-25.-p.y));
+ float entry=smoothstep(-32.,-24.,p.y)*(1.-smoothstep(-24.,-21.5,p.y));
+ return mix(still,vec3(.74,.96,.96),.43*entry*runningCrests(lane,(p.y+25.)/1.55,t));
 }`;

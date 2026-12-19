@@ -1,3 +1,4 @@
+import {travelSeconds,currentPaint} from './konsepLimaAreaCurrent.ts';
 import {pondPlants} from './konsepLimaAreaPond.ts';
 import {mapTurfUV,turfLip} from './konsepLimaAreaTurf.ts';
 import {mapCliffUV,bindCliffUV,loadArea4Andesite} from './konsepLimaAreaUV.ts';
@@ -249,6 +250,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  const lakeMat=new T.ShaderMaterial({uniforms:{paint:{value:riverArt.paint},bed:{value:riverArt.bed},time:riverTime},
   vertexShader:`varying vec2 basinP;void main(){vec4 world=modelMatrix*vec4(position,1.);basinP=world.xz;gl_Position=projectionMatrix*viewMatrix*world;}`,
   fragmentShader:`uniform sampler2D paint,bed;uniform float time;varying vec2 basinP;
+  ${currentPaint}
   ${lakeFlowPaint}
   void main(){gl_FragColor=vec4(lakeWater(basinP,time),1.);
   #include <colorspace_fragment>
@@ -265,9 +267,12 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  wash.setIndex(washI);wash.setAttribute('position',new T.Float32BufferAttribute(washP,3));wash.setAttribute('color',new T.Float32BufferAttribute(washC,4));
  const breakers=new T.Mesh(wash,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false}));scene.add(breakers);
  const nSeg=222,rGeom=new T.PlaneGeometry(1,1,16,nSeg).rotateX(-Math.PI/2),rp=rGeom.getAttribute('position'),ru=rGeom.getAttribute('uv');
- let course=0,previousZ=-25,previousY=waterY(-25);
+ const arrival=new Float32Array(rp.count);
+ let seconds=0,course=0,previousZ=-25,previousY=waterY(-25);
  for(let row=0;row<=nSeg;row++){
   const z=-25+row/nSeg*72,y=waterY(z)+.018;
+  if(row)seconds+=travelSeconds(previousZ,z);
+  arrival.fill(seconds,row*17,(row+1)*17);
   course+=Math.hypot(z-previousZ,y-previousY,riverX(z)-riverX(previousZ));previousZ=z;previousY=y;
   const cx=riverX(z),w=riverWidth(z);
   const shore=(side:number)=>{
@@ -281,13 +286,15 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   const left=shore(-1),right=shore(1);
   for(let j=0;j<=16;j++){const i=row*17+j,u=j/16;rp.setXYZ(i,cx+(2*u-1)*(u<.5?left:right),y,z);ru.setXY(i,u,course);}
  }
+ rGeom.setAttribute('arrival',new T.BufferAttribute(arrival,1));
  rGeom.computeVertexNormals();
  const river=new T.Mesh(rGeom,new T.ShaderMaterial({side:T.DoubleSide,transparent:true,depthWrite:false,uniforms:{stones:{value:plungeStones.map(([x,z,w])=>new T.Vector3(x,z,w))},time:riverTime,paint:{value:riverArt.paint},bed:{value:riverArt.bed},foam:{value:riverArt.foam}},
- vertexShader:`varying vec2 streamUV; varying vec3 streamP;
- void main(){streamUV=uv;streamP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ vertexShader:`attribute float arrival;varying float travel;varying vec2 streamUV; varying vec3 streamP;
+ void main(){travel=arrival;streamUV=uv;streamP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`uniform float time;uniform sampler2D paint,bed,foam;varying vec2 streamUV; varying vec3 streamP;
- uniform vec3 stones[4];
- ${lakeFlowPaint}
+ uniform vec3 stones[4];varying float travel;
+ ${currentPaint}
+  ${lakeFlowPaint}
  ${ISLAND_FRESHWATER_PIGMENT_GLSL}
  void main(){
   float x=streamUV.x*2.-1., along=streamUV.y, z=streamP.z;
@@ -297,11 +304,17 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   vec3 col=mix(pool*.88,shallows,edge*.76);
   float ribbon=smoothstep(${(FALLS_TOP-.35).toFixed(2)},${FALLS_TOP.toFixed(2)},z)*(1.-smoothstep(${FALLS_BOTTOM.toFixed(2)},${(FALLS_BOTTOM+.64).toFixed(2)},z));
   float crush=smoothstep(${(FALLS_BOTTOM-.21).toFixed(2)},${(FALLS_BOTTOM+.24).toFixed(2)},z)*(1.-smoothstep(${(FALLS_BOTTOM+1.0).toFixed(2)},${(FALLS_BOTTOM+3.25).toFixed(2)},z));
-  vec2 foamUV=fract(vec2(x*.73,(along-time*(.42+ribbon*.88))*.23));
+  float parcel=travel-time;
+  float upper=1.-smoothstep(4.,7.4,z);
+  float crest=runningCrests(x,travel,time);
+  vec2 foamUV=fract(vec2(x*.73,(along-time*.42)*.23));
   float froth=texture2D(foam,foamUV).a*smoothstep(.025,.125,min(foamUV.y,1.-foamUV.y));
+  // Crossfade samples rather than unbounded phases at the Area 4 boundary.
+  vec2 advected=fract(vec2(x*.73,parcel*.61));
+  froth=mix(froth,texture2D(foam,advected).a*smoothstep(.025,.125,min(advected.y,1.-advected.y)),upper);
   float feed=smoothstep(-22.7,-17.1,z);
   col=mix(lakeWater(streamP.xz,time),col,feed);
-  float flow=along-time*4.2;
+  float flow=parcel*4.2;
   float warp=sin(flow*.81+x*4.)*.34+sin(flow*.29-x*9.)*.29;
   float brush=texture2D(paint,vec2(.09+.82*streamUV.x,flow*.083)).g;
   float strand=pow(max(0.,sin(x*36.+2.1*sin(x*16.)+warp*3.2)),4.)*smoothstep(.06,.31,brush+froth*.24);
@@ -317,6 +330,10 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   float jet=smoothstep(.42,.98,sheet)*(.55+.45*broken);
   vec3 curtain=mix(vec3(.018,.18,.32),vec3(.16,.53,.68),brush*.65+.21*sheet+.19);
   body=clamp(body*.65+.46*jet+.08*spray,0.,1.);
+  // The same packet stretches into narrow fast jets over the brink.
+  float threads=.5+.5*sin(47.*x+1.6*sin(x*18.)+.59*sin(parcel*7.+x*11.));
+  float rush=smoothstep(.36,.95,threads)*smoothstep(-.38,.86,sin(parcel*10.+x*12.));
+  body=clamp(body*.76+.42*rush+crest*(.12+.52*threads),0.,1.);
   col=mix(col,curtain,ribbon);
   col=mix(col,vec3(.74,.92,.89),ribbon*body);
   float impact=crush*(1.-smoothstep(.55,1.,abs(x)))*(.62+.50*froth+.15*sin(along*8.+x*12.-time));
@@ -344,7 +361,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   col=mix(col,vec3(.89,.97,.94),clamp(impact+wake*(.34+.56*froth)+edge*froth*.17*(1.-ribbon),0.,.93));
   // Keep the downstream river and bridge on the original material.
   float reach=smoothstep(-14.6,-12.1,z)*(1.-smoothstep(4.,7.4,z));
-  float drift=along-time*1.38;
+  float drift=parcel*2.45;
   float curl=sin(4.3*drift+8.*x+sin(7.*x+drift))+.65*sin(9.3*drift-4.*x);
   float sparkle=smoothstep(1.43,1.65,curl)*smoothstep(.13,.56,brush);
   float bankWave=abs(x)-.82+.052*sin(3.4*drift+7.*x)+.019*sin(9.*drift);
@@ -354,6 +371,16 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   col=mix(col,vec3(.84,.98,.95),reach*(.62*sparkle+.82*foamLine));
   float breakers=aerated*smoothstep(.44,1.18,curl+.34*sin(boil*26.-time*3.));
   col=mix(col,vec3(.92,1.,1.),clamp(breakers+.43*arcFoam*aerated,0.,.92));
+  // Re-form arcs in the plunge pool and carry their remnants into the bends.
+  float spread=length(vec2(x*.79,(z+14.5)*.34));
+  float rings=waveEdge(spread*1.51-time*1.16+.053*sin(14.*x+3.*parcel),.085);
+  float lip=smoothstep(-24.5,-18.,z)*(1.-smoothstep(-17.6,-17.1,z));
+  float surface=(1.-ribbon)*upper;
+  float flash=crest*(.36+.47*lip+.18*froth);
+  float flakes=pow(max(0.,sin(33.*x+2.*sin(parcel*4.+x*7.))),8.)*
+    smoothstep(.55,.94,sin(11.*parcel+18.*x));
+  float white=flash+.19*flakes+.57*rings*aerated;
+  col=mix(col,vec3(.84,.99,1.),surface*clamp(white,0.,.93));
   float a=smoothstep(-24.5,-21.4,z)*(1.-smoothstep(39.,46.6,z))*(1.-smoothstep(.91,1.01,abs(x))*.71);
   gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
