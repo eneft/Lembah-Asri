@@ -48,3 +48,14 @@ test('lower spurs have a steep rock face on each side of the cascade',()=>{
   assert.ok(rise>.75,`missing face at x=${x}, rise=${rise}`);
  }
 });
+
+test('both rock steps below the western trees have steep faces',()=>{
+ for(const x of [-19,-16,-14])for(const start of [-25,-20]){
+  let rise=0;
+  for(let i=0;i<=47;i++){
+   const z=start+i*.1;
+   rise=Math.max(rise,terrainHeight(x,z)-terrainHeight(x,z+.3));
+  }
+  assert.ok(rise>.8,`missing western step at x=${x}, z near ${start}`);
+ }
+});

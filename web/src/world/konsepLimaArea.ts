@@ -13,7 +13,7 @@ import {ISLAND_BANYAN_HEIGHT,mountIslandBanyan} from './duplicateIslandBanyan.ts
 import {batch} from './duplicateConceptDressing.ts';
 import {loadCharacterModel,characterClipURL} from './newCharacterAssets.ts';
 import {removeBakedHipTravel} from './characterAnimation.ts';
-import {BRIDGE,DOCK,FALLS_BOTTOM,FALLS_TOP,FIVE_AREAS,HOME,LAKE,LAKE_Y,MOSQUE,PLAZA,ROUTES,STALLS,AREA_GATES,areaAt,nearbyGate,requestAreaEntry,coast,faultDepth,groveRadius,rimDistance,lakeRadius,sandyCoast,pathDistance,riverWidth,riverX,terrainHeight,walkSurface,waterY,type Point,type AreaId} from './konsepLimaAreaLayout.ts';
+import {BRIDGE,DOCK,FALLS_BOTTOM,FALLS_TOP,FIVE_AREAS,HOME,LAKE,LAKE_Y,MOSQUE,PLAZA,ROUTES,STALLS,AREA_GATES,areaAt,spurWeight,nearbyGate,requestAreaEntry,coast,faultDepth,groveRadius,rimDistance,lakeRadius,sandyCoast,pathDistance,riverWidth,riverX,terrainHeight,walkSurface,waterY,type Point,type AreaId} from './konsepLimaAreaLayout.ts';
 
 const noise=(i:number)=>{const n=Math.sin(i*63.51+9.265)*41772.2;return n-Math.floor(n);};
 const clamp=(x:number)=>Math.max(0,Math.min(1,x));
@@ -138,7 +138,9 @@ export async function mountKonsepLimaArea(root:HTMLElement){
       *smoothstep(-16.,-11.,xz.y)*(1.-smoothstep(-4.2,-3.45,xz.y));
     float east=smoothstep(20.3,24.,xz.x)*(1.-smoothstep(52.,55.,xz.x))
       *smoothstep(-29.,-23.,xz.y)*(1.-smoothstep(2.5,5.,xz.y));
-    float shoulder=max(west,east)*smoothstep(.82,1.62,islandWorld.y)
+    float spur=smoothstep(-25.7,-22.5,xz.x)*(1.-smoothstep(-7.,-3.,xz.x))
+      *smoothstep(-26.,-23.6,xz.y)*(1.-smoothstep(-14.,-10.,xz.y));
+    float shoulder=max(spur,max(west,east))*smoothstep(.82,1.62,islandWorld.y)
       *smoothstep(1.04,1.48,islandTrailCross)*(1.-islandBeachWeight);
     float exposed=shoulder*smoothstep(.095,.23,bank+.045*(edge-bank));
     float coverage=max(falls,exposed);
@@ -190,7 +192,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
    diffuseColor.rgb=painted*.78;
   `);
  };
- mat.customProgramCacheKey=()=>materialKey+'|lima-area-andesite-v2';
+ mat.customProgramCacheKey=()=>materialKey+'|lima-area-andesite-v3';
  const surface=new T.Mesh(ground,mat);surface.receiveShadow=true;scene.add(surface);
  host.dataset.terrainMaterial='konsep-lama-turf-outcrop-path';
  addOuterLedges(scene,mat);
@@ -336,7 +338,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  const models=Object.fromEntries(await Promise.all(modelNames.map(async n=>[n,(await modelLoader.loadAsync('./models/duplicate-scene/'+n+'.glb')).scene]))) as Record<Model,T.Group>;
  function place(n:Model,x:number,z:number,s=1,a=0){
   const model=models[n].clone();
-  if(n==='Pohon_Besar'&&areaAt(x,z)===4){
+  if(n==='Pohon_Besar'&&(areaAt(x,z)===4||spurWeight(x,z)>0)){
    const site=treeShelf(x,z);
    if(!site)return;
    model.position.set(...site);

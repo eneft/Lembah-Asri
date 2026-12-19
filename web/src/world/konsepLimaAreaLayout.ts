@@ -159,6 +159,26 @@ function lowerShelf(x:number,z:number,y:number,riverClearance:number,n:number){
  return y+strength*weight*s(0,1.25,riverClearance)*(hi-lo)*(s(.31,.69,u+fold*s(0,.48,u))-u);
 }
 
+// The visible western spur crosses the zone seam. Fade out before the
+// vegetable beds, the house pad and the meadow below the rock.
+export function spurWeight(x:number,z:number){
+ if(x<=-25.7||x>=-3||z<=-26||z>=-10)return 0;
+ return s(-25.7,-22.5,x)*(1-s(-7,-3,x))*s(-26,-23.6,z)*(1-s(-14,-10,z));
+}
+
+function orchardSpur(x:number,z:number,y:number){
+ const weight=spurWeight(x,z)*(1-s(-11,-7.5,x));
+ if(!weight||y<3.95||y>11.6)return y;
+ const upper=y>=7.6,lo=upper?7.6:3.95,hi=upper?11.6:7.6;
+ const u=(y-lo)/(hi-lo);
+ // Offset the two rims independently. Narrow cuts die out at the foot.
+ const a=x+.18*z+.34*Math.sin(.65*x+.27*z)+(upper?1.26:0);
+ const groove=Math.pow(Math.abs(Math.cos(a*1.17)),9);
+ const bend=.076*Math.sin(a*1.52)+.043*Math.sin(2.74*a)-.115*groove*s(.08,.47,u);
+ const face=s(.335,.675,u+bend);
+ return y+weight*(hi-lo)*.84*(face-u);
+}
+
 export function terrainHeight(x:number,z:number){
  const n=coast(x,z),pond=lakeRadius(x,z),r=Math.abs(x-riverX(z)),w=riverWidth(z);
  // A broad stepped mountain, not one round extrusion. The eastern shoulder
@@ -244,7 +264,7 @@ export function terrainHeight(x:number,z:number){
   const join=1-s(1.1,2.45,Math.hypot(x-27,z+30));
   y+=(15.34-y)*join;
  }
- return lowerShelf(x,z,y,r-w-2.6,n);
+ return lowerShelf(x,z,orchardSpur(x,z,y),r-w-2.6,n);
 }
 export function walkSurface(x:number,z:number):number|null{
  if(Math.abs(z-BRIDGE.z)<=BRIDGE.halfZ&&Math.abs(x-BRIDGE.x)<=BRIDGE.halfX)return BRIDGE.y;

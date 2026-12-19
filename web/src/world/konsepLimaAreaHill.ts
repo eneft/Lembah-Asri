@@ -3,7 +3,7 @@ import * as T from 'three';
 import {batch} from './duplicateConceptDressing.ts';
 import {roundedIslandStone} from './duplicateIslandRoundedStones.ts';
 import {applyIslandRockArt} from './duplicateIslandRockArt.ts';
-import {FALLS_TOP,FALLS_BOTTOM,LAKE,LAKE_Y,ROUTES,areaAt,rimDistance,rimPoint,coast,lakeRadius,pathDistance,riverWidth,riverX,terrainHeight,waterY} from './konsepLimaAreaLayout.ts';
+import {FALLS_TOP,FALLS_BOTTOM,LAKE,LAKE_Y,ROUTES,areaAt,spurWeight,rimDistance,rimPoint,coast,lakeRadius,pathDistance,riverWidth,riverX,terrainHeight,waterY} from './konsepLimaAreaLayout.ts';
 
 const noise=(seed:number)=>T.MathUtils.euclideanModulo(Math.sin(seed*63.51+9.265)*41772.2,1);
 const path=ROUTES[6];
@@ -17,9 +17,10 @@ export const plungeStones=[
 // Move a tree off a steep cut to the nearest suitable shelf. Reject sites
 // on either walking lane, the lake, or the spillway.
 export function treeShelf(cx:number,cz:number){
+ const zone=spurWeight(cx,cz)>0?areaAt(cx,cz):4;
  for(let i=0;i<36;i++){
   const reach=.46*Math.sqrt(i),x=cx+reach*Math.cos(i*2.4),z=cz+reach*Math.sin(i*2.4);
-  if(areaAt(x,z)!==4||Math.abs(rimDistance(x,z))<1.84||pathDistance(x,z,path.points)<2.36||
+  if(areaAt(x,z)!==zone||Math.abs(rimDistance(x,z))<1.84||pathDistance(x,z,path.points)<2.36||
      coast(x,z)>.94||lakeRadius(x,z)<1.10||(z> -25&&Math.abs(x-riverX(z))<riverWidth(z)+1.6))continue;
   const y=terrainHeight(x,z);
   const heights=[terrainHeight(x+.42,z),terrainHeight(x-.42,z),terrainHeight(x,z+.42),terrainHeight(x,z-.42)];
@@ -103,6 +104,18 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,bed:T.Texture,andesi
    if(high&&z> -17&&z< -13&&y>4&&y<14.9)continue;
    if(high&&Math.abs(terrainHeight(px,pz+.22)-terrainHeight(px,pz-.22))>.32)continue;
    grass.add(blade,px,terrainHeight(px,pz)-.05,pz,high?size*.52:size,size*(.62+.55*noise(i*13+j)),size,turn,plantColors[(i+j)%4]);
+  }
+ }
+ // Sparse tufts on the two orchard lips. Root each blade on level ground.
+ for(let i=0;i<540;i++){
+  const x=-23+13*noise(i+634),z=-25+10*noise(i+755);
+  const y=terrainHeight(x,z);
+  if(y<4||Math.abs(terrainHeight(x,z+.75)-y)<.48)continue;
+  for(let j=0;j<9;j++){
+   const id=i*9+j,px=x+.46*(noise(id)-.5),pz=z+.32*(noise(id+71)-.5);
+   const h=terrainHeight(px,pz);
+   if(Math.abs(h-terrainHeight(px,pz+.24))>.13||Math.abs(h-terrainHeight(px+.24,pz))>.13)continue;
+   grass.add(blade,px,h-.06,pz,.55,.55+.51*noise(id+297),1,id*2.4,plantColors[id%4]);
   }
  }
  // One blade geometry, rooted individually along both edges of the trail.
@@ -214,7 +227,8 @@ export function highlandGrid(){
  }
  // The fall and tight eastern bend use 15 cm spacing. Keep the standard grid beyond the walls.
  // Continue the fine terrain grid down both spurs.
- const dense=(i:number,j:number)=>(i>=91&&i<133&&j>=68&&j<81)||
+ const dense=(i:number,j:number)=>(i>=61&&i<100&&j>=42&&j<70)||
+  (i>=91&&i<133&&j>=68&&j<81)||
   (i>=145&&i<192&&j>=48&&j<92)||(i>=96&&i<157&&j>=53&&j<69)||
   (i>=135&&i<155&&j>=23&&j<52&&Math.abs(rimDistance(126*((i+.5)/208-.5),103*((j+.5)/172-.5)))<1.8);
  for(let j=0;j<172;j++)for(let i=0;i<208;i++){
@@ -251,7 +265,7 @@ export function addOuterLedges(scene:T.Scene,ground:T.Material){
   const x=-8+noise(41+i)*51,z=-35+noise(306+i)*26;
   const gx=terrainHeight(x+.5,z)-terrainHeight(x-.5,z),gz=terrainHeight(x,z+.5)-terrainHeight(x,z-.5);
   const slope=Math.hypot(gx,gz),length=1.35+noise(i+468)*1.45;
-  if((x> -7.5&&x<17&&z> -10.8)||areaAt(x,z)===4||slope<1.05||terrainHeight(x,z)<3.7||coast(x,z)>.91||lakeRadius(x,z)<1.08||
+  if(spurWeight(x,z)>0||(x> -7.5&&x<17&&z> -10.8)||areaAt(x,z)===4||slope<1.05||terrainHeight(x,z)<3.7||coast(x,z)>.91||lakeRadius(x,z)<1.08||
      (z>-25&&Math.abs(x-riverX(z))<riverWidth(z)+length+1.5)||pathDistance(x,z,path.points)<path.half+length+1)continue;
   const dx=-gx/slope,dz=-gz/slope,base=positions.length/3;
   for(let j=0;j<5;j++){
@@ -280,7 +294,7 @@ export function addOuterLedges(scene:T.Scene,ground:T.Material){
 // Use the existing ground triangles as the rock mass, making short, eroded
 // bedding planes on steep faces. The small offsets taper to zero on the path.
 export function terraceFaceOffset(x:number,y:number,z:number,slope:number){
- if((x> -7.5&&x<17&&z> -10.8&&z< -3.45)||areaAt(x,z)===4||y<2.5||z>2||x< -12||lakeRadius(x,z)<1.045||coast(x,z)>.95||slope<.52)return 0;
+ if(spurWeight(x,z)>0||(x> -7.5&&x<17&&z> -10.8&&z< -3.45)||areaAt(x,z)===4||y<2.5||z>2||x< -12||lakeRadius(x,z)<1.045||coast(x,z)>.95||slope<.52)return 0;
  if(z>FALLS_TOP-6&&Math.abs(x-riverX(z))<riverWidth(z)+2.6)return 0;
  const clear=T.MathUtils.smoothstep(pathDistance(x,z,path.points),path.half+.5,path.half+1.8);
  const bedding=y*.54+x*.052+.14*Math.sin(z*.52)+.18*Math.sin(x*.39+z*.23);
