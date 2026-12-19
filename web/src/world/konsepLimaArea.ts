@@ -1,3 +1,4 @@
+import {mapTurfUV,turfLip} from './konsepLimaAreaTurf.ts';
 import {mapCliffUV,bindCliffUV,loadArea4Andesite} from './konsepLimaAreaUV.ts';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -65,27 +66,35 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  ground.setAttribute('layoutJoint',new T.Float32BufferAttribute(joints,1));
  ground.setAttribute('layoutTrail',new T.Float32BufferAttribute(trailBlend,1));ground.setAttribute('layoutBeach',new T.Float32BufferAttribute(beachBlend,1));ground.computeVertexNormals();
  mapCliffUV(ground);
+ mapTurfUV(ground);
  const tx=new T.TextureLoader(),anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  // Use the main Konsep Lama terrain shader and the actual tiles it already ships.
- const [tiles,rockMap,riverArt,andesite]=await Promise.all([
+ const [tiles,rockMap,riverArt,andesite,meadow,packedEarth]=await Promise.all([
   loadIslandGroundTiles(anisotropy,true,true,true,true,true),loadIslandRockArt(Math.min(4,anisotropy)),loadIslandRiverArt(Math.min(4,anisotropy)),
-  loadArea4Andesite(anisotropy),
+  loadArea4Andesite(anisotropy),tx.loadAsync('./textures/terrain/spring_meadow_ground.webp'),
+  tx.loadAsync('./textures/terrain/village_trodden_earth.jpg'),
  ]);
+ packedEarth.colorSpace=T.SRGBColorSpace;packedEarth.wrapS=packedEarth.wrapT=T.MirroredRepeatWrapping;packedEarth.anisotropy=anisotropy;
+ meadow.colorSpace=T.SRGBColorSpace;meadow.wrapS=meadow.wrapT=T.RepeatWrapping;meadow.anisotropy=anisotropy;
  tiles.matchGrassLook=!!tiles.mapBaruGrass;
  const mat=makeIslandSurfaceMaterial(tiles,'turf',true);
  const baseCompile=mat.onBeforeCompile,materialKey=mat.customProgramCacheKey();
  mat.onBeforeCompile=(shader,renderer)=>{
   baseCompile.call(mat,shader,renderer);
   bindCliffUV(shader);
+  shader.uniforms.packedEarth={value:packedEarth};
+  shader.uniforms.shelfGrass={value:meadow};
   shader.uniforms.bankStone={value:riverArt.bed};
   shader.uniforms.highlandTile={value:rockMap};
   shader.uniforms.andesite={value:andesite};
-  shader.fragmentShader='uniform sampler2D highlandTile;\n'+shader.fragmentShader;
+  shader.fragmentShader='uniform sampler2D highlandTile,shelfGrass,packedEarth;\n'+shader.fragmentShader;
   shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+    attribute vec3 turfChart;
     attribute float layoutJoint,layoutTrail,layoutBeach;
+    varying vec3 turfUV;
     varying float jointDepth,islandTrailCross,islandBeachWeight;
   `).replace('islandNorm=normal;',`islandNorm=normal;
-    jointDepth=layoutJoint; islandTrailCross=layoutTrail; islandBeachWeight=layoutBeach;
+    turfUV=turfChart; jointDepth=layoutJoint; islandTrailCross=layoutTrail; islandBeachWeight=layoutBeach;
   `);
   shader.fragmentShader=shader.fragmentShader
    .replace('vec2(-7.1,14.65)','vec2(-35.,-16.85)')
@@ -173,6 +182,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
     painted=mix(mix(grassColor,soil,soilBand),rockPigment,stoneFace);
    `)
    .replace('#include <common>',`#include <common>
+    varying vec3 turfUV;
     varying float jointDepth,islandTrailCross,islandBeachWeight;
   `).replace('diffuseColor.rgb=painted*.78;',`
    // Same footpath albedo, painted into this island's continuous terrain.
@@ -186,15 +196,44 @@ export async function mountKonsepLimaArea(root:HTMLElement){
    road=mix(road,1.-smoothstep(.64,1.50,islandTrailCross+brokenEdge),upland);
    roadPigment*=mix(vec3(1.),vec3(1.12,1.02,.88)*(.98+clamp(grain,-.16,.16)),upland);
    roadPigment*=mix(vec3(1.),vec3(1.19,1.06,.85)*clamp(.97+grain*.95,.75,1.23),highland);
+   // Two scales of the original brushwork. The fine strokes break up
+   // the path edges without changing the width of the walkable route.
+   vec2 field=turfUV.xy;
+   mat2 twist=mat2(.8,.6,-.6,.8);
+   vec3 blades=texture2D(shelfGrass,field/3.8).rgb;
+   vec3 wash=texture2D(shelfGrass,twist*field/10.6).rgb;
+   vec3 sand=texture2D(earth,field/5.7).rgb;
+   vec3 grit=texture2D(earth,twist*field/2.84).rgb;
+   float lush=clamp(.50+2.3*(wash.g-.33)+1.35*(blades.g-.33)+.38*(sand.r-.31),0.,1.);
+   vec3 spring=mix(vec3(.042,.157,.012),vec3(.216,.411,.032),lush);
+   spring*=.62+1.08*blades.g;
+   spring*=.86+.38*wash.g+.11*grit.r;
+   float fleck=clamp(2.56*(grit.g-.18)+1.72*(sand.g-.18),-.34,.42);
+   vec3 loam=vec3(.555,.426,.174)*(1.+fleck)+.23*sand;
+   vec3 scuff=texture2D(packedEarth,twist*field/3.75+.14*wash.rg).rgb;
+   loam*=clamp(.73+1.06*scuff.g,.66,1.34);
+   float local=turfUV.z*(1.-islandBeachWeight);
+   float level=smoothstep(.77,.95,n.y)*(1.-stoneFace);
+   float verge=islandTrailCross+.30*(wash.g-.34)+.61*fleck+1.05*(blades.g-.33);
+   float worn=1.-smoothstep(.4,1.49,verge);
+   painted=mix(painted,spring,local*level);
+   road=mix(road,worn,local);
+   roadPigment=mix(roadPigment,loam,local);
    vec3 beachPigment=mix(earthColor,vec3(.52,.405,.248),.48);
    painted=mix(mix(painted,beachPigment,islandBeachWeight*.90),roadPigment,road);
    ${tiles.matchGrassLook?'meadowFace*=1.-max(road,islandBeachWeight);':''}
    diffuseColor.rgb=painted*.78;
   `);
  };
- mat.customProgramCacheKey=()=>materialKey+'|lima-area-andesite-v3';
+ mat.customProgramCacheKey=()=>materialKey+'|lima-area-turf-v1';
  const surface=new T.Mesh(ground,mat);surface.receiveShadow=true;scene.add(surface);
  host.dataset.terrainMaterial='konsep-lama-turf-outcrop-path';
+ if(tiles.edge){
+  const fringe=new T.Mesh(turfLip(ground),new T.MeshBasicMaterial({
+   map:tiles.edge,side:T.DoubleSide,alphaTest:.42,vertexColors:true,toneMapped:false,color:new T.Color(1.26,1.14,.44)
+  }));
+  fringe.name='Rumput bibir tebing';scene.add(fringe);
+ }
  addOuterLedges(scene,mat);
  const water=tx.load('./textures/terrain/creek_water_painterly_illustrated.webp');water.wrapS=water.wrapT=T.RepeatWrapping;water.colorSpace=T.SRGBColorSpace;
  const tex=(rx:number,ry:number)=>{const t=water.clone();t.repeat.set(rx,ry);t.needsUpdate=true;return t;};

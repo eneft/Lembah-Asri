@@ -194,6 +194,31 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,bed:T.Texture,andesi
   }
  });
  grass.flush('Rumpun pendek di undakan');
+ // Reuse the blade in denser, wind-leaning clumps alongside the trail.
+ // Vertex colour keeps the tips sunlit on both sides of a two-sided blade.
+ const clumps:T.Matrix4[]=[];
+ for(let i=0;i<390;i++){
+  const [cx,cz]=patches[i%patches.length],angle=i*2.4,d=1.25+2.3*noise(i+65);
+  const x=cx+d*Math.cos(angle),z=cz+d*Math.sin(angle);
+  if(patchGround(x,z,.58)===null)continue;
+  const size=.83+.74*noise(i+932);
+  for(let j=0;j<68;j++){
+   const k=i*68+j,turn=k*2.4,r=.61*Math.sqrt(noise(k+812));
+   const px=x+r*Math.cos(turn),pz=z+.69*r*Math.sin(turn),h=terrainHeight(px,pz);
+   if(Math.abs(h-terrainHeight(px+.24,pz))>.12||Math.abs(h-terrainHeight(px,pz+.24))>.12)continue;
+   const height=size*(.96+.54*noise(k)-.64*r);
+   clumps.push(new T.Matrix4().makeRotationY(.38+1.62*Math.sin(k*43))
+    .scale(new T.Vector3(.66,height,1)).setPosition(px,h-.052,pz));
+  }
+ }
+ const tuft=blade.clone();
+ tuft.setAttribute('color',new T.Float32BufferAttribute([.11,.29,.007,.1,.26,.006,.4,.71,.033],3));
+ const tuftMesh=new T.InstancedMesh(tuft,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true}),clumps.length);
+ clumps.forEach((m,i)=>{
+  tuftMesh.setMatrixAt(i,m);
+  tuftMesh.setColorAt(i,new T.Color(.38+.81*noise(i),.7+.38*noise(i+33),1));
+ });
+ tuftMesh.name='Rumput lereng';scene.add(tuftMesh);
  // Irregular groups follow the submerged basin contour; leave open stretches
  // of shore between groups and keep the outlet and uphill path clear.
  for(let i=0;i<107;i++){

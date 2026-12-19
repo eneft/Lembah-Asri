@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {mapTurfUV,turfLip} from '../src/world/konsepLimaAreaTurf.ts';
 import {mapCliffUV} from '../src/world/konsepLimaAreaUV.ts';
 import {dressHill,dressRim,highlandGrid} from '../src/world/konsepLimaAreaHill.ts';
 import {terrainHeight,waterY,riverX,ROUTES,pathDistance,rimDistance} from '../src/world/konsepLimaAreaLayout.ts';
@@ -84,4 +85,32 @@ test('the planted outcrops leave the two metre ascent open',()=>{
   if(x>30)east++;
  }
  assert.ok(east&&west);
+});
+
+test('grass and earth share metre UVs, while hanging turf follows arc length',()=>{
+ const g=highlandGrid(),p=g.attributes.position;
+ for(let i=0;i<p.count;i++)p.setY(i,terrainHeight(p.getX(i),p.getZ(i)));
+ g.computeVertexNormals();
+ mapCliffUV(g);
+ const rock=g.attributes.uv.array.slice();
+ mapTurfUV(g);
+ assert.deepEqual(g.attributes.uv.array,rock);
+ const chart=g.attributes.turfChart;
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i);
+  assert.equal(chart.getX(i),x);
+  assert.equal(chart.getY(i),z);
+  if(z>=7.4||(x<=20.3&&z>=-3.4)||x<=-26)assert.equal(chart.getZ(i),0);
+ }
+ const lip=turfLip(g),{position,uv}=lip.attributes;
+ assert.ok(position.count>300);
+ for(let i=0;i<position.count;i+=3){
+  assert.equal(uv.getY(i),1);
+  assert.ok(uv.getY(i+2)<uv.getY(i));
+  assert.ok(position.getY(i+2)<position.getY(i));
+  assert.equal(uv.getX(i),uv.getX(i+2));
+  if(uv.getX(i)===0)continue;
+  const length=Math.hypot(...[0,1,2].map(k=>position.array[3*i+k]-position.array[3*(i-3)+k]));
+  assert.ok(Math.abs((uv.getX(i)-uv.getX(i-3))*4.25-length)<.0001);
+ }
 });
