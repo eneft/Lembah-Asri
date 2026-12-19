@@ -335,7 +335,11 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  const modelLoader=new GLTFLoader();
  const modelNames=['Rumah_Limasan','Rumah_Desa_Latar','Beringin_Alun_Alun_Batang_Tegas','Bedengan_Sayur','Pohon_Besar','Pohon_Pisang_Tanpa_Buah','Batu_Darat','Semak','Bunga_Liar'] as const;
  type Model=typeof modelNames[number];
- const models=Object.fromEntries(await Promise.all(modelNames.map(async n=>[n,(await modelLoader.loadAsync('./models/duplicate-scene/'+n+'.glb')).scene]))) as Record<Model,T.Group>;
+ const [orchard,entries]=await Promise.all([
+  modelLoader.loadAsync('./models/environment/pohon_rimbun_orchard.glb'),
+  Promise.all(modelNames.map(async n=>[n,(await modelLoader.loadAsync('./models/duplicate-scene/'+n+'.glb')).scene]))
+ ]);
+ const models=Object.fromEntries(entries) as Record<Model,T.Group>;
  function place(n:Model,x:number,z:number,s=1,a=0){
   const model=models[n].clone();
   if(n==='Pohon_Besar'&&(areaAt(x,z)===4||spurWeight(x,z)>0)){
@@ -371,7 +375,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  for(const [g,pts] of groves){
   const grove=batch(g);
   pts.forEach(([x,z],i)=>{
-   if(areaAt(x,z)===4&&(Math.abs(rimDistance(x,z))<1.9||(x>4&&x<30&&z> -20&&z< -4.1)))return;
+   if(areaAt(x,z)===4&&(Math.abs(rimDistance(x,z))<1.9||(x> -7.5&&x<48&&z> -41&&z<5)))return;
    const seed=i+Math.floor(x*3+z*5),y=terrainHeight(x,z),h=1.35+noise(seed+441)*1.58,a=noise(seed+40)*6.28,colors=palettes[Math.abs(seed%3)];
    grove.add(cone,x,y+h*.46,z,.31,h,.31,a,'#8d7252',.07*Math.sin(a));
    for(let k=0;k<5;k++){
@@ -384,7 +388,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  place('Pohon_Besar',-39,-16,.71);
  place('Pohon_Besar',31,-32,.65);
  dressHill(scene,rockMap,riverArt.bed,andesite);
- dressRim(scene,models.Semak,models.Bunga_Liar,models.Pohon_Besar);
+ dressRim(scene,models.Semak,models.Bunga_Liar,orchard.scene);
  const pathMargin=(x:number,z:number,m:number)=>ROUTES.every(r=>pathDistance(x,z,r.points)>r.half+m);
  // Reuse the project's textured canopy in the hill's readable clusters.
  const crowns:readonly Point[]=[[-15.0,-23.4],[-10.8,-24.0],[-17.4,-26.5],[-8.1,-16.6],[-3.0,-14.1],[2.5,-23.0],[4.15,-27.75],[.9,-32.6],[6.3,-36.4],[10.8,-37.8],[17.0,-39.9],[23.0,-38.1],[32.8,-29.9],[35.5,-28.4],[37.45,-27.6],[44.4,-23.3],[45.7,-19.0],[35.2,-16.45],[35.8,-11.2],[32.1,-14.0],[26.0,-18.5],[24.8,-8.8],[5.7,-10.5],[9.5,-10.1],[23.8,-11.5],[4.5,-39],[13,-41.1],[23,-40.2]];

@@ -14,6 +14,26 @@ export const plungeStones=[
  [riverX(-10.6)+1.65,-10.6,.60],[riverX(-8.4)-1.66,-8.4,.64]
 ] as const;
 
+// Shared anchors for outcrops, shrubs and flowers. Width is in metres.
+const patches=[
+ [-21,-20,2.25],[-16,-21,1.1],[-12,-18.6,1.5],[-18,-24.7,1.7],
+ [-5,-12,1.65],[-2,-9.9,1.75],[.6,-10.4,2.25],[4,-10.1,2.4],[9.5,-11.8,2.6],[12.6,-10.3,2.1],
+ [3,-16.1,1.5],[7.9,-16.7,1.13],[11.1,-17.9,1.25],[20.5,-17.7,1.74],[24,-16.3,1.2],
+ [22.8,-11.4,1.65],[26.6,-8.1,2.72],[31,-10,1.56],[34,-12,3.2],[37.5,-16,1.83],
+ [24.8,-5.1,2.24],[25,-1.5,1.25],[22.8,2.4,2.6],[30.8,1,2.1],[35,-3.1,3.3],
+ [42,-5.5,3.3],[46,-11.4,1.84],[41,-21,2.4],[34,-21,1.52],[29,-23,2.14],
+ [-2,-26,2.32],[3,-38,1.55],[14,-40.6,1.67],[26,-37,2.1],[29,-31,1.9],
+ [23.7,-12.3,2.54],[8,-9.7,1.35],[26,-1.3,1.32],[39,-11,1.67]
+] as const;
+
+function patchGround(x:number,z:number,r:number){
+ if((areaAt(x,z)!==4&&spurWeight(x,z)<.45)||coast(x,z)>.93||lakeRadius(x,z)<1||
+    Math.abs(rimDistance(x,z))<1.19+r||pathDistance(x,z,path.points)<path.half+r+.25||
+    (z> -25&&Math.abs(x-riverX(z))<riverWidth(z)+r+.16))return null;
+ const y=terrainHeight(x,z);
+ return y>1.07?y:null;
+}
+
 // Move a tree off a steep cut to the nearest suitable shelf. Reject sites
 // on either walking lane, the lake, or the spillway.
 export function treeShelf(cx:number,cz:number){
@@ -54,30 +74,60 @@ export function dressRim(scene:T.Scene,shrub:T.Group,flower:T.Group,tree:T.Group
    plant(x+r*Math.cos(j*2.4),z+r*Math.sin(j*2.4),.82+noise(seed+93)*1.33,seed);
   }
  }
+ // Keep the centres of the rock groups visible between plants.
+ const petals=batch(scene,false),bud=new T.IcosahedronGeometry(1,0);
+ patches.forEach(([cx,cz,w],i)=>{
+  for(let j=0;j<8;j++){
+   const seed=1193+i*17+j,angle=i*1.73+j*2.4,r=w*.46+.45+noise(seed+88)*1.65;
+   const x=cx+Math.cos(angle)*r,z=cz+Math.sin(angle)*r;
+   const bloom=j%3===2,size=(bloom?1.04:1.28)+noise(seed)*.74;
+   const y=patchGround(x,z,size*(bloom ? .34 : .68));
+   if(y===null||Math.abs(terrainHeight(x+.36,z)-terrainHeight(x-.36,z))>.57||
+      Math.abs(terrainHeight(x,z+.36)-terrainHeight(x,z-.36))>.57)continue;
+   if(bloom){
+    const tone=['#ffd557','#fff2ab','#fa9c83','#f7c646','#f88792'][i%5];
+    for(let k=0;k<9;k++){
+     const t=angle+k*2.4,d=.24*size*Math.sqrt(k/9),b=size*(.047+.04*noise(k+seed));
+     petals.add(bud,x+d*Math.cos(t),y+size*(.38-.013*k+.07*noise(seed+5*k)),z+d*Math.sin(t),b,b*.87,b,t,tone);
+    }
+   }
+   (bloom?blooms:bushes).push(new T.Matrix4().compose(new T.Vector3(x,y-.083*size,z),
+    new T.Quaternion().setFromAxisAngle(up,angle),new T.Vector3(size,size*(bloom?1.1:1.52),size)));
+  }
+ });
+ petals.flush('Bunga di sela batu');
+ bud.dispose();
  function scatter(model:T.Group,matrices:T.Matrix4[]){
   model.updateMatrixWorld(true);
   model.traverse(o=>{
    if(!(o instanceof T.Mesh)||!matrices.length)return;
+   const bark=model===tree&&o.material.name==='UV Painted Tree Bark';
    const group=new T.InstancedMesh(o.geometry,o.material,matrices.length);
    const transform=new T.Matrix4();
    matrices.forEach((m,i)=>{
-    group.setMatrixAt(i,transform.multiplyMatrices(m,o.matrixWorld));
-    group.setColorAt(i,new T.Color().setRGB(.84+.42*noise(i),.96+.29*noise(i+15),.76));
+    transform.multiplyMatrices(m,o.matrixWorld);
+    if(bark)transform.scale(new T.Vector3(.72,1,.72));
+    group.setMatrixAt(i,transform);
+    const light=noise(i+15);
+    group.setColorAt(i,bark?new T.Color(.77,.69,.59):model===tree
+     ?new T.Color().setRGB(.42+2.16*light,.69+.49*light,.42+.39*noise(i))
+     :new T.Color().setRGB(.61+.65*noise(i),.81+.36*light,.72));
    });
    group.castShadow=group.receiveShadow=true;
    scene.add(group);
   });
  }
  const canopy:T.Matrix4[]=[];
- const groves=[[1,-11.4],[3.8,-10.2],[8.5,-11.1],[12,-10.6],[26,-10.4],
-  [29.1,-13],[31,-17],[33,-11],[35,-18.5],[30,-23],[.6,-18.3],
-  [24.9,-6.3],[27,-8.6],[31.25,-10.6],[-3,-28.5]];
+ const groves=[[-20,-20],[-13,-19.5],[-5.2,-11.8],[1,-11.4],[5.3,-12.8],[8.1,-11.9],[11.7,-10.6],
+  [25,-10.4],[30.6,-11.8],[35,-15.4],[30,-22],[.6,-18.3],[6,-17.2],[24.2,-16.8],
+  [25,-5],[23.4,.9],[32,1],[36,-3.7],[44,-7],[45,-14],[39,-23],
+  [31,-30],[23,-39],[13,-40],[1,-35],[-3,-28.5]];
  groves.forEach(([x,z],i)=>{
   const site=treeShelf(x,z);
   if(!site)return;
-  const size=.51+.42*noise(i+183);
+  const size=.74+.63*noise(i+183);
   canopy.push(new T.Matrix4().compose(new T.Vector3(...site),
-   new T.Quaternion().setFromAxisAngle(up,i*2.39),new T.Vector3(size,size,size)));
+   new T.Quaternion().setFromAxisAngle(up,i*2.39),new T.Vector3(size*1.18,size,size*1.18)));
  });
  scatter(tree,canopy);
  scatter(shrub,bushes);
@@ -130,6 +180,19 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,bed:T.Texture,andesi
    grass.add(blade,x,y-.085,z,.52,.62+.52*noise(id+525),1,6.28*noise(id+372),plantColors[i%4]);
   }
  }
+ // Broken tufts around the stones taper towards the trail.
+ patches.forEach(([cx,cz,w],i)=>{
+  for(let j=0;j<38;j++){
+   const k=i*38+j,a=k*2.4,d=.44*w+noise(k+555)*2.8;
+   const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
+   const y=patchGround(x,z,.21);
+   if(y===null||Math.abs(y-terrainHeight(x,z+.31))>.19||Math.abs(y-terrainHeight(x+.31,z))>.19)continue;
+   for(let b=0;b<6;b++){
+    const t=a+b*2.4,px=x+.12*Math.cos(t),pz=z+.12*Math.sin(t);
+    grass.add(blade,px,terrainHeight(px,pz)-.045,pz,.61,.54+.66*noise(7*k+b),1,t,plantColors[(k+b)%4]);
+   }
+  }
+ });
  grass.flush('Rumpun pendek di undakan');
  // Irregular groups follow the submerged basin contour; leave open stretches
  // of shore between groups and keep the outlet and uphill path clear.
@@ -187,6 +250,29 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,bed:T.Texture,andesi
   }
   cascade.add(g,x,y,z,w,h,d,yaw,color);
   g.dispose();
+ }
+ // Embed the base in the downhill side of each shelf.
+ patches.forEach(([cx,cz,span],i)=>{
+  for(let j=0;j<5;j++){
+   const k=i*13+j,angle=i*2.4+j*1.79,r=j?span*(.46+.4*noise(k)):0;
+   const x=cx+r*Math.cos(angle),z=cz+r*Math.sin(angle);
+   const w=span*(j===0?1:j===1 ? .62 : .19+.24*noise(k+121)),h=w*(.99+.73*noise(k+17));
+   const y=patchGround(x,z,.63*w);
+   if(y===null)continue;
+   const low=Math.min(y,terrainHeight(x+.29*w,z),terrainHeight(x-.29*w,z),
+    terrainHeight(x,z+.29*w),terrainHeight(x,z-.29*w));
+   if(y-low>.62*h)continue;
+   setRock(k,x,y-.06*h-.52*(y-low),z,w,h,w*.87,angle,'#c8b89f');
+  }
+ });
+ // Water-worn stones follow the bends and leave the current clear.
+ for(const [i,[side,z,span]] of [[-1,-9.6,1.8],[1,-7.7,1.7],[-1,-5.6,1.5],[1,-3.2,2.1],[1,.6,1.64],[1,3.6,1.42]].entries()){
+  for(let j=0;j<5;j++){
+   const k=5*i+j,bz=z+.58*j,x=riverX(bz)+side*(riverWidth(bz)-.28+noise(k)*1.08);
+   if(areaAt(x,bz)===3||pathDistance(x,bz,path.points)<2.3)continue;
+   const w=span*(j===0?1:.23+.44*noise(k+62));
+   setRock(k,x,Math.max(terrainHeight(x,bz)-w*.14,waterY(bz)-.06),bz,w,w*1.15,w*.82,k*2.4,'#ab9e87');
+  }
  }
  for(const [i,[offset,z,w,h,d,yaw]] of clusters.entries()){
   const x=riverX(z)+offset,y=terrainHeight(x,z);
