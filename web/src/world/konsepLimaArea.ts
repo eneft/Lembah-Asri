@@ -1,3 +1,4 @@
+import {pondPlants} from './konsepLimaAreaPond.ts';
 import {mapTurfUV,turfLip} from './konsepLimaAreaTurf.ts';
 import {mapCliffUV,bindCliffUV,loadArea4Andesite} from './konsepLimaAreaUV.ts';
 import * as T from 'three';
@@ -252,7 +253,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   void main(){gl_FragColor=vec4(lakeWater(basinP,time),1.);
   #include <colorspace_fragment>
   }`});
- const lake=new T.Mesh(lakeGeo,lakeMat);lake.position.set(LAKE[0],LAKE_Y,LAKE[1]);scene.add(lake);
+ const lake=new T.Mesh(lakeGeo,lakeMat);lake.position.set(LAKE[0],LAKE_Y,LAKE[1]);scene.add(lake,pondPlants());
  const wash=new T.BufferGeometry(),washP=[],washC=[],washI=[],segs=320;
  for(let i=0;i<=segs;i++){
   const a=i*Math.PI*2/segs,u=Math.cos(a)*57,v=Math.sin(a)*45;let lo=.76,hi=1.34;
@@ -309,9 +310,13 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   float spray=smoothstep(-17.,-14.6,z)*(.35+.65*abs(x));
   streak*=.62+.38*sin(flow*1.47+x*23.+warp);
   float body=(.13+.63*strand*broken+.35*streak+.14*brush+.48*spray)*(1.-smoothstep(.63,1.,abs(x))*.84);
-  vec3 curtain=mix(vec3(.027,.173,.24),vec3(.19,.48,.58),brush*.67+.12*broken);
   float lipLight=1.-smoothstep(.09,.72,abs(z+17.36+.14*warp));
   body+=lipLight*.64+.13*pow(abs(x),4.)+.19*spray;
+  // Veins of clear blue separate broken, faster white strands.
+  float sheet=sin(x*29.+.9*sin(x*17.)+.57*warp);
+  float jet=smoothstep(.42,.98,sheet)*(.55+.45*broken);
+  vec3 curtain=mix(vec3(.018,.18,.32),vec3(.16,.53,.68),brush*.65+.21*sheet+.19);
+  body=clamp(body*.65+.46*jet+.08*spray,0.,1.);
   col=mix(col,curtain,ribbon);
   col=mix(col,vec3(.74,.92,.89),ribbon*body);
   float impact=crush*(1.-smoothstep(.55,1.,abs(x)))*(.62+.50*froth+.15*sin(along*8.+x*12.-time));
@@ -337,6 +342,18 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   }
   col=mix(col,col*vec3(.79,1.22,1.32),smoothstep(-15.,-13.,z)*(1.-smoothstep(-11.,-9.4,z)));
   col=mix(col,vec3(.89,.97,.94),clamp(impact+wake*(.34+.56*froth)+edge*froth*.17*(1.-ribbon),0.,.93));
+  // Keep the downstream river and bridge on the original material.
+  float reach=smoothstep(-14.6,-12.1,z)*(1.-smoothstep(4.,7.4,z));
+  float drift=along-time*1.38;
+  float curl=sin(4.3*drift+8.*x+sin(7.*x+drift))+.65*sin(9.3*drift-4.*x);
+  float sparkle=smoothstep(1.43,1.65,curl)*smoothstep(.13,.56,brush);
+  float bankWave=abs(x)-.82+.052*sin(3.4*drift+7.*x)+.019*sin(9.*drift);
+  float foamLine=(1.-smoothstep(.006,.042,abs(bankWave)))*smoothstep(.12,.81,sin(drift*2.4+6.*x));
+  vec3 turquoise=mix(col*vec3(.8,1.33,1.26),vec3(.038,.38,.43),.26);
+  col=mix(col,turquoise,reach*(1.-edge*.86)*(1.-impact));
+  col=mix(col,vec3(.84,.98,.95),reach*(.62*sparkle+.82*foamLine));
+  float breakers=aerated*smoothstep(.44,1.18,curl+.34*sin(boil*26.-time*3.));
+  col=mix(col,vec3(.92,1.,1.),clamp(breakers+.43*arcFoam*aerated,0.,.92));
   float a=smoothstep(-24.5,-21.4,z)*(1.-smoothstep(39.,46.6,z))*(1.-smoothstep(.91,1.01,abs(x))*.71);
   gl_FragColor=vec4(col,a);
   #include <colorspace_fragment>
@@ -344,7 +361,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
  scene.add(river);
  const foamCanvas=document.createElement('canvas');foamCanvas.width=128;foamCanvas.height=128;const ctx=foamCanvas.getContext('2d')!,fog=ctx.createRadialGradient(64,64,0,64,64,63);fog.addColorStop(0,'#efffffe0');fog.addColorStop(.64,'#efffff64');fog.addColorStop(1,'#efffff00');ctx.fillStyle=fog;ctx.fillRect(0,0,128,128);
  const foamTexture=new T.CanvasTexture(foamCanvas);
- const spray=Array.from({length:21},(_,i)=>{const o=new T.Sprite(new T.SpriteMaterial({map:foamTexture,color:'#edffff',transparent:true,depthWrite:false}));scene.add(o);return o;});
+ const spray=Array.from({length:33},(_,i)=>{const o=new T.Sprite(new T.SpriteMaterial({map:foamTexture,color:'#edffff',transparent:true,depthWrite:false}));scene.add(o);return o;});
  const fore=batch(scene),market=new T.Group();scene.add(market);
  const zones=new Map<string,T.Group>();
  function chunk(x:number,z:number){const a=Math.floor(x/22),b=Math.floor(z/22),k=a+':'+b;let g=zones.get(k);if(!g){g=new T.Group();g.userData.center=[a*22+11,b*22+11];zones.set(k,g);scene.add(g);}return g;}
@@ -516,7 +533,7 @@ export async function mountKonsepLimaArea(root:HTMLElement){
   if(t-zoneAt>.18){zoneAt=t;for(const g of zones.values()){const [x,z]=g.userData.center as Point;const next=!playing||Math.hypot(x-actor.position.x,z-actor.position.z)<42;if(g.visible!==next){g.visible=next;renderer.shadowMap.needsUpdate=true;}}market.visible=!playing||Math.hypot(2-actor.position.x,10-actor.position.z)<40;}
   banyan.update(t,camera);
   riverTime.value=t;seaTex.offset.set(-t*.009,t*.014);
-  spray.forEach((o,i)=>{const q=(t*.67+i/spray.length)%1,s=.98+q*1.36;o.position.set(riverX(FALLS_BOTTOM+.8)+(noise(i+54)-.5)*4.1,1.25+q*1.77,FALLS_BOTTOM+.58+q*1.9+noise(i+29)*.84);o.scale.set(s,s*.81,1);o.renderOrder=2;o.material.opacity=(1-q)*.68;});
+  spray.forEach((o,i)=>{const q=(t*.67+i/spray.length)%1,s=1.13+q*1.73;o.position.set(riverX(FALLS_BOTTOM+.8)+(noise(i+54)-.5)*4.1,1.18+q*2.16,FALLS_BOTTOM+.58+q*1.9+noise(i+29)*.84);o.scale.set(s,s*.81,1);o.renderOrder=2;o.material.opacity=(1-q)*.73;});
   renderer.render(scene,camera);frame=requestAnimationFrame(animate);
  };
  frame=requestAnimationFrame(animate);window.addEventListener('pagehide',()=>{cancelAnimationFrame(frame);orbit.dispose();renderer.dispose();ro.disconnect();window.removeEventListener('keydown',key);window.removeEventListener('keyup',key);},{once:true});

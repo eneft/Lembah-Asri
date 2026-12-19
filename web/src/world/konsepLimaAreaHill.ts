@@ -211,6 +211,24 @@ export function dressHill(scene:T.Scene,stoneTile:T.Texture,bed:T.Texture,andesi
     .scale(new T.Vector3(.66,height,1)).setPosition(px,h-.052,pz));
   }
  }
+ // Dense pockets of grass on the shoulders, with taller blades rooted in
+ // the shallows between stones. Both use the same tuft as the hillside.
+ for(let i=0;i<540;i++){
+  const a=i*2*Math.PI/540;
+  const inner=i%3===0;
+  if(Math.sin(5*a)+.57*Math.sin(13*a)<(inner?-.8:-.32))continue;
+  const [cx,cz]=rimPoint(a,inner?-1.62-.64*noise(i+206):1.58+.59*noise(i+18));
+  if(cz> -25&&Math.abs(cx-riverX(cz))<riverWidth(cz)+.81)continue;
+  for(let j=0;j<32;j++){
+   const k=i*32+j,x=cx+.76*(noise(k)-.5),z=cz+.72*(noise(k+185)-.5);
+   if(Math.abs(rimDistance(x,z))<1.26||pathDistance(x,z,path.points)<1.5)continue;
+   const y=terrainHeight(x,z);
+   if(y<LAKE_Y-.12||Math.abs(y-terrainHeight(x+.18,z))>.18||Math.abs(y-terrainHeight(x,z+.18))>.18)continue;
+   const height=.69+.76*noise(k+37)+.24*Math.sin(8*a);
+   clumps.push(new T.Matrix4().makeRotationY(.4+1.63*Math.sin(k*43))
+    .scale(new T.Vector3(.65,height,1)).setPosition(x,y-.05,z));
+  }
+ }
  const tuft=blade.clone();
  tuft.setAttribute('color',new T.Float32BufferAttribute([.11,.29,.007,.1,.26,.006,.4,.71,.033],3));
  const tuftMesh=new T.InstancedMesh(tuft,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true}),clumps.length);
@@ -421,5 +439,8 @@ vec3 lakeWater(vec2 p,float t){
  float shallow=smoothstep(.65,.97,basin+.035*sin(p.x*.83+p.y*.61));
  vec3 deep=mix(vec3(.017,.31,.34),stroke,.30);
  vec3 gravel=texture2D(bed,p*.39).rgb;
- return mix(deep,mix(vec3(.094,.49,.398),gravel*.65,.22),shallow*.82);
+ vec3 base=mix(deep,mix(vec3(.094,.49,.398),gravel*.65,.22),shallow*.82);
+ float ripple=sin(p.y*8.+1.6*sin(p.x*1.9+t)+t*1.32)+.54*sin(p.y*13.-p.x*2.-t);
+ float glint=smoothstep(1.32,1.54,ripple)*smoothstep(.15,.54,stroke.g);
+ return mix(base*vec3(.91,1.06,1.02),vec3(.64,.89,.8),glint*.64);
 }`;
